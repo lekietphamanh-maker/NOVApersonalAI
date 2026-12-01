@@ -31,6 +31,9 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
                    r"ip address|who'?s on my"),
     (("trading",), r"\btrad(e|es|er|ing)\b|\bstocks?\b|\btickers?\b|day ?trad\w*|stop[- ]loss|paper trad\w*|\bmarkets?\b|"
                    r"watchlist|position size"),
+    (("satellite_map",), r"satellite|god'?s ?eye|aerial|from above|flights?|planes?|aircraft|radar|orbit|starlink|"
+                         r"\bflir\b|thermal|night ?vision|\bnvg\b|gold globe|route map|wilmington"),
+    (("shadowbroker",), r"shadow ?broker|osint|recon|whois|ships?|vessels?|sanctions|what changed|intel(ligence)?"),
     (("knowledge_galaxy",), r"galaxy|star ?map|knowledge (map|graph|view)|everything (you|i|nova) know|show (me |my )?knowledge"),
     (("optimize_prompt",), r"prompt"),
     (("screen_record",), r"record|recording|screen ?cap|capture (my|the) screen"),

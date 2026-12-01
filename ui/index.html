@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="hud.css">
 <link rel="stylesheet" href="library.css">
 <link rel="stylesheet" href="world.css">
+<link rel="stylesheet" href="satellite.css">
 <link rel="stylesheet" href="lab.css">
 <link rel="stylesheet" href="advance.css">
 <link rel="stylesheet" href="workplace.css">
@@ -33,10 +34,9 @@
     <span class="toolbar-gap" aria-hidden="true"></span>
     <button class="box" data-act="camera" title="Creative mode: webcam mirror with 3D objects">Camera</button>
     <button class="box" data-act="screen" title="Screen assist, read the screen or a file">Screen</button>
-    <button class="box" data-act="map" title="Brainstorm map">Notes</button>
+    <button class="box" data-act="map" title="Notes: your idea maps, on the Workplace board">Notes</button>
     <button class="box" data-act="library" title="Your projects, repos and ideas by topic">Library</button>
-    <button class="box" data-act="world" title="What's happening on Earth: quakes, storms, fires, news">World</button>
-    <button class="box" data-act="route" title="The fastest way from A to B, with stops">Route</button>
+    <button class="box" data-act="satellite" title="Satellite map with God's Eye (flights, satellites, quakes, radar); the gold globe and the route map are in it">Map</button>
     <button class="box" data-act="galaxy" title="Knowledge Galaxy: everything Nova knows, as a 3D star map">Galaxy</button>
     <button class="box" data-act="skills" title="Every skill Nova has, and whether it's ready">Skills</button>
     <button class="box" data-act="rea" title="Rea: how an app is built, as a blueprint">Rea</button>
@@ -183,6 +183,7 @@
       <button class="box small" data-add="sketch" type="button" title="A note to draw on (mouse, pen or finger)">+ Sketch</button>
       <button class="box small" data-add="picture" type="button" title="Or drop / paste a picture">+ Picture</button>
       <button class="box small" data-add="file" type="button" title="Or drop a file: text, code, PDF, Word">+ File</button>
+      <details class="wp-open" id="wp-maps"><summary class="box small" title="An idea map on the board: a new one or one you saved">+ Idea map ▾</summary><ul id="wp-map-list" class="wp-saved"></ul></details>
       <button class="box small" id="wp-clear-marks" type="button" title="Remove Nova's highlights and notes">Clear Nova's marks</button>
       <details class="wp-open" id="wp-open"><summary class="box small">Open ▾</summary><ul id="wp-saved" class="wp-saved"></ul></details>
       <button class="box small on" id="wp-save" type="button" title="Ctrl+S">Save</button>
@@ -264,6 +265,7 @@
       <input class="field" name="end" placeholder="To" maxlength="120" required aria-label="To">
       <select class="field" name="mode" aria-label="How"><option value="motorbike">Motorbike</option><option value="car">Car</option><option value="walk">Walk</option></select>
       <button class="box small on" type="submit">Go</button>
+      <button class="box small" data-to-satellite type="button" title="This route on the satellite map">Satellite</button>
     </form>
     <button class="box small" id="route-close" type="button" title="Esc">Close</button>
   </header>
@@ -341,17 +343,54 @@
 <section id="galaxy" class="galaxy" aria-label="Knowledge Galaxy">
   <canvas></canvas>
   <div class="galaxy-hud">
-    <div class="galaxy-title">KNOWLEDGE GALAXY<small></small></div>
+    <div class="galaxy-title">SECOND BRAIN<small></small></div>
+    <div class="galaxy-bar">
+      <span class="galaxy-goals" hidden></span>
+      <span class="galaxy-views"><button data-galaxy-view="planetary" class="on">Planetary</button><button data-galaxy-view="links">All links</button></span>
+      <span class="galaxy-years"></span>
+      <button class="galaxy-lock" title="Lock the camera where it is">⌖ Lock</button>
+    </div>
     <div class="galaxy-search"><input type="search" placeholder="Search knowledge…" aria-label="Search knowledge"></div>
     <button class="galaxy-labels on" aria-pressed="true" title="Hide every star's label">Labels</button>
     <button class="galaxy-close">Close</button>
     <div class="galaxy-legend">
       <span><i class="wiki"></i>Topic</span>
+      <span><i class="person"></i>Person</span>
+      <span><i class="project"></i>Project</span>
       <span><i class="fact"></i>Memory</span>
       <span><i class="skill"></i>Skill</span>
       <span><i class="source"></i>Source</span>
     </div>
-    <div class="galaxy-info"><h3></h3><div class="kind"></div><p></p></div>
+    <div class="galaxy-themes" aria-label="Galaxy theme"></div>
+    <button class="galaxy-hex" title="Ask Nova about what's selected"><svg viewBox="-25 -25 50 50" aria-hidden="true"><path d="M0,-15 13,-7.5 13,7.5 0,15 -13,7.5 -13,-7.5Z"/><path d="M0,-7 6,4 -6,4Z" class="tri"/></svg></button>
+    <div class="galaxy-toast" hidden></div>
+    <div class="galaxy-info"><h3></h3><div class="kind"></div><p></p>
+      <div class="galaxy-actions"><button class="galaxy-light">✦ Light up</button><button class="galaxy-open-note">Open note</button><button class="galaxy-fly">Fly to</button></div></div>
+  </div>
+</section>
+
+<section id="satellite" class="satellite" hidden aria-label="Satellite map">
+  <header class="lib-head">
+    <div class="lib-title"><span class="lib-mark" aria-hidden="true"></span><b>MAP</b><span class="lib-crumb">satellite</span></div>
+    <nav class="lib-shelves" aria-label="Mode">
+      <button class="box small on" data-sat-mode="satellite" type="button">Satellite</button>
+      <button class="box small" data-sat-mode="globe" type="button" title="The gold globe: what's happening on Earth">Gold globe</button>
+      <button class="box small" data-sat-mode="route" type="button" title="The gold route map: fastest way from A to B">Route map</button>
+    </nav>
+    <form id="sat-search" class="sat-search" autocomplete="off"><input id="sat-place" class="field" placeholder="Fly to a place…" maxlength="120" aria-label="Fly to a place"></form>
+    <nav class="lib-shelves" aria-label="Look">
+      <button class="box small" data-sat-look="normal" type="button">Normal</button>
+      <button class="box small" data-sat-look="flir" type="button" title="Thermal camera look">FLIR</button>
+      <button class="box small" data-sat-look="nvg" type="button" title="Night vision look">NVG</button>
+      <button class="box small" data-sat-look="crt" type="button">CRT</button>
+    </nav>
+    <span id="sat-status" class="lib-counter" aria-live="polite"></span>
+    <button class="box small" id="sat-real-eye" type="button" title="The full God's Eye View app (3D cities, cameras, transit), installed on this PC when you ask">Real God's Eye View</button>
+    <button class="box small" id="sat-close" type="button" title="Esc">Close</button>
+  </header>
+  <div class="sat-body">
+    <div class="sat-stage"><div id="sat-map" class="sat-map"></div><div id="sat-card" class="sat-card" hidden aria-live="polite"></div></div>
+    <aside id="sat-side" class="sat-side" aria-label="God's Eye layers"></aside>
   </div>
 </section>
 
@@ -363,6 +402,7 @@
       <button class="box small" data-world-days="7" type="button">7 days</button>
     </nav>
     <span id="world-status" class="lib-counter world-status" aria-live="polite"></span>
+    <button class="box small" data-to-satellite type="button">Satellite</button>
     <button class="box small" id="world-refresh" type="button">Refresh</button>
     <button class="box small" id="world-close" type="button" title="Esc">Close</button>
   </header>
@@ -639,6 +679,27 @@
         </ol>
         <div class="row"><button class="box on" id="deck-show">Show the deck code</button></div>
         <div id="deck-info" hidden><img id="screens-qr" alt="Deck code" width="160" height="160"></div>
+      </details>
+      <details class="sub" id="need-holokeys">
+        <summary><span class="folder" aria-hidden="true"></span>HoloKeys · glass keyboard</summary>
+        <ol class="need-steps">
+          <li>The Iron Man–style glass keyboard for an iPad or a second laptop, lying flat in front of this PC. Turn on PHONE (Nova Lite) first; on an iPad, install Nova's certificate as in the iPhone folder.</li>
+          <li>Click <b>Show the HoloKeys code</b>, scan it on the iPad (or open the link on the laptop), then <b>Share → Add to Home Screen</b>.</li>
+          <li>What you tap goes into Nova's box here; <b>SEND</b> or the bright centre of the dial sends it. Each dial wedge does the job you pick below; drag round the outer ring to change the volume.</li>
+        </ol>
+        <div class="row"><button class="box on" id="holokeys-show">Show the HoloKeys code</button></div>
+        <div id="holokeys-info" hidden>
+          <img id="holokeys-qr" alt="HoloKeys code" width="160" height="160">
+          <p class="status-line" id="holokeys-status"></p>
+          <div class="row wrap">
+            <label>Colour <select id="holokeys-theme"></select></label>
+            <label>Keys show <select id="holokeys-legends"><option value="glyphs">glyphs (the film's look)</option><option value="letters">letters</option></select></label>
+            <label>Tap flare <select id="holokeys-flare"><option value="low">low</option><option value="normal">normal</option><option value="high">high</option></select></label>
+            <label><input type="checkbox" id="holokeys-quote"> “Progress from faith in consistency” when it wakes</label>
+          </div>
+          <p class="small">The dial's wedges:</p>
+          <div id="holokeys-dial" class="holokeys-dial"></div>
+        </div>
       </details>
       <details class="sub" id="need-fitness">
         <summary><span class="folder" aria-hidden="true"></span>Fitness band <span class="need-state" id="need-fitness-state"></span></summary>

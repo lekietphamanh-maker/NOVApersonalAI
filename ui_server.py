@@ -36,7 +36,7 @@ class _UiHttpServer(ThreadingHTTPServer):
 
 class _Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".css": "text/css",
-                      ".html": "text/html", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png"}
+                      ".mjs": "text/javascript", ".html": "text/html", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png"}
 
     def __init__(self, *args, server_state: "UiServer", **kwargs) -> None:
         self.server_state = server_state
@@ -46,7 +46,10 @@ class _Handler(SimpleHTTPRequestHandler):
         pass  # the windowed app has no console
 
     def end_headers(self) -> None:
-        self.send_header("Cache-Control", "no-store")
+        # Map tiles may sit in the page's memory a while (they don't change); everything else is always fresh.
+        tile = self.path.startswith("/tiles/")
+        self.send_header("Cache-Control", "no-store" if not tile else "private, max-age=300" if "/radar/" in self.path
+                         else "private, max-age=3600")
         self.send_header("X-Content-Type-Options", "nosniff")
         if self.path.split("?")[0] in ("/", "/index.html"):
             self.send_header("Content-Security-Policy",
@@ -90,7 +93,27 @@ class _Handler(SimpleHTTPRequestHandler):
         if url.path.startswith("/api/"):
             self.send_error(404)
             return
+        if url.path.startswith("/tiles/"):
+            self._tile(url)
+            return
         super().do_GET()
+
+    def _tile(self, url: Any) -> None:
+        """A satellite-map tile (satellite_tiles.py). The token is in the address: MapLibre asks for tiles itself."""
+        query = parse_qs(url.query)
+        if not hmac.compare_digest(query.get("t", [""])[0], self.server_state.token) or self.server_state.on_tile is None:
+            self.send_error(401)
+            return
+        found = self.server_state.on_tile(url.path, query.get("day", [""])[0])
+        if found is None:
+            self.send_error(404)
+            return
+        data, ctype = found
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _drain_body(self) -> bytes:
         """Read the request body (kept up to MAX_ACTION_BYTES) before answering: a connection
@@ -173,6 +196,7 @@ class UiServer:
         self.requests: collections.deque[str] = collections.deque(maxlen=40)
         self.on_replace: Callable[[], None] | None = None
         self.on_show: Callable[[], None] | None = None
+        self.on_tile: Callable[[str, str], tuple[bytes, str] | None] | None = None
 
     @property
     def url(self) -> str:

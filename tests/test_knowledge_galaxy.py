@@ -152,3 +152,30 @@ class TestBuildGraph:
         labels = {n["label"] for n in skill_nodes}
         assert "Agent Loops" in labels
         assert "Tool Use" in labels
+
+
+def test_people_projects_counts_years_and_notes_to_link(tmp_path: Path):
+    wiki, notes = tmp_path / "wiki", tmp_path / "raw" / "notes"
+    wiki.mkdir(parents=True)
+    notes.mkdir(parents=True)
+    (wiki / "Robert Greene.md").write_text("---\ntype: person\ncreated: 2025-03-02\n---\n# Robert Greene\nPower. [[Strategy]]")
+    (wiki / "Strategy.md").write_text("# Strategy\nSee [[Robert Greene|Greene]].")
+    (notes / "laws.md").write_text("Robert Greene wrote about mastery.")
+    (notes / "linked.md").write_text("From [[Robert Greene]].")
+    graph = build_graph(vault_folder=tmp_path, projects=[{"title": "Project W", "topic": "Strategy", "status": "building",
+                                                          "updated": "2026-11-30"}])
+    by_label = {node["label"]: node for node in graph["nodes"]}
+    greene = by_label["Robert Greene"]
+    assert (greene["kind"], greene["year"], greene["to_link"]) == ("person", 2025, 1)
+    assert greene["notes"] >= 1 and greene["path"].endswith("Robert Greene.md")
+    assert (by_label["Project W"]["kind"], by_label["Project W"]["year"]) == ("project", 2026)
+    assert by_label["Strategy"]["notes"] >= 2  # Greene's page, the alias link back and the project
+
+
+def test_own_themes_only_change_colours(tmp_path: Path):
+    from knowledge_galaxy import themes
+    (tmp_path / "mine.json").write_text('{"name": "Sunset", "base": "gold", "colors": {"accent": "#ff8800", '
+                                        '"core": "red; background:url(x)", "script": "#000000"}, "js": "alert(1)"}')
+    (tmp_path / "broken.json").write_text("{nope")
+    assert themes(tmp_path) == [{"name": "Sunset", "base": "gold", "colors": {"accent": "#ff8800"}}]
+    assert themes(None) == []

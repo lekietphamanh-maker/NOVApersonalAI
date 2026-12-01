@@ -117,9 +117,12 @@ class _Handler(SimpleHTTPRequestHandler):
                 return self._json(200, self.bridge.pending_question())
             if path == "/api/screen":  # the phone's home screen shows what the TV shows
                 return self._json(200, _screen_for(self.bridge, self.path))
+            if path == "/api/holokeys":  # the keyboard's settings, and a heartbeat with how long its last tap took
+                latency = (parse_qs(urlsplit(self.path).query).get("latency") or ["0"])[0]
+                return self._json(200, self.bridge.holokeys_hello(latency, self.headers.get("User-Agent", "")))
             return self._json(404, {"error": "unknown"})
-        if path in ("/", "/index.html", "/icon.png", "/deck", "/deck.html"):
-            self.path = {"/": "/index.html", "/deck": "/deck.html"}.get(path, path)
+        if path in ("/", "/index.html", "/icon.png", "/deck", "/deck.html", "/holokeys", "/holokeys.html"):
+            self.path = {"/": "/index.html", "/deck": "/deck.html", "/holokeys": "/holokeys.html"}.get(path, path)
             return super().do_GET()
         if _send_from_hud(self, path):
             return None
@@ -149,6 +152,8 @@ class _Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"message": self.bridge.keyboard(data)})
         if self.path == "/api/deck":
             return self._json(200, {"message": self.bridge.deck(str(data.get("action", "")))})
+        if self.path == "/api/holokeys":
+            return self._json(200, {"message": self.bridge.holokeys(data.get("events"))})
         return self._json(404, {"error": "unknown"})
 
     def _voice(self) -> None:
@@ -227,7 +232,9 @@ class PhoneBridge:
     def __init__(self, ask: Callable[[str, Callable[[str, dict], bool]], str], control: Callable[[str], str],
                  transcribe: Callable[[bytes], str] | None = None, screens: Any = None,
                  screen_state: Callable[[str, str], dict] | None = None, deck: Callable[[str], str] | None = None,
-                 keyboard: Callable[[dict], str] | None = None) -> None:
+                 keyboard: Callable[[dict], str] | None = None, holokeys: Callable[[object], str] | None = None,
+                 holokeys_settings: Callable[[], object] | None = None,
+                 holokeys_live: Callable[[], dict[str, Any]] | None = None) -> None:
         """ask(text, approve) runs one Nova turn; control(action) handles a button; transcribe(pcm) hears the phone.
         screens (screens.ScreenPairing) lets allowed TVs read screen_state(known cover, known slide); deck(action)
         runs one of screens.DECK_ACTIONS; keyboard({'keys': [...]} or {'text': ...}) types on the PC (deck_keyboard)."""
@@ -235,6 +242,10 @@ class PhoneBridge:
         self._screen_state = screen_state or (lambda _music, _slide: {})
         self._deck = deck or (lambda _action: "The deck isn't available.")
         self._keyboard = keyboard or (lambda _request: "The keyboard isn't available here.")
+        self._holokeys = holokeys or (lambda _events: "HoloKeys isn't available here.")
+        self._holokeys_settings = holokeys_settings or (lambda: {})
+        self._holokeys_live = holokeys_live or (lambda: {})
+        self.holokeys_seen: dict[str, Any] = {}  # the last HoloKeys heartbeat: when, how fast, which device
         self._ask = ask
         self._control = control
         self._transcribe = transcribe
@@ -312,6 +323,23 @@ class PhoneBridge:
             return self._keyboard(request)
         except (ValueError, OSError) as exc:  # a key the deck doesn't have; Windows refusing the input
             return str(exc)
+
+    def holokeys(self, events: object) -> str:
+        try:
+            return self._holokeys(events)
+        except (ValueError, OSError) as exc:  # Windows refusing an input, a media key that isn't there
+            return str(exc)
+
+    def holokeys_hello(self, latency: str, agent: str) -> dict[str, Any]:
+        import holokeys as keyboard
+        import time
+        self.holokeys_seen = {"at": time.time(), "latency": int(latency) if latency.isdigit() else 0,
+                              "device": "iPad" if "iPad" in agent or "Macintosh" in agent and "Mobile" in agent
+                              else "a phone" if "Mobile" in agent else "a laptop"}
+        return {**keyboard.page_config(self._holokeys_settings()), "live": self._holokeys_live()}
+
+    def holokeys_url(self) -> str:
+        return f"https://{self.address}:{self._httpd.server_address[1]}/holokeys#token={self.token}" if self._httpd else ""
 
     def tv_url(self) -> str:
         return f"http://{self.address}:{self._setup.server_address[1]}/tv" if self._setup else ""

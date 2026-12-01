@@ -11,6 +11,7 @@ import webbrowser
 from typing import Any
 
 import app_window
+import companion_apps
 import secret_store
 import separate_apps
 import skills_board
@@ -28,6 +29,7 @@ def clean_widgets(value: Any) -> list[str]:
 class AdvanceMode:
     settings: dict[str, Any]
     docker_apps: separate_apps.Docker
+    companions: companion_apps.Compose
 
     def _advance_settings(self) -> dict[str, Any]:
         return {"advance": bool(self.settings.get("advance")),
@@ -66,6 +68,10 @@ class AdvanceMode:
             elif app.kind == "download":
                 item["state"] = "installed" if separate_apps.installed_path(app) else "absent"
             apps.append(item)
+        for app in companion_apps.APPS.values():
+            apps.append({"id": app.id, "name": app.name, "what": app.what, "kind": "compose", "runs_on": "",
+                         "licence": app.licence, "page": app.page, "needs": app.needs,
+                         "state": (self.companions.status(app) or "no-docker") if check else ""})
         for own in separate_apps.own_apps(self.settings.get("advance_apps")):
             apps.append({"id": own.id, "name": own.name, "what": own.target, "kind": "own", "state": "", "runs_on": "",
                          "licence": "", "page": ""})
@@ -102,8 +108,48 @@ class AdvanceMode:
             self.ui.emit({"type": "advance_apps", "apps": self._apps_list(True)})
         threading.Thread(target=work, name=f"NovaApp-{app.id}", daemon=True).start()
 
+    def _companion_job(self, app: companion_apps.ComposeApp, start: bool, update: bool = False) -> None:
+        """Download (first time, or an update), start and open a companion app; or stop it. On a thread: minutes."""
+        import time
+        from urllib.request import urlopen
+
+        def work() -> None:
+            try:
+                if start:
+                    if update or not companion_apps.installed(app, self.companions.root):
+                        self._toast(f"Downloading {app.name} from GitHub ({app.licence})…", "info")
+                        companion_apps.install(app, self.companions.root)
+                    if self.companions.status(app) != "running":
+                        self._toast(self.companions.start(app), "info")
+                    for _ in range(120):  # up to 10 minutes: the first start builds or pulls its images
+                        try:
+                            with urlopen(app.open_url, timeout=5):
+                                break
+                        except OSError:
+                            time.sleep(5)
+                    app_window.open_window(app.open_url, self._data_folder() / "apps-browser", app.name)
+                    if app.needs:
+                        self._toast(app.needs, "info")
+                else:
+                    self._toast(self.companions.stop(app), "info")
+            except Exception as exc:  # Docker's or GitHub's own words: the owner can act on them
+                action = {"label": "Get Docker", "url": separate_apps.DOCKER_PAGE} if "isn't installed" in str(exc) else None
+                self._toast(f"{app.name}: {exc}", "warn", action)
+            self.ui.emit({"type": "advance_apps", "apps": self._apps_list(True)})
+        threading.Thread(target=work, name=f"NovaCompanion-{app.id}", daemon=True).start()
+
     def _act_app_open(self, args: dict[str, Any]) -> dict[str, Any] | None:
         app_id = str(args.get("id") or "")
+        companion = companion_apps.find(app_id)
+        if companion is not None:
+            fresh = not companion_apps.installed(companion, self.companions.root)
+            if (fresh or args.get("update")) and not args.get("confirmed"):  # Nova's rule: GitHub code only on the owner's OK
+                return {"ok": False, "confirm": f"{'Update' if not fresh else 'Get'} {companion.name}?",
+                        "text": f"Nova downloads {companion.name}'s code from github.com/{companion.repo} ({companion.licence}) into "
+                                "its own folder and runs it in Docker on this PC, reachable only from this PC. None of its "
+                                f"code goes into Nova.\n\n{companion.needs}".strip()}
+            self._companion_job(companion, start=True, update=bool(args.get("update")))
+            return None
         app = separate_apps.find(app_id)
         if app is None:
             own = next((item for item in separate_apps.own_apps(self.settings.get("advance_apps")) if item.id == app_id), None)
@@ -123,6 +169,10 @@ class AdvanceMode:
         return None
 
     def _act_app_stop(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        companion = companion_apps.find(str(args.get("id") or ""))
+        if companion is not None:
+            self._companion_job(companion, start=False)
+            return None
         app = separate_apps.find(str(args.get("id") or ""))
         if app is None or app.kind != "docker":
             return {"ok": False, "error": "Only the Docker apps can be stopped from here."}
@@ -130,7 +180,7 @@ class AdvanceMode:
         return None
 
     def _act_app_page(self, args: dict[str, Any]) -> dict[str, Any] | None:
-        app = separate_apps.find(str(args.get("id") or ""))
+        app = separate_apps.find(str(args.get("id") or "")) or companion_apps.find(str(args.get("id") or ""))
         if app is None or not app.page:
             return {"ok": False, "error": "That app has no page."}
         webbrowser.open(app.page)

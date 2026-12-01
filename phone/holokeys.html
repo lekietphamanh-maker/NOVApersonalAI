@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>HoloKeys</title>
+<link rel="icon" href="icon.png">
+<style>
+  /* HoloKeys: a bent sheet of glass with glowing lines (after Ryan Meinerding's Iron Man keyboard: Mayan glyphs and
+     schematic symbols, a radial fan at one end), or the neon tablet keyboard of tonythetechie's reel. The PC serves it;
+     every tap types into Nova's own box there. Colours ride on currentColor so a theme change fades the whole sheet. */
+  :root { --line: #e8f2ff; --fill: rgba(205, 226, 255, 0.07); --legend: rgba(240, 247, 255, 0.92); --bg: #000; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    font-family: "Rajdhani", "Segoe UI", system-ui, sans-serif; }
+  body { color: var(--line); transition: background 0.6s; }
+  body.theme-glass { --bg: radial-gradient(ellipse at 45% 55%, #0c1a4a 0%, #050a1c 45%, #000 80%); --line: #e8f2ff;
+    --fill: rgba(205, 226, 255, 0.08); --legend: rgba(240, 247, 255, 0.92); }
+  body.theme-blue { --line: #2fc4ff; --fill: rgba(0, 0, 0, 0.65); --legend: #d8f3ff; }
+  body.theme-green { --line: #2dff9b; --fill: rgba(0, 0, 0, 0.65); --legend: #dcffe9; }
+  body.theme-amber { --line: #ffb238; --fill: rgba(0, 0, 0, 0.65); --legend: #fff0d6; }
+  body.theme-red { --line: #ff2d55; --fill: rgba(255, 45, 85, 0.16); --legend: #ffe3e9; }
+  body.theme-violet { --line: #a874ff; --fill: rgba(0, 0, 0, 0.65); --legend: #eee3ff; }
+  #stage { position: fixed; left: 50%; top: 50%; transform-origin: center; }
+  svg { display: block; width: 100%; height: 100%; color: var(--line); transition: color 0.5s, opacity 0.5s;
+    overflow: visible; }
+  .glow { filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 10px currentColor); }
+  .cell { fill: var(--fill); stroke: currentColor; stroke-width: 1.6; transition: fill 0.35s, opacity 0.5s; }
+  .cell.flare { fill: currentColor; fill-opacity: 0.55; transition: none; }
+  .legend { fill: var(--legend); stroke: none; font-size: 13px; letter-spacing: 0.08em; text-anchor: middle;
+    dominant-baseline: central; pointer-events: none; }
+  .glyph { fill: none; stroke: var(--legend); stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
+  .glyph .dot { fill: var(--legend); stroke: none; }
+  .caption { fill: var(--legend); font-size: 15px; letter-spacing: 0.22em; text-anchor: middle; pointer-events: none; }
+  .key, .seg { cursor: default; }
+  #keys, #dial, #edge { transition: opacity 0.5s; }
+  #outline { fill: none; stroke: rgba(225, 230, 240, 0.45); stroke-width: 1.4; opacity: 0; transition: opacity 0.5s; }
+  #pad { fill: url(#padFill); stroke: currentColor; stroke-width: 1.2; }
+  #sheet { fill: var(--fill); stroke: currentColor; stroke-width: 2; transition: opacity 0.5s; }
+  body.theme-glass #sheet { fill: url(#glassFill); }
+  body.off #sheet { opacity: 0; }
+  #base { fill: none; stroke: #06080c; stroke-width: 34; stroke-linecap: round; }
+  #baseShine { fill: none; stroke: rgba(150, 175, 210, 0.35); stroke-width: 2; }
+  #core { fill: currentColor; }
+  .tick { fill: var(--legend); opacity: 0.7; }
+  body.theme-red #core { fill: #ff2d55; }
+  body:not(.theme-glass) #base, body:not(.theme-glass) #baseShine, body:not(.theme-glass) #pad { opacity: 0; }
+  body.off #keys, body.off #dial, body.off #edge, body.off #base, body.off #baseShine, body.off #pad { opacity: 0; }
+  body.off #outline { opacity: 1; }
+  body.dial-only #keys { opacity: 0.05; }
+  body.widget-open #keys { opacity: 0.22; pointer-events: none; }
+  .panel { fill: rgba(4, 8, 22, 0.88); stroke: currentColor; stroke-width: 2; }
+  body.theme-red .panel { fill: rgba(30, 2, 8, 0.9); }
+  .wbtn { cursor: default; }
+  .spin { transform-box: fill-box; transform-origin: center; animation: spin 6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #quote { position: fixed; left: 6vmin; top: 7vmin; color: #fff; font: 500 clamp(16px, 2.4vmin, 26px)/1.3 "Inter", "Segoe UI",
+    system-ui, sans-serif; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+  body.off #quote.on { opacity: 1; }
+  #pop { position: fixed; color: #fff; font: 600 28px "Rajdhani", system-ui, sans-serif; pointer-events: none; opacity: 0;
+    transform: translate(-50%, -110%); text-shadow: 0 0 12px var(--line); }
+  #pop.show { opacity: 1; transition: none; }
+  #pop.fade { opacity: 0; transition: opacity 0.4s; }
+  #status { position: fixed; right: 4vmin; bottom: 3vmin; color: rgba(255, 255, 255, 0.85); font: 400 13px "Inter",
+    system-ui, sans-serif; letter-spacing: 0.04em; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+  #status.on { opacity: 1; }
+  #pair { position: fixed; inset: 0; display: none; place-items: center; color: #fff; text-align: center;
+    font: 400 16px/1.6 "Inter", system-ui, sans-serif; padding: 2em; }
+  body.unpaired #pair { display: grid; }
+  body.unpaired #stage { display: none; }
+</style>
+</head>
+<body class="off theme-glass">
+<div id="pair"><p>This keyboard isn't paired yet.<br>On the PC: Nova → SETTINGS → Screens → <b>HoloKeys</b> → <b>Show the HoloKeys code</b>, and scan it.</p></div>
+<div id="quote"></div>
+<div id="stage">
+  <svg id="kb" viewBox="0 0 1600 760" preserveAspectRatio="xMidYMid meet" aria-label="HoloKeys keyboard">
+    <defs>
+      <linearGradient id="glassFill" x1="0" y1="0" x2="0.3" y2="1">
+        <stop offset="0%" stop-color="#dce9ff" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="#9fb8ff" stop-opacity="0.04"/>
+      </linearGradient>
+      <radialGradient id="padFill" cx="50%" cy="100%" r="100%">
+        <stop offset="0%" stop-color="#1b3cc4" stop-opacity="0.85"/>
+        <stop offset="100%" stop-color="#040a2a" stop-opacity="0.95"/>
+      </radialGradient>
+    </defs>
+    <path id="outline"/>
+    <path id="base"/><path id="baseShine"/>
+    <path id="sheet" class="glow"/>
+    <g id="dial" class="glow"></g>
+    <g id="keys" class="glow"></g>
+    <path id="edge" class="glow" fill="none" stroke="currentColor" stroke-width="3"/>
+  </svg>
+</div>
+<div id="pop"></div>
+<div id="status"></div>
+<script>
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  var C = { x: 430, y: 520 };            // the fan's centre, on the sheet's straight bottom edge
+  var RADII = [380, 320, 260, 200, 140];  // ring edges, outside in; the pad is the half-disc inside the last one
+  var FROM = 180, TO = 360;               // the fan's sweep in degrees (0 = right, 90 = down): the top half
+  var QUOTE = "Progress from faith in consistency";
+  var ROWS = [
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "⌫"],
+    ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]", "\\"],
+    ["a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'", "↵"],
+    ["⇧", "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", "?"],
+    ["⇧", "space", "send"],
+  ];
+  var SHIFTED = { "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
+    "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|", ";": ":", "'": "\"", ",": "<", ".": ">", "/": "?" };
+  var WIDE = { "⌫": 1.6, "↵": 1.7, "⇧": 1.5, "space": 6.5, "send": 2.6, "\\": 1.2 };
+
+  var linked = new URLSearchParams(location.hash.slice(1)).get("token");
+  var token = linked || "";
+  try {
+    if (linked) localStorage.setItem("nova-holokeys", linked);
+    else token = localStorage.getItem("nova-holokeys") || localStorage.getItem("nova-deck") || "";
+  } catch (error) { /* private mode: the link's token still works for this visit */ }
+  if (linked) history.replaceState(null, "", location.pathname);
+  if (!token) document.body.classList.add("unpaired");
+
+  var config = { theme: "glass", legends: "glyphs", quote: true, flare: "normal", dial: {}, titles: {}, themes: [],
+    rings: [], captions: [] };
+  var theme = "glass", shift = false, brightness = 1, online = true, latency = 0;
+
+  function el(name, attributes, parent) {
+    var node = document.createElementNS(NS, name);
+    for (var key in attributes) node.setAttribute(key, attributes[key]);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function polar(radius, degrees) {
+    var a = degrees * Math.PI / 180;
+    return { x: C.x + radius * Math.cos(a), y: C.y + radius * Math.sin(a) };
+  }
+  function sector(inner, outer, from, to) {
+    var a = polar(outer, from), b = polar(outer, to), c = polar(inner, to), d = polar(inner, from);
+    var large = to - from > 180 ? 1 : 0;
+    return "M" + a.x + "," + a.y + " A" + outer + "," + outer + " 0 " + large + " 1 " + b.x + "," + b.y +
+      " L" + c.x + "," + c.y + " A" + inner + "," + inner + " 0 " + large + " 0 " + d.x + "," + d.y + " Z";
+  }
+
+  // ---------- glyphs: Mayan numerals (dots over bars, a shell for zero) and schematic symbols ----------
+  function mayan(group, n) {
+    if (n === 0) { el("ellipse", { cx: 0, cy: 0, rx: 7, ry: 4.2 }, group); el("path", { d: "M-4,0 Q0,-3 4,0" }, group); return; }
+    var bars = Math.floor(n / 5), dots = n % 5, y = 5 - (bars - 1) * 3.4;
+    for (var b = 0; b < bars; b++) el("path", { d: "M-7," + (5 - b * 3.4) + " H7" }, group);
+    for (var d = 0; d < dots; d++) el("circle", { class: "dot", cx: (d - (dots - 1) / 2) * 3.6, cy: y - 4.6, r: 1.3 }, group);
+  }
+  var SYMBOLS = [
+    "M-9,0 H-6 L-4.5,-3 L-1.5,3 L1.5,-3 L4.5,3 L6,0 H9",              // resistor
+    "M-9,0 H-1.6 M1.6,0 H9 M-1.6,-5 V5 M1.6,-5 V5",                     // capacitor
+    "M0,-7 V0 M-6,0 H6 M-4,2.6 H4 M-2,5.2 H2",                          // ground
+    "M-9,0 H-3 M3,0 H9 M-3,-4.5 L3,0 L-3,4.5 Z M3,-4.5 V4.5",          // diode
+    "M-9,1 H-6 A2,2 0 0 1 -2,1 A2,2 0 0 1 2,1 A2,2 0 0 1 6,1 H9",     // inductor
+    "M-9,0 H-2 M2,0 H9 M-2,-6 V6 M2,-3 V3",                             // battery
+    "M-9,2 H-4 L4,-4 M4,2 H9",                                          // switch
+    "M-6.5,0 A6.5,6.5 0 1 0 6.5,0 A6.5,6.5 0 1 0 -6.5,0 M-4,0 Q-2,-4 0,0 T4,0", // AC source
+  ];
+  function glyph(group, index, label) {
+    if (label === "⌫") { el("path", { d: "M8,0 H-6 M-2,-4 L-6,0 L-2,4" }, group); return; }
+    if (label === "↵") { el("path", { d: "M7,-5 V2 H-6 M-2,-2 L-6,2 L-2,6" }, group); return; }
+    if (label === "⇧") { el("path", { d: "M0,-7 L-6,0 H-2.5 V6 H2.5 V0 H6 Z" }, group); return; }
+    if (label === "space") { el("path", { d: "M-40,2 V5 H40 V2" }, group); return; }
+    if (label === "send") return;  // it carries the word SEND
+    if (index % 3 === 2) el("path", { d: SYMBOLS[(index * 5) % SYMBOLS.length] }, group);
+    else mayan(group, (index * 7) % 20);
+  }
+
+  // ---------- the drawing ----------
+  var svg = document.getElementById("kb");
+  var dialLayer = document.getElementById("dial"), keyLayer = document.getElementById("keys");
+  var keyNodes = [];
+
+  function rowSpan(top, bottom) {
+    // A row starts just past the fan's outer ring (so the upper rows curve round it) and ends at the tapered tip.
+    var mid = (top + bottom) / 2, dy = C.y - mid, r = RADII[0] + 22;
+    var start = dy < r ? C.x + Math.sqrt(r * r - dy * dy) : C.x;
+    var end = 1544 - (mid - 150) * 0.12;
+    return [start, end];
+  }
+  function arch(x) { return -12 * (1 - Math.pow((x - 1180) / 560, 2)); }  // the middle of the sheet sits a little higher
+
+  function drawKeys() {
+    keyLayer.textContent = "";
+    keyNodes = [];
+    var index = 0;
+    ROWS.forEach(function (row, r) {
+      var top = 162 + r * 62, height = 50, span = rowSpan(top, top + height);
+      var weights = row.map(function (key) { return WIDE[key] || 1; });
+      var total = weights.reduce(function (a, b) { return a + b; }, 0), unit = (span[1] - span[0]) / total, x = span[0];
+      row.forEach(function (label, k) {
+        var width = unit * weights[k], cx = x + width / 2, cy = top + height / 2 + arch(cx);
+        var slope = Math.atan2(arch(cx + 1) - arch(cx - 1), 2) * 180 / Math.PI;
+        var group = el("g", { class: "key", transform: "translate(" + cx + "," + cy + ") rotate(" + slope + ")" }, keyLayer);
+        var cell = el("rect", { class: "cell", x: -width / 2 + 3, y: -height / 2, width: width - 6, height: height, rx: 7 }, group);
+        var mark = el("g", { class: "glyph" }, group);
+        var letter = el("text", { class: "legend", x: 0, y: 0 }, group);
+        letter.textContent = label === "space" ? "" : label === "send" ? "SEND" : label.toUpperCase();
+        glyph(mark, index++, label);
+        var node = { label: label, cell: cell, mark: mark, letter: letter, group: group };
+        keyNodes.push(node);
+        group.addEventListener("pointerdown", function (event) { event.preventDefault(); pressKey(node, event); });
+        x += width;
+      });
+    });
+    // KEY LAYOUT: a thin strip along the top edge, with the ticks the film shows after it.
+    var strip = el("g", { class: "seg", transform: "translate(0,0)" }, keyLayer);
+    el("rect", { class: "cell", x: 760, y: 132, width: 140, height: 18, rx: 4 }, strip);
+    var t = el("text", { class: "legend", x: 830, y: 141, "font-size": 10 }, strip);
+    t.textContent = "KEY LAYOUT";
+    for (var i = 0; i < 18; i++) el("rect", { class: "tick", x: 918 + i * 32, y: 140, width: 12, height: 2 }, keyLayer);
+    strip.addEventListener("pointerdown", function (event) { event.preventDefault(); segment("KEY LAYOUT", strip.firstChild, event); });
+    applyLegends();
+  }
+
+  function drawDial() {
+    dialLayer.textContent = "";
+    var rings = config.rings.length ? config.rings : [["FILE MANAGEMENT", "NEW", "OPEN", "SAVE", "REVERT", "CLOSE"],
+      ["GRAPHING", "SQ", "CDS", "RH", "D F/DX", "F(x)/DX"], ["EQ", "QUAD", "RCL", "TRI", "HYP", "UNIT"],
+      ["SIN", "COS", "TAN", "LOG", "MODE", "ESC"]];
+    var captions = config.captions.length ? config.captions : ["FILE MANAGEMENT", "GRAPHING"];
+    rings.forEach(function (ring, r) {
+      var outer = RADII[r] - 3, inner = RADII[r + 1] + 3, hasCaption = captions.indexOf(ring[0]) >= 0;
+      var captionSweep = hasCaption ? 64 : 0, rest = (TO - FROM - captionSweep) / (ring.length - (hasCaption ? 1 : 0));
+      var angle = FROM;
+      ring.forEach(function (label, i) {
+        var sweep = hasCaption && i === 0 ? captionSweep : rest, from = angle + 1, to = angle + sweep - 1;
+        var group = el("g", { class: hasCaption && i === 0 ? "caption-seg" : "seg" }, dialLayer);
+        var cell = el("path", { class: "cell", d: sector(inner, outer, from, to) }, group);
+        var mid = (from + to) / 2, radius = (inner + outer) / 2, p = polar(radius, mid);
+        var turn = mid + 90, flip = (turn % 360 > 90 && turn % 360 < 270) ? 180 : 0;
+        var text = el("text", { class: hasCaption && i === 0 ? "caption" : "legend",
+          transform: "translate(" + p.x + "," + p.y + ") rotate(" + (turn + flip) + ")", "font-size": hasCaption && i === 0 ? 14 : 13 }, group);
+        text.textContent = label;
+        if (!(hasCaption && i === 0)) {
+          var title = el("title", {}, group);
+          title.textContent = config.titles[label] || label;
+          bindSegment(group, label, cell, r === 0);
+        }
+        angle += sweep;
+      });
+    });
+    for (var d = FROM; d <= TO; d += 3) {  // the dotted rim
+      var q = polar(RADII[0] + 9, d);
+      el("circle", { class: "tick", cx: q.x, cy: q.y, r: d % 15 === 0 ? 1.8 : 1 }, dialLayer);
+    }
+    var padRadius = RADII[4] - 4;
+    el("path", { id: "pad", d: "M" + (C.x - padRadius) + "," + C.y + " A" + padRadius + "," + padRadius + " 0 0 1 " +
+      (C.x + padRadius) + "," + C.y + " Z" }, dialLayer);
+    var core = el("circle", { id: "core", cx: C.x, cy: C.y - 46, r: 9 }, dialLayer);
+    el("circle", { cx: C.x, cy: C.y - 46, r: 22, fill: "none", stroke: "currentColor", "stroke-width": 1.2 }, dialLayer);
+    core.addEventListener("pointerdown", function (event) { event.preventDefault(); flash(core); send({ t: "key", v: "enter" }); });
+  }
+
+  function drawFrame() {
+    // One bent glass sheet: the fan's half-disc on the left, the long key body tapering to a slanted tip, a straight
+    // bottom edge under the fan; the thick black U-shaped base wraps the fan's left side and runs on under the body.
+    var r = RADII[0] + 14, left = C.x - r;
+    var sheet = "M" + left + "," + C.y + " A" + r + "," + r + " 0 0 1 " + C.x + "," + (C.y - r) +
+      " L1566,146 L1526,472 Q1160,522 " + (C.x + r + 10) + "," + C.y + " Z";
+    document.getElementById("sheet").setAttribute("d", sheet);
+    document.getElementById("outline").setAttribute("d", sheet);
+    var base = "M" + (left - 22) + "," + (C.y - 120) + " L" + (left - 22) + "," + (C.y + 8) + " Q" + (left - 22) + "," + (C.y + 54) + " " +
+      (left + 40) + "," + (C.y + 54) + " L" + (C.x + r + 30) + "," + (C.y + 54) + " Q1160,560 1512,500";
+    document.getElementById("base").setAttribute("d", base);
+    document.getElementById("baseShine").setAttribute("d", base);
+    document.getElementById("edge").setAttribute("d", "M1526,472 Q1160,522 " + (C.x + r + 10) + "," + C.y);
+  }
+
+  // ---------- touch, mouse and what they do ----------
+  var pop = document.getElementById("pop"), popTimer = 0;
+  function flash(node) {
+    var strength = { low: 0.3, normal: 0.55, high: 0.85 }[config.flare] || 0.55;
+    node.style.fillOpacity = strength;
+    node.classList.add("flare");
+    setTimeout(function () { node.classList.remove("flare"); node.style.fillOpacity = ""; }, 140);
+  }
+  function showLetter(text, event) {
+    if (config.legends === "letters" || !text) return;  // the key already shows it
+    pop.textContent = text;
+    pop.style.left = event.clientX + "px";
+    pop.style.top = event.clientY + "px";
+    pop.className = "show";
+    clearTimeout(popTimer);
+    popTimer = setTimeout(function () { pop.className = "fade"; }, 260);
+  }
+  function pressKey(node, event) {
+    wake();
+    flash(node.cell);
+    var label = node.label;
+    if (label === "⇧") { shift = !shift; applyLegends(); return; }
+    if (label === "⌫") { send({ t: "key", v: "backspace" }); return; }
+    if (label === "↵" || label === "send") { send({ t: "key", v: "enter" }); return; }
+    var text = label === "space" ? " " : shift ? (SHIFTED[label] || label.toUpperCase()) : label;
+    showLetter(text.trim(), event);
+    send({ t: "text", v: text });
+    if (shift) { shift = false; applyLegends(); }
+  }
+  function bindSegment(group, label, cell, knob) {
+    // A tap runs the wedge's job; dragging round the outer ring turns it like a knob (volume, a step per 20°).
+    var start = null, turned = 0, last = 0;
+    function angleOf(event) {
+      var point = svg.createSVGPoint();
+      point.x = event.clientX; point.y = event.clientY;
+      var local = point.matrixTransform(svg.getScreenCTM().inverse());
+      return Math.atan2(local.y - C.y, local.x - C.x) * 180 / Math.PI;
+    }
+    group.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      wake();
+      start = angleOf(event); last = start; turned = 0;
+      if (knob && group.setPointerCapture) group.setPointerCapture(event.pointerId);
+      flash(cell);
+    });
+    group.addEventListener("pointermove", function (event) {
+      if (start === null || !knob) return;
+      var now = angleOf(event), delta = ((now - last + 540) % 360) - 180;
+      last = now; turned += delta;
+      while (Math.abs(turned) >= 20) {
+        send({ t: "pc", v: turned > 0 ? "volume_up" : "volume_down" });
+        turned -= turned > 0 ? 20 : -20;
+        flash(cell);
+      }
+    });
+    group.addEventListener("pointerup", function (event) {
+      if (start === null) return;
+      var moved = Math.abs(((angleOf(event) - start + 540) % 360) - 180);
+      start = null;
+      if (!knob || moved < 8) segment(label, cell, event);
+    });
+    group.addEventListener("pointercancel", function () { start = null; });
+  }
+  function segment(label, cell, event) {
+    var job = (config.dial || {})[label] || "";
+    flash(cell);
+    if (job.indexOf("widget:") === 0) { openWidget(job.slice(7), label, cell); return; }
+    if (job.indexOf("page:") === 0) { pageAction(job.slice(5)); return; }
+    if (job.indexOf("type:") === 0) showLetter(job.slice(5), event);
+    send({ t: "segment", v: label });
+  }
+  function pageAction(name) {
+    if (name === "theme_next") { setTheme(nextTheme()); send({ t: "setting", v: "theme:" + theme }); }
+    else if (name === "dial_only") document.body.classList.toggle("dial-only");
+    else if (name.indexOf("legends") === 0) {  // KEY LAYOUT flips it; the Look widget sets one
+      config.legends = name.split(":")[1] || (config.legends === "letters" ? "glyphs" : "letters");
+      applyLegends();
+      send({ t: "setting", v: "legends:" + config.legends });
+      if (openKind === "look") drawWidget(null);
+    }
+    else if (name === "brightness") { brightness = brightness > 0.5 ? brightness - 0.25 : 1; svg.style.filter = "brightness(" + brightness + ")"; }
+    else if (name === "off") { document.body.classList.add("off"); setTimeout(function () { setTheme(theme); }, 2500); }
+  }
+  function applyLegends() {
+    var letters = config.legends === "letters";
+    keyNodes.forEach(function (node) {
+      var wide = node.label === "space" || node.label === "send" || node.label.length > 1;
+      var shown = shift && !wide ? (SHIFTED[node.label] || node.label.toUpperCase()) : node.label.toUpperCase();
+      if (!wide) node.letter.textContent = shown;
+      node.letter.style.display = letters || node.label === "send" ? "" : "none";
+      node.mark.style.display = letters && node.label !== "space" ? "none" : "";
+    });
+  }
+  function nextTheme() {
+    var list = config.themes.length ? config.themes : ["glass", "blue", "green", "amber", "red", "violet"];
+    return list[(list.indexOf(theme) + 1) % list.length];
+  }
+  function setTheme(name) {
+    theme = name;
+    document.body.className = document.body.className.replace(/\btheme-\w+/g, "").replace(/\boff\b/, "").trim() + " theme-" + name;
+  }
+
+  // ---------- pop-up widgets: a wedge opens a glass panel over the keys (one at a time, gone after 8 s alone) ----------
+  var PANEL = { x: 860, y: 172, w: 650, h: 340 }, IDLE_MS = 8000;
+  var widgetLayer = el("g", { id: "widgets", class: "glow" }, svg), openKind = "", openLabel = "", openCell = null, idleTimer = 0, live = {};
+  var volumeSteps = 0;
+  var TITLES = { media: "MEDIA", volume: "VOLUME", look: "LOOK", math: "MATH", nova: "NOVA" };
+  var COLORS = { glass: "#e8f2ff", blue: "#2fc4ff", green: "#2dff9b", amber: "#ffb238", red: "#ff2d55", violet: "#a874ff" };
+  var MATH = [["sin(", "cos(", "tan(", "log("], ["sqrt(", "^2", "pi", "="], ["(", ")", "/", "*"], ["+", "-", ".", "⌫"]];
+  var MATH_SHOWN = { "sqrt(": "√(", "pi": "π", "/": "÷", "*": "×", "-": "−" };
+
+  function label(x, y, text, size, anchor) {
+    var node = el("text", { class: "legend", x: x, y: y, style: "font-size:" + (size || 14) + "px" + (anchor ? ";text-anchor:" + anchor : "") }, widgetLayer);
+    node.textContent = text;
+    return node;
+  }
+  function button(x, y, w, h, text, on, run, size) {
+    var group = el("g", { class: "wbtn" }, widgetLayer);
+    var cell = el("rect", { class: "cell", x: x, y: y, width: w, height: h, rx: 10 }, group);
+    if (on) cell.style.fill = "rgba(255,255,255,0.28)";
+    var caption = el("text", { class: "legend", x: x + w / 2, y: y + h / 2, style: "font-size:" + (size || 14) + "px" }, group);
+    caption.textContent = text;
+    group.addEventListener("pointerdown", function (event) { event.preventDefault(); event.stopPropagation(); flash(cell); touched(); run(); });
+    return group;
+  }
+  function touched() { clearTimeout(idleTimer); idleTimer = setTimeout(closeWidget, IDLE_MS); }
+
+  function closeWidget() {
+    clearTimeout(idleTimer);
+    widgetLayer.textContent = "";
+    openKind = openLabel = "";
+    openCell = null;
+    document.body.classList.remove("widget-open");
+  }
+  function openWidget(kind, wedge, cell) {
+    if (openKind === kind && openLabel === wedge) { closeWidget(); return; }
+    openKind = kind; openLabel = wedge; openCell = cell;
+    document.body.classList.add("widget-open");
+    drawWidget(cell);
+    touched();
+    if (kind === "media" || kind === "nova") hello();
+  }
+  function drawWidget(cell) {
+    widgetLayer.textContent = "";
+    var veil = el("rect", { x: C.x + RADII[0] + 20, y: 0, width: 1600, height: 760, fill: "transparent" }, widgetLayer);
+    veil.addEventListener("pointerdown", function (event) { event.preventDefault(); closeWidget(); });  // a tap outside only closes
+    cell = cell || openCell;
+    var box = cell && cell.getBBox ? cell.getBBox() : { x: C.x, y: C.y - 200, width: 0, height: 0 };
+    var wx = box.x + box.width / 2, wy = box.y + box.height / 2;
+    el("path", { d: "M" + wx + "," + wy + " L" + (wx + 40) + "," + (PANEL.y + 40) + " L" + PANEL.x + "," + (PANEL.y + 40),
+      fill: "none", stroke: "currentColor", "stroke-width": 1.4, "stroke-dasharray": "4 5", class: "leader" }, widgetLayer);
+    el("circle", { cx: wx, cy: wy, r: 5, fill: "currentColor" }, widgetLayer);
+    var panel = el("rect", { class: "panel", x: PANEL.x, y: PANEL.y, width: PANEL.w, height: PANEL.h, rx: 22 }, widgetLayer);
+    panel.addEventListener("pointerdown", function (event) { event.preventDefault(); touched(); });
+    el("path", { d: "M" + (PANEL.x + 24) + "," + (PANEL.y + 52) + " H" + (PANEL.x + PANEL.w - 24), stroke: "currentColor",
+      "stroke-width": 0.8, opacity: 0.5 }, widgetLayer);
+    label(PANEL.x + 40, PANEL.y + 30, TITLES[openKind], 15, "start").style.letterSpacing = "0.3em";
+    button(PANEL.x + PANEL.w - 70, PANEL.y + 12, 46, 32, "✕", false, closeWidget);
+    ({ media: drawMedia, volume: drawVolume, look: drawLook, math: drawMath, nova: drawNova })[openKind]();
+  }
+
+  function drawMedia() {
+    var music = live.music || null, X = PANEL.x, Y = PANEL.y;
+    el("rect", { x: X + 40, y: Y + 80, width: 170, height: 170, rx: 14, fill: "none", stroke: "currentColor", "stroke-width": 1.5 }, widgetLayer);
+    [70, 50, 12].forEach(function (r) {
+      el("circle", { cx: X + 125, cy: Y + 165, r: r, fill: "none", stroke: "currentColor", "stroke-width": 1.2, class: music && music.playing ? "spin" : "" }, widgetLayer);
+    });
+    label(X + 240, Y + 112, music ? music.title : "Nothing playing", 26, "start");
+    label(X + 240, Y + 146, music ? music.artist : "Play something on the PC", 15, "start").style.opacity = 0.7;
+    label(X + 125, Y + 290, music ? (music.playing ? "● PLAYING" : "❚❚ PAUSED") : "", 12);
+    [["⏮", 300, "previous"], ["⏯", 410, "play_pause"], ["⏭", 520, "next"]].forEach(function (item, i) {
+      button(X + item[1] - (i === 1 ? 42 : 32), Y + 220, i === 1 ? 84 : 64, i === 1 ? 84 : 64, item[0], i === 1, function () {
+        send({ t: "pc", v: item[2] });
+      }, i === 1 ? 30 : 22);
+    });
+  }
+
+  function drawVolume() {
+    var X = PANEL.x, Y = PANEL.y, ox = X + 220, oy = Y + 200, r = 112, a0 = Math.PI * 0.75, full = Math.PI * 1.5;
+    function arc(from, to) {
+      var p0 = [ox + r * Math.cos(from), oy + r * Math.sin(from)], p1 = [ox + r * Math.cos(to), oy + r * Math.sin(to)];
+      return "M" + p0 + " A" + r + "," + r + " 0 " + (to - from > Math.PI ? 1 : 0) + " 1 " + p1;
+    }
+    el("path", { d: arc(a0, a0 + full), fill: "none", stroke: "currentColor", "stroke-width": 2, opacity: 0.35 }, widgetLayer);
+    var at = a0 + full * (0.5 + Math.max(-0.5, Math.min(0.5, volumeSteps / 30)));
+    el("path", { d: arc(a0, at), fill: "none", stroke: "currentColor", "stroke-width": 10, "stroke-linecap": "round" }, widgetLayer);
+    for (var k = 0; k <= 30; k++) {
+      var a = a0 + full * k / 30, rr = k % 5 ? 128 : 136;
+      el("path", { d: "M" + (ox + 122 * Math.cos(a)) + "," + (oy + 122 * Math.sin(a)) + " L" + (ox + rr * Math.cos(a)) + "," + (oy + rr * Math.sin(a)),
+        stroke: "currentColor", "stroke-width": 1.2, opacity: 0.7 }, widgetLayer);
+    }
+    el("circle", { cx: ox + r * Math.cos(at), cy: oy + r * Math.sin(at), r: 14, fill: "#fff" }, widgetLayer);
+    label(ox, oy, (volumeSteps > 0 ? "+" : "") + volumeSteps, 40);
+    label(ox, oy + 34, "STEPS THIS TIME", 11).style.opacity = 0.6;
+    label(ox, Y + 322, "drag the ring: every 20° = one step", 12).style.opacity = 0.55;
+    var ring = el("circle", { cx: ox, cy: oy, r: 140, fill: "transparent" }, widgetLayer);
+    var last = null, turned = 0;
+    function angleAt(event) {
+      var point = svg.createSVGPoint();
+      point.x = event.clientX; point.y = event.clientY;
+      var local = point.matrixTransform(svg.getScreenCTM().inverse());
+      return Math.atan2(local.y - oy, local.x - ox) * 180 / Math.PI;
+    }
+    ring.addEventListener("pointerdown", function (event) { event.preventDefault(); touched(); last = angleAt(event); turned = 0; ring.setPointerCapture(event.pointerId); });
+    ring.addEventListener("pointermove", function (event) {
+      if (last === null) return;
+      var now = angleAt(event);
+      turned += ((now - last + 540) % 360) - 180; last = now;
+      while (Math.abs(turned) >= 20) { step(turned > 0 ? 1 : -1); turned -= turned > 0 ? 20 : -20; }
+    });
+    ring.addEventListener("pointerup", function () { last = null; });
+    function step(way) { touched(); volumeSteps += way; send({ t: "pc", v: way > 0 ? "volume_up" : "volume_down" }); drawWidget(null); }
+    button(X + 400, Y + 92, 200, 56, "−  DOWN", false, function () { step(-1); });
+    button(X + 400, Y + 162, 200, 56, "+  UP", false, function () { step(1); });
+    button(X + 400, Y + 232, 200, 56, "MUTE", false, function () { send({ t: "pc", v: "mute" }); });
+  }
+
+  function drawLook() {
+    var X = PANEL.x, Y = PANEL.y;
+    Object.keys(COLORS).forEach(function (name, i) {
+      var x = X + 80 + i * 98, swatch = el("circle", { cx: x, cy: Y + 110, r: 30, fill: COLORS[name], "fill-opacity": 0.25,
+        stroke: COLORS[name], "stroke-width": name === theme ? 4 : 2 }, widgetLayer);
+      swatch.addEventListener("pointerdown", function (event) {
+        event.preventDefault(); touched(); setTheme(name); send({ t: "setting", v: "theme:" + name }); drawWidget(null);
+      });
+      label(x, Y + 162, name.toUpperCase(), 11).style.opacity = 0.8;
+    });
+    label(X + 40, Y + 214, "GLOW", 12, "start").style.opacity = 0.7;
+    var left = X + 120, right = X + PANEL.w - 40, knobX = left + (right - left) * (brightness - 0.25) / 0.75;
+    el("path", { d: "M" + left + "," + (Y + 210) + " H" + right, stroke: "currentColor", "stroke-width": 2, opacity: 0.35 }, widgetLayer);
+    el("path", { d: "M" + left + "," + (Y + 210) + " H" + knobX, stroke: "currentColor", "stroke-width": 6, "stroke-linecap": "round" }, widgetLayer);
+    el("circle", { cx: knobX, cy: Y + 210, r: 12, fill: "#fff" }, widgetLayer);
+    var track = el("rect", { x: left - 10, y: Y + 186, width: right - left + 20, height: 48, fill: "transparent" }, widgetLayer);
+    function slide(event) {
+      var point = svg.createSVGPoint();
+      point.x = event.clientX; point.y = event.clientY;
+      var local = point.matrixTransform(svg.getScreenCTM().inverse());
+      brightness = 0.25 + 0.75 * Math.max(0, Math.min(1, (local.x - left) / (right - left)));
+      svg.style.filter = "brightness(" + brightness.toFixed(2) + ")";
+    }
+    track.addEventListener("pointerdown", function (event) { event.preventDefault(); touched(); track.setPointerCapture(event.pointerId); slide(event); });
+    track.addEventListener("pointermove", function (event) { if (event.buttons) slide(event); });
+    track.addEventListener("pointerup", function () { drawWidget(null); });
+    var letters = config.legends === "letters";
+    button(X + 40, Y + 250, 140, 52, "GLYPHS", !letters, function () { pageAction("legends_set:glyphs"); });
+    button(X + 190, Y + 250, 140, 52, "LETTERS", letters, function () { pageAction("legends_set:letters"); });
+    button(X + 400, Y + 250, 210, 52, "WAKE QUOTE  " + (config.quote ? "ON" : "OFF"), config.quote, function () {
+      config.quote = !config.quote; send({ t: "setting", v: "quote:" + (config.quote ? "on" : "off") }); drawWidget(null);
+    });
+  }
+
+  function drawMath() {
+    MATH.forEach(function (row, r) {
+      row.forEach(function (key, c) {
+        button(PANEL.x + 40 + c * 146, PANEL.y + 72 + r * 64, 132, 54, MATH_SHOWN[key] || key, false, function () {
+          send(key === "⌫" ? { t: "key", v: "backspace" } : { t: "text", v: key });
+        });
+      });
+    });
+  }
+
+  function drawNova() {
+    var nova = live.nova || {}, X = PANEL.x, Y = PANEL.y;
+    el("circle", { cx: X + 130, cy: Y + 175, r: 78, fill: "none", stroke: "currentColor", "stroke-width": 1.5 }, widgetLayer);
+    el("circle", { cx: X + 130, cy: Y + 175, r: 62, fill: "none", stroke: "currentColor", "stroke-width": 5, "stroke-dasharray": "40 14",
+      class: nova.status && nova.status !== "idle" ? "spin" : "" }, widgetLayer);
+    label(X + 130, Y + 172, String(nova.status || "idle").toUpperCase(), 15);
+    label(X + 130, Y + 194, nova.brain === "local" ? "brain: this PC" : nova.brain ? "brain: " + nova.brain : "", 11).style.opacity = 0.6;
+    [["MIC " + (nova.mic ? "ON" : "OFF"), nova.mic, { t: "pc", v: "mic" }], ["SHOW", false, { t: "pc", v: "show" }],
+      ["STOP", false, { t: "pc", v: "stop" }], ["SEND", false, { t: "key", v: "enter" }], ["CLEAR", false, { t: "key", v: "clear" }],
+      ["DEL WORD", false, { t: "key", v: "word" }]].forEach(function (item, i) {
+      button(X + 250 + (i % 3) * 128, Y + 80 + Math.floor(i / 3) * 70, 116, 56, item[0], item[1], function () { send(item[2]); });
+    });
+    label(X + 250, Y + 250, "BRAIN", 12, "start").style.opacity = 0.7;
+    var local = !nova.brain || nova.brain === "local";
+    button(X + 250, Y + 262, 180, 52, "THIS PC", local, function () { if (!local) send({ t: "pc", v: "brain" }); });
+    button(X + 440, Y + 262, 180, 52, "ONLINE", !local, function () { if (local) send({ t: "pc", v: "brain" }); });
+  }
+
+  function liveChanged(fresh) {
+    var before = JSON.stringify(live);
+    live = fresh || {};
+    if ((openKind === "media" || openKind === "nova") && JSON.stringify(live) !== before) drawWidget(null);
+  }
+
+  // ---------- the connection: taps queue up, and nothing typed is lost while it reconnects ----------
+  var queue = [], sending = false, status = document.getElementById("status");
+  function send(event) {
+    var last = queue[queue.length - 1];
+    if (event.t === "text" && last && last.t === "text" && !last.sent && last.v.length < 180) last.v += event.v;
+    else queue.push(event);
+    flush();
+  }
+  function setOnline(yes) {
+    if (yes === online) return;
+    online = yes;
+    status.textContent = yes ? "" : "reconnecting…";
+    status.className = yes ? "" : "on";
+    if (!yes) document.body.classList.add("off");
+    else setTheme(theme);
+  }
+  function flush() {
+    if (sending || !queue.length || !token) return;
+    sending = true;
+    var batch = queue.slice(0, 64);
+    batch.forEach(function (item) { item.sent = true; });
+    var started = performance.now();
+    fetch("/api/holokeys", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify({ events: batch.map(function (item) { return { t: item.t, v: item.v }; }) }) })
+      .then(function (response) {
+        if (response.status === 401) { document.body.classList.add("unpaired"); throw new Error("not paired"); }
+        if (!response.ok) throw new Error(response.status);
+        latency = Math.round(performance.now() - started);
+        queue = queue.slice(batch.length);
+        setOnline(true);
+      })
+      .catch(function () {
+        batch.forEach(function (item) { item.sent = false; });
+        setOnline(false);
+        setTimeout(function () { sending = false; flush(); }, 1500);
+        sending = "waiting";
+      })
+      .then(function () { if (sending === true) { sending = false; flush(); } });
+  }
+  var lastHello = 0;
+  function hello() {
+    if (!token) return;
+    lastHello = performance.now();
+    var started = performance.now();
+    fetch("/api/holokeys?latency=" + latency, { headers: { "Authorization": "Bearer " + token }, cache: "no-store" })
+      .then(function (response) {
+        if (response.status === 401) { document.body.classList.add("unpaired"); throw new Error("not paired"); }
+        return response.json();
+      })
+      .then(function (fresh) {
+        latency = Math.round(performance.now() - started);
+        var redraw = JSON.stringify(fresh.dial) !== JSON.stringify(config.dial);
+        var first = !config.themes.length;
+        config = fresh;
+        liveChanged(fresh.live);
+        if (first) theme = fresh.theme;
+        if (first || redraw) drawDial();
+        applyLegends();
+        setOnline(true);
+        flush();
+      })
+      .catch(function () { setOnline(false); });
+  }
+
+  // ---------- fitting the screen, waking up, the opening ----------
+  var stage = document.getElementById("stage");
+  function fit() {
+    // The sheet is long: on a portrait iPad it runs top to bottom (fan at the top), on a laptop left to right.
+    var portrait = innerHeight > innerWidth, w = portrait ? innerHeight : innerWidth, h = portrait ? innerWidth : innerHeight;
+    stage.style.width = w * 0.96 + "px";
+    stage.style.height = h * 0.96 + "px";
+    stage.style.transform = "translate(-50%, -50%)" + (portrait ? " rotate(90deg)" : "");
+  }
+  var lock = null;
+  function wake() {
+    if (lock || !("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then(function (sentinel) {
+      lock = sentinel;
+      sentinel.addEventListener("release", function () { lock = null; });
+    }).catch(function () { /* not allowed right now: the next tap asks again */ });
+  }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { lock = null; wake(); hello(); } });
+  function opening() {
+    // Off first: the faint outline and, word by word, the line from the reel; then the keyboard fades in.
+    var quote = document.getElementById("quote"), words = QUOTE.split(" "), shown = 0;
+    if (!config.quote) { setTimeout(function () { setTheme(theme); }, 900); return; }
+    quote.className = "on";
+    var timer = setInterval(function () {
+      shown += 1;
+      quote.textContent = words.slice(0, shown).join(" ");
+      if (shown >= words.length) {
+        clearInterval(timer);
+        setTimeout(function () { setTheme(theme); }, 1800);
+      }
+    }, 380);
+  }
+
+  addEventListener("resize", fit);
+  addEventListener("keydown", function (event) {  // a laptop's own keys type too, so the second laptop works both ways
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "Enter") send({ t: "key", v: "enter" });
+    else if (event.key === "Backspace") send({ t: "key", v: "backspace" });
+    else if (event.key.length === 1) send({ t: "text", v: event.key });
+    else return;
+    event.preventDefault();
+  });
+  fit();
+  drawFrame();
+  drawDial();
+  drawKeys();
+  hello();
+  setInterval(function () {  // every 2.5 s; every second while Media or Nova shows what's live
+    if (performance.now() - lastHello >= (openKind === "media" || openKind === "nova" ? 1000 : 2500)) hello();
+  }, 500);
+  setTimeout(opening, 300);
+  window.holokeys = { send: send, queue: function () { return queue; }, config: function () { return config; },
+    setTheme: setTheme, pageAction: pageAction, openWidget: openWidget, closeWidget: closeWidget };
+})();
+</script>
+</body>
+</html>

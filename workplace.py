@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-KINDS = ("note", "sketch", "picture", "file", "nova")
+KINDS = ("note", "sketch", "picture", "file", "nova", "map")  # a map is an idea map: name = topic, text = outline
 MAX_ITEMS = 200
 MAX_TEXT = 60_000          # a note or a file's text kept on the board
 MAX_CONTEXT_PER_ITEM = 4_000
@@ -164,7 +164,7 @@ class WorkplaceBoard:
             for item in self.items:
                 mark = " (SELECTED)" if item["id"] in selected else ""
                 label = {"note": "note", "sketch": "hand-drawn sketch", "picture": "picture", "file": "file",
-                         "nova": "Nova's note"}[item["kind"]]
+                         "nova": "Nova's note", "map": "idea map (one idea per line, indented under its parent)"}[item["kind"]]
                 head = f"[{item['id']}] {label}{mark}" + (f" “{item['name']}”" if item["name"] else "")
                 body = item["text"][:MAX_CONTEXT_PER_ITEM]
                 if item["marks"]:

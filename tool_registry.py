@@ -53,6 +53,8 @@ class ToolContext:
     trading: Callable[[str, dict[str, Any]], str] | None = None  # paper trading (trading.TradingDesk.answer)
     network: Callable[[str, dict[str, Any]], str] | None = None  # home network (network.NetworkPanel.answer)
     galaxy: Callable[[], str] | None = None
+    satellite: Callable[[str, str, list[str], str, str], str] | None = None  # the satellite map (satellite_actions)
+    shadowbroker: Callable[[str, dict[str, Any]], str] | None = None  # Shadowbroker's agent channel, when it runs
 
 
 class NotHere(Exception):

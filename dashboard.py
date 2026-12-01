@@ -55,6 +55,7 @@ import mini_orb
 import music as music_player
 import pc_sync
 import piper_voice
+import holokeys
 import screens
 import second_brain as brain
 import selection
@@ -103,6 +104,9 @@ from advance_mode import AdvanceMode
 import setup_actions
 from setup_actions import SetupActions
 from workplace_actions import WorkplaceActions
+from satellite_actions import SatelliteActions
+import companion_apps
+import satellite_tiles
 import workplace
 from building_actions import BuildingActions
 import building
@@ -271,7 +275,7 @@ def _qr_data_url(url: str) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
+class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, SatelliteActions):
     def __init__(self, root: tk.Tk, startup: dict[str, Any] | None = None) -> None:
         startup = startup or {}
         self.root = root
@@ -345,6 +349,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
         self.agent.reverse = self.reverse.start if self.settings.get("reverse_on") else None
         self.agent.discover = self._discover_tool
         self.agent.world = self._world_tool
+        self.agent.satellite = self._satellite_tool
+        self.agent.shadowbroker = self._shadowbroker_tool
         self.agent.route = self._route_tool
         self.agent.optimize = self._optimize_prompt
         import screen_record
@@ -352,10 +358,13 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
         self.agent.recorder = self.recorder
         self.agent.make_image = self._make_image
         self.docker_apps = separate_apps.Docker()
+        self.companions = companion_apps.Compose(_data_dir() / "apps", separate_apps.docker_path)
         self.setup = setup_everything.Setup(self._setup_report)
         self.usb_edition = USB
         self.auto_setup = not os.environ.get("CI")  # main() also turns it off for --smoke-test
         self.workplace_board = workplace.WorkplaceBoard(_data_dir() / "workplaces", lambda event: self.ui.emit(event))
+        self.tiles = satellite_tiles.TileStore(_data_dir() / "satellite")
+        self.pack_stops: dict[str, threading.Event] = {}
         self.agent.open_workplace = self._open_workplace
         self.building_bench = building.BuildingBench(_data_dir() / "builds", lambda event: self.ui.emit(event))
         self.agent.open_building = self._open_building
@@ -409,7 +418,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
                                                     on_request=lambda code: self.events.put(("tv_request", code)))
         self.phone = PhoneBridge(ask=self._ask_from_phone, control=self._phone_control, transcribe=self.voice_transcribe,
                                  screens=self.screen_pairing, screen_state=self._screen_state, deck=self._deck_action,
-                                 keyboard=self._deck_keyboard)
+                                 keyboard=self._deck_keyboard, holokeys=self._holokeys,
+                                 holokeys_settings=lambda: self.settings.get("holokeys"), holokeys_live=self._holokeys_live)
         self.voice = VoiceController()
         if self.voice.voice_name and piper_voice.VOICES[self.voice.voice_name][0].startswith("kokoro:") \
                 and kokoro_voice.installed():
@@ -508,6 +518,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
             "displays": [f"Display {index} · {monitor['width']}×{monitor['height']}" for index, monitor in enumerate(monitors, 1)],
         }
         self.ui = UiServer(on_action=self._action_from_page, snapshot=self._snapshot, lock=self.lock)
+        self.ui.on_tile = self._tile
         self._load_recent_chat()
         self._refresh_tasks()
 
@@ -788,9 +799,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
 
     # ---------- actions from the page ----------
 
-    ACTIONS = {"send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
+    ACTIONS = {"galaxy_theme", "galaxy_open_note", "satellite_state", "satellite_pack", "god_flights", "god_satellites", "satellite_find", "send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
                "creative", "notes_save", "notes_load", "notes_new", "notes_delete", "map_expand", "read_screen", "audio_devices", "audio_save", "test_mic", "test_speaker",
-               "test_voice", "install_whisper", "whisper_save", "install_vietnamese_voice", "location_city", "location_device", "location_forget", "open_photos", "second_brain", "second_brain_settings", "second_brain_now", "second_brain_ingest", "open_vault", "pc_sync", "wiki_here", "claude", "claude_settings", "telegram", "telegram_token", "telegram_token_forget", "telegram_unpair", "telegram_relay", "update_check", "update_auto", "update_install", "update_rollback", "discover_refresh", "discover_add", "discover_skip", "discover_settings", "discover_install_skill", "discover_drop_skill", "reverse_toggle", "free_cloud_settings", "free_cloud_signin", "brain_choose", "privacy", "downloads", "hotkey", "media", "tv_allow", "tv_show", "tv_clear", "tv_forget", "screens_info", "approve", "set_model", "pull_model", "pull_vision", "settings", "brief", "brief_refresh",
+               "test_voice", "install_whisper", "whisper_save", "install_vietnamese_voice", "location_city", "location_device", "location_forget", "open_photos", "second_brain", "second_brain_settings", "second_brain_now", "second_brain_ingest", "open_vault", "pc_sync", "wiki_here", "claude", "claude_settings", "telegram", "telegram_token", "telegram_token_forget", "telegram_unpair", "telegram_relay", "update_check", "update_auto", "update_install", "update_rollback", "discover_refresh", "discover_add", "discover_skip", "discover_settings", "discover_install_skill", "discover_drop_skill", "reverse_toggle", "free_cloud_settings", "free_cloud_signin", "brain_choose", "privacy", "downloads", "hotkey", "media", "tv_allow", "tv_show", "tv_clear", "tv_forget", "screens_info", "holokeys_settings", "approve", "set_model", "pull_model", "pull_vision", "settings", "brief", "brief_refresh",
                "open_url", "cancel_timer", "forget_fact",
                "setup_everything", "setup_stop", "workplace_sync", "workplace_save", "workplace_list", "workplace_load",
                "workplace_delete", "workplace_file", "build_sync", "build_save", "build_list", "build_load", "build_delete", "build_anatomy", "trading", "network", "advance", "advance_widgets", "advance_board", "advance_apps", "app_open", "app_stop", "app_page", "app_add", "app_remove",
@@ -1206,11 +1217,16 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
         maps = load_maps()
         self._update(notes=self._notes_state(maps[0] if maps else {"title": "New idea", "outline": "", "positions": {}}))
 
-    def _act_notes_load(self, args: dict[str, Any]) -> None:
+    def _act_notes_load(self, args: dict[str, Any]) -> dict[str, Any]:
+        """A saved map, by its place in the list or by title (a map card on the Workplace board)."""
         maps = load_maps()
-        index = int(args.get("index") or 0)
-        if 0 <= index < len(maps):
-            self._update(notes=self._notes_state(maps[index]))
+        title = " ".join(str(args.get("title") or "").split()).casefold()
+        index = next((i for i, item in enumerate(maps) if item.get("title", "").casefold() == title), -1) if title \
+            else int(args.get("index") or 0)
+        if not 0 <= index < len(maps):
+            return {"ok": False, "error": "That map isn't saved."}
+        self._update(notes=self._notes_state(maps[index]))
+        return {"ok": True, "title": maps[index].get("title", ""), "outline": maps[index].get("outline", "")}
 
     def _act_read_screen(self, args: dict[str, Any]) -> dict[str, Any] | None:
         if not IS_WINDOWS or not self.state["displays"]:
@@ -1634,8 +1650,67 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
     def _act_screens_info(self, _args: dict[str, Any]) -> dict[str, Any]:
         if not self.phone.running:
             return {"ok": False, "error": "Turn on PHONE (Nova Lite) first: the TV and the deck use its connection."}
-        deck = self.phone.deck_url()
-        return {"ok": True, "tv": self.phone.tv_url(), "deck": deck, "deck_qr": _qr_data_url(deck), "tvs": self.screen_pairing.count}
+        deck, keys = self.phone.deck_url(), self.phone.holokeys_url()
+        return {"ok": True, "tv": self.phone.tv_url(), "deck": deck, "deck_qr": _qr_data_url(deck), "tvs": self.screen_pairing.count,
+                "holokeys_qr": _qr_data_url(keys), "holokeys": self._holokeys_state()}
+
+    # ---------- HoloKeys: the glass keyboard on an iPad or second laptop ----------
+
+    def _holokeys(self, events: object) -> str:
+        """Taps from HoloKeys: letters and keys go into Nova's own box (the HUD), wedge jobs run here."""
+        steps = holokeys.plan(events, self.settings.get("holokeys"))
+        typed = [{"kind": kind, "value": value} for kind, value in steps if kind in ("text", "key")]
+        if typed:
+            if not self.ui.clients:
+                self.events.put(("open_window", ""))
+            self.ui.emit({"type": "holokeys_input", "steps": typed})
+        for kind, value in steps:
+            if kind == "pc":
+                self._holokeys_pc(value)  # on the bridge's own thread, as the deck's buttons are
+            elif kind == "setting":  # the Look panel or KEY LAYOUT: kept, so the keyboard and SETTINGS agree
+                name, _, choice = value.partition(":")
+                self._act_holokeys_settings({name: choice == "on" if name == "quote" else choice})
+        return ""
+
+    def _holokeys_live(self) -> dict[str, Any]:
+        """What the Media and Nova panels show: the track, and whether Nova listens, thinks or speaks."""
+        track = self.music.state()
+        voice = self.state.get("voice") or {}
+        status = ("speaking" if self.state.get("speaking") else "thinking" if self.state.get("busy")
+                  else "listening" if voice.get("tone") == "listening" else "idle")
+        return {"music": {key: track.get(key) for key in ("title", "artist", "playing")} if track else None,
+                "nova": {"status": status, "mic": bool(self.state["switches"].get("mic")),
+                         "brain": self.settings.get("brain", "local")}}
+
+    def _holokeys_pc(self, action: str) -> None:
+        if action in ("volume_up", "volume_down", "mute", "play_pause", "next", "previous"):
+            media_keys.press(action, times=3 if action in ("volume_up", "volume_down") else 1)
+        elif action == "stop":
+            self._phone_control("stop")
+        elif action == "mic":
+            self._act_mic({"on": not self.state["switches"]["mic"]})
+        elif action == "show":
+            self._open_window()
+        elif action == "brain":
+            wanted = "local" if self.settings.get("brain", "local") != "local" else "auto"
+            answer = self._act_brain_choose({"brain": wanted})
+            if isinstance(answer, dict) and answer.get("need_consent"):
+                self._toast("Choose the online brain once in SETTINGS → Model first; then HoloKeys can switch to it.", "info")
+
+    def _holokeys_state(self) -> dict[str, Any]:
+        seen = self.phone.holokeys_seen
+        fresh = bool(seen) and time.time() - seen.get("at", 0) < 10
+        return {**holokeys.settings(self.settings.get("holokeys")), "choices": holokeys.CHOICES, "themes": holokeys.THEMES,
+                "segments": holokeys.SEGMENTS, "connected": fresh, "device": seen.get("device", ""),
+                "latency": seen.get("latency", 0) if fresh else 0}
+
+    def _act_holokeys_settings(self, args: dict[str, Any]) -> dict[str, Any]:
+        current = holokeys.settings(self.settings.get("holokeys"))
+        changes = {key: args[key] for key in ("theme", "legends", "quote", "flare") if key in args}
+        if isinstance(args.get("dial"), dict):
+            changes["dial"] = {**current["dial"], **args["dial"]}
+        self._save_setting("holokeys", holokeys.settings({**current, **changes}))
+        return {"ok": True, "holokeys": self._holokeys_state()}
 
     def show_on_tv(self, title: str, text: str) -> str:
         """For Nova's show_on_tv tool."""
@@ -3301,11 +3376,6 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
             raise ValueError("That report isn't there any more.")
         return job
 
-    def _open_file(self, path: str) -> None:
-        if not path or not Path(path).exists():
-            raise ValueError("The report file isn't there any more.")
-        app_window.open_path(path)
-
     def _act_lab_view(self, args: dict[str, Any]) -> None:
         """A full screen that takes webcam gestures while it's open (Rea's orbit view)."""
         view = str(args.get("view") or "")
@@ -3456,11 +3526,32 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
     def _act_shannon_report_text(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._report_text(self._lab_job(args, "shannon"))
 
-    def _act_galaxy_data(self, _args: dict[str, Any]) -> None:
+    def _act_galaxy_data(self, args: dict[str, Any]) -> None:
         vault_folder = self._vault_folder()
         facts = self.memory.list_facts(limit=40)
-        graph = knowledge_galaxy.build_graph(vault_folder=vault_folder, facts=facts)
-        self.ui.emit({"type": "galaxy_data", "graph": graph})
+        library = self._library()
+        projects = library.projects()
+        graph = knowledge_galaxy.build_graph(vault_folder=vault_folder, facts=facts,
+                                             projects=[project.as_dict() for project in projects])
+        self.ui.emit({"type": "galaxy_data", "graph": graph, "open": bool(args.get("open")),
+                      "theme": self.settings.get("galaxy_theme", "neomas"),
+                      "themes": knowledge_galaxy.themes(_data_dir() / "galaxy-themes"),
+                      "goals": [item["title"] for item in library.needs(projects)[:3]]})
+
+    def _act_galaxy_theme(self, args: dict[str, Any]) -> None:
+        name = " ".join(str(args.get("theme") or "").split())[:30]
+        own = {theme["name"] for theme in knowledge_galaxy.themes(_data_dir() / "galaxy-themes")}
+        if name in knowledge_galaxy.BUILTIN_THEMES or name in own:
+            self._save_setting("galaxy_theme", name)
+
+    def _act_galaxy_open_note(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """A galaxy node's own note, opened in the owner's notes app (Obsidian when .md files go to it)."""
+        vault = self._vault_folder()
+        path = Path(str(args.get("path") or ""))
+        if vault is None or not path.is_file() or vault.resolve() not in path.resolve().parents:
+            return {"ok": False, "error": "That note isn't in your second brain."}
+        app_window.open_path(str(path))
+        return None
 
     def _open_galaxy(self) -> str:
         self.events.put(("galaxy_open", ()))
@@ -4119,7 +4210,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions):
         elif event_type == "galaxy_open":
             if not self.ui.clients:
                 self._open_window()
-            self._act_galaxy_data({})
+            self._act_galaxy_data({"open": True})
         elif event_type == "open_window":
             self._open_window(payload)
         elif event_type == "quit":

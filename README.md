@@ -20,21 +20,25 @@ Everything else is set up from inside Nova: **SETTINGS → Need to** has step-by
 | **Screen assist** | Reads the app you're in, points, highlights, and drives the mouse and keyboard step by step. Esc stops her. |
 | **Brains** | The model on your PC, or Claude (your Claude plan via Claude Code, or an API key), or Ollama Cloud. Auto mode sends only hard questions online. |
 | **Google** | Gmail (read and draft, never send), Calendar, Drive (read-only). Also served to Claude Code and Claude Desktop over MCP. |
-| **World** | A live globe: earthquakes, disaster alerts, storms, fires, volcanoes and news by country. "What's happening in Japan?" |
-| **Knowledge** | Second brain in Obsidian, a Library of your projects and ideas, a daily news desk with sources, a daily brief. Offline: Wikipedia on your PC (Kiwix ZIM files) and search of your own notes by meaning. |
+| **Map** | A satellite map from the whole Earth down to houses (Wilmington, NC kept on your PC, so it works offline there), with Nova's God's Eye: live flights, satellites on their real orbits, quakes, storms, fires, news, US weather radar, NASA's daily picture, FLIR / night-vision / CRT looks. The gold globe and the route map are its other two modes. The real God's Eye View opens from a button. |
+| **World** | The gold globe: earthquakes, disaster alerts, storms, fires, volcanoes and news by country. "What's happening in Japan?" |
+| **Knowledge** | Second brain in Obsidian, shown as a galaxy: Planetary (topics, people and projects on orbits by year, "20 notes · 3 to link") and All links, with a year filter, gold light-up and five themes. A Library of your projects and ideas, a daily news desk with sources, a daily brief with a watch on the apps beside Nova and Wilmington's official news. Offline: Wikipedia on your PC (Kiwix ZIM files) and search of your own notes by meaning. |
 | **Routes** | The fastest way from A to B with stops, worked out on your PC from OpenStreetMap roads, the search animated on the map. Keep a city's roads for offline use. |
 | **Apps** | Instant commands with no AI (timers, volume, media, open apps). Real Word, Excel and PowerPoint files; OBS (record, stream, scenes); VS Code. Clicking on the screen is the fallback. |
+| **Workplace** | One board for notes, sketches, pictures, files and your idea maps (Notes lives here now), projected as holograms; Nova reads, highlights and explains it. |
 | **Work** | Reminders, timers, skills (tasks run by phrase or schedule), long jobs and builds handed to Claude Code, Discover (GitHub picks studied read-only). |
 | **Rea** | Reverse engineering with REA through Claude Code: the app drawn as a blueprint of its parts; click a part for what was found. Reports in the Library. |
 | **Shannon** | An AI pentester on your own app: it attacks it for real and reports only proven holes, with proof and fix, on a mission board. Your apps on this PC or home network only. |
 | **Creative mode** | Webcam mirror with hand-controlled 3D holograms, camera lenses, photo booth. |
-| **Other screens** | Telegram from anywhere (even with the PC off, via your own Cloudflare relay), an old iPhone as a companion, the TV as a dashboard, the iPad as a keyboard and widget deck, a second laptop sharing memory. |
+| **Other screens** | Telegram from anywhere (even with the PC off, via your own Cloudflare relay), an old iPhone as a companion, the TV as a dashboard, the iPad as a keyboard and widget deck or as HoloKeys (the Iron Man glass keyboard, its fan opening pop-up widgets), a second laptop sharing memory. |
+| **Advance mode** | Separate apps beside Nova: Shadowbroker (every function, Nova can ask its agent channel), the real God's Eye View, OpenProject and others, each downloaded only when you say so. |
 
 ## Privacy
 
 - By default nothing leaves your PC: the model, speech recognition and voices run locally.
 - Online brains are off until you choose one. Passwords and mail questions are asked about out loud before they go online. Start with "privately" to keep any question local.
-- Web searches send only the search words. The world feeds get plain requests, with nothing about you.
+- Web searches send only the search words. The world feeds, map tiles, flights and satellite data get plain requests, with nothing about you.
+- Code from GitHub goes into Nova only when you ask for it (and Nova says first when its licence is AGPL). Apps like Shadowbroker and God's Eye View run beside Nova, downloaded only after you say yes; none of their code is in Nova.
 - Secrets (API keys, the Google sign-in, the Telegram and GitHub tokens) stay on your PC, sealed for your account (Windows DPAPI; the Keychain on the Mac). The phone and TV pairing codes, the local certificate's key and the MCP key file are plain files in your user folder. None are in this repository.
 
 ## Build from source

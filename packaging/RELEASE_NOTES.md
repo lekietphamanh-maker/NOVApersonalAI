@@ -1,3 +1,52 @@
+## New in v2.17.0
+
+**Map: satellite, with Nova's God's Eye**
+- The Map button opens a satellite map from the whole Earth down to houses. The gold globe and the route map are now its two other modes, and a route asked for on the satellite map is drawn on the photos.
+- Wilmington, NC can be kept on this PC (Map → Offline areas → Download, about 1.1 GB of USGS aerial photos plus its roads). It downloads in the background, picks up where it stopped, and the map then works there with no internet.
+- God's Eye, Nova's own version of God's Eye View (its ideas and feeds, MIT):
+  - live flights that glide between reports, military ones in amber, emergencies in red;
+  - satellites on their real orbits, with the next orbit drawn when you click one;
+  - quakes, storms, fires and news as pins;
+  - US weather radar, and NASA's daily picture of Earth with a 30-day slider;
+  - FLIR, night-vision and CRT looks.
+- By voice: "show flights over Wilmington in night vision", "show the gold globe".
+- Tiles come through Nova's own server (the page itself still only talks to this PC). Esri's imagery is kept in memory only, as its terms ask; USGS and NASA tiles are kept on disk.
+- **Real God's Eye View** (a button on the map) and **Shadowbroker** (Advance mode, every function on, its agent channel at full) run beside Nova in Docker, each downloaded from GitHub only after you say yes. None of their code is in Nova. Nova can ask Shadowbroker things ("ask Shadowbroker what changed near Wilmington").
+
+**Workplace + Notes are one**
+- Notes opens the Workplace with your idea map on the board. Idea maps are board items: Open map edits it full screen, and what you change comes back to the card. Each idea gets its own projector beam. Your saved maps are under + Idea map and Open.
+
+**Second Brain galaxy**
+- Two views:
+  - Planetary: a crystal at the centre, topics, people and projects on orbits by year, their notes as moons, loose notes in a dome underneath, and cards that say "20 notes · 3 to link".
+  - All links: every note a star, every link a thread.
+- Year chips, Lock, gold light-up (two hops, then it fades), Open note, Fly to, and a hexagon that asks Nova about what's selected.
+- Five themes (Neomas, Nova Gold, Hologram, Crimson, Aurora). Your own themes go in `galaxy-themes/*.json` in Nova's data folder; they can only change colours.
+- New memories and notes appear by themselves with a ripple.
+
+**HoloKeys: pop-up widgets**
+- The fan's wedges open glass panels over the keys:
+  - Media (track, play, skip)
+  - Volume (a dial)
+  - Math pad
+  - Nova (mic, brain, stop, send, clear)
+  - Look (colours, glow, glyphs or letters)
+- A tap outside only closes a panel, and it closes itself after 8 s. The keys still type.
+- Each wedge's job can be changed in SETTINGS → Screens → HoloKeys, grouped into pop-ups and instant actions.
+
+**Daily brief: Watch**
+- Every morning:
+  - what changed in God's Eye View's and Shadowbroker's code, and whether your copy is behind (updating needs your OK in Advance mode);
+  - US weather alerts for Wilmington;
+  - the City of Wilmington's and New Hanover County's news.
+
+**Rules**
+- GitHub code goes into Nova only when the owner asks, and Nova says first when it is AGPL.
+- Nova's code is deleted only to shorten it or remove dead code, or when the owner asks.
+
+**Clean-up**
+- A dead method was removed, a duplicate colour helper merged, and the map editor's tree code split into its own file.
+
 ## New in v2.16.1
 
 - **Antigravity CLI in the Cloud brain**: Google's terminal agent (`agy`, the successor to Gemini CLI) is one more choice in SETTINGS → Model → Cloud brain, signed in with your Google account. Install opens Google's own install page. Connect account opens `agy` once so you can sign in. Nova runs it answer-only: in its `default` mode, file edits and commands need an approval that a background run can't give, so they're refused. Its own default (`auto`) would make edits and run commands without asking.

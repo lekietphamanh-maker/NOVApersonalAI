@@ -94,6 +94,17 @@ body.solo .workplace { inset: 0; }
 .wp-ink button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; cursor: pointer; color: var(--dim); background: transparent; font-size: 10px; }
 .wp-ink button:last-child { width: auto; border-radius: 0; padding: 0 6px; margin-left: auto; font: 600 9.5px var(--mono); letter-spacing: 0.08em; }
 .wp-ink button.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--accent); }
+.wp-map { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow: hidden; cursor: pointer; }
+.wp-node { display: inline-block; padding: 3px 8px; border: 1px solid rgba(120, 205, 255, 0.55); background: rgba(90, 190, 255, 0.1);
+  font: 500 12.5px/1.3 var(--sans); }
+.wp-node.root { align-self: flex-start; padding: 5px 11px; border-color: rgba(200, 240, 255, 0.9); font: 600 14px/1.2 var(--sans);
+  box-shadow: 0 0 14px rgba(90, 190, 255, 0.45); }
+.wp-tree { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0 0 0 14px; list-style: none; border-left: 1px solid rgba(120, 205, 255, 0.35); }
+.wp-tree li { display: flex; flex-direction: column; gap: 2px; }
+.wp-tree small { padding-left: 10px; font: 400 11px/1.3 var(--sans); color: rgba(200, 235, 255, 0.7); }
+.wp-open-map { align-self: flex-end; margin-top: auto; }
+.wp-list-head { padding: 8px 8px 2px; font: 600 9px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+body.board-map #workplace { visibility: hidden; }  /* the full map is open over the board */
 .wp-resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 50%, rgba(120, 205, 255, 0.6) 50%); }
 

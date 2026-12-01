@@ -193,7 +193,8 @@ def build(interests: list[str], region: str = "US", today: date | None = None,
     interests = [" ".join(str(item).split())[:60] for item in interests if str(item).strip()][:MAX_INTERESTS]
     outlets = list(outlets or [])
     brief: dict[str, Any] = {"date": today.isoformat(), "region": region, "interests": interests, "outlets": outlets,
-                             "headlines": [], "topics": [], "repos": [], "hacker_news": [], "on_this_day": [], "errors": []}
+                             "headlines": [], "topics": [], "repos": [], "hacker_news": [], "on_this_day": [], "watch": {},
+                             "errors": []}
 
     def attempt(label: str, fetch, default):
         try:
@@ -212,6 +213,9 @@ def build(interests: list[str], region: str = "US", today: date | None = None,
     brief["repos"] = attempt("GitHub trending", lambda: github_repos(None, today, 5), [])
     brief["hacker_news"] = attempt("Hacker News", lambda: hacker_news(interests, 6), [])
     brief["on_this_day"] = attempt("On this day", lambda: on_this_day(today, 3), [])
+    import daily_watch  # here: it builds on this module
+    brief["watch"] = attempt("Watch", lambda: daily_watch.build(_folder() / "apps"), {})
+    brief["errors"] += brief["watch"].pop("errors", []) if brief["watch"] else []
     return brief
 
 
@@ -258,6 +262,8 @@ def as_text(brief: dict[str, Any] | None) -> str:
     lines += [f"- {item['title']}" for item in brief["hacker_news"]]
     lines.append("On this day:")
     lines += [f"- {item['title']}" for item in brief["on_this_day"]]
+    import daily_watch
+    lines += daily_watch.as_text(brief.get("watch"))
     if brief["errors"]:
         lines.append("Could not load: " + "; ".join(brief["errors"]))
     return "\n".join(lines)

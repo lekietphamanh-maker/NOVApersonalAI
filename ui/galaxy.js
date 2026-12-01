@@ -1,13 +1,15 @@
-// Knowledge Galaxy: a 3D star map of everything Nova knows. Wiki topics are bright stars, memory facts
-// are small green sparks, Archmancer skills are blue, raw sources are purple. [[links]] between topics
-// are luminous threads. Click a star to read it; type to search; the camera flies to a source when Nova
-// quotes it. All rendering is canvas 2D with a manual perspective projection — no Three.js dependency.
+// Knowledge Galaxy, the Second Brain: everything Nova knows. Two views: Planetary (galaxy-draw.js: the crystal,
+// topics, people and projects on orbits by year, loose notes in a dome) and All links (every note a star, every
+// [[link]] a thread). Click a star to read it and light up what it connects to; type to search; filter by year;
+// five themes and the owner's own. All rendering is canvas 2D with a manual perspective projection.
 
 import { askPhrase, mountWhatCanIDo } from "./whatcanido.js";
+import { THEMES, drawCrystal, drawPlanetary, layoutPlanetary, lightUp, ownTheme, rgb } from "./galaxy-draw.js";
 
 const TAU = Math.PI * 2;
 const COLORS = { wiki: null, fact: "91, 224, 160", skill: "140, 160, 255", source: "158, 123, 189" };
-const KINDS = { wiki: "Topic", fact: "Memory", skill: "Skill", source: "Source" };
+const KINDS = { wiki: "Topic", person: "Person", project: "Project", fact: "Memory", skill: "Skill", source: "Source" };
+const REFRESH_MS = 30000;  // new memories and notes appear by themselves while it's open
 const FOV = 800;
 const STAR_COUNT = 280;
 const FLY_MS = 1200;
@@ -76,6 +78,10 @@ export function createGalaxy(root, { act, onOpenChange }) {
   let selected = null, hovered = null, flyTarget = null, flyFrom = null, flyAt = 0;
   // Labels are on by default: Keith changed his mind from hover-only — names always show.
   let showLabels = true, bgStars = [], w = 0, h = 0, ratio = 1, frameId = 0;
+  let view = "planetary", theme = THEMES.neomas, themes = { ...THEMES }, rings = [], years = new Set(), lit = null;
+  let ripples = [], knownIds = new Set(), locked = false, refreshTimer = 0;
+  const $ = (selector) => root.querySelector(selector);
+  const at = (node) => (view === "links" ? node : node.planet || node);  // where a node sits in the current view
 
   if (labelsBtn) {
     // One source of truth: the button starts in the same state as the labels.
@@ -153,7 +159,7 @@ export function createGalaxy(root, { act, onOpenChange }) {
     // auto-spin: it pauses while the owner drags, zooms or flies somewhere, then
     // comes back on its own after a few seconds of stillness, so the galaxy never
     // sits frozen — and it stays off entirely for reduced motion.
-    if (shouldAmbientSpin({ lastInteractAt, nowMs, dragging: !!dragStart, flying: !!flyTarget,
+    if (!locked && shouldAmbientSpin({ lastInteractAt, nowMs, dragging: !!dragStart, flying: !!flyTarget,
         reducedMotion: reduced() })) autoSpin = true;
     if (autoSpin && !dragStart && !flyTarget && !reduced()) {
       targetYaw += 0.0008;
@@ -186,6 +192,15 @@ export function createGalaxy(root, { act, onOpenChange }) {
     }
     ctx.globalAlpha = 1;
 
+    if (view === "planetary") {
+      drawPlanetary(ctx, { project, nodes, edges, rings, theme, now: nowMs, selected, hovered, labels: showLabels,
+        lit: lit && { ...lit, ids: lit.ids }, ripples });
+      return;
+    }
+    const middle = project(0, 0, 0);
+    if (middle) drawCrystal(ctx, middle.sx, middle.sy, Math.min(40, Math.max(8, middle.scale * 3)), nowMs, theme);
+    const accentNow = theme.links || accent;
+
     // edges (look the ends up once per frame, not once per edge)
     const byId = new Map(nodes.map((node) => [node.id, node]));
     for (const edge of edges) {
@@ -195,8 +210,9 @@ export function createGalaxy(root, { act, onOpenChange }) {
       const p1 = project(sn.x, sn.y, sn.z);
       const p2 = project(tn.x, tn.y, tn.z);
       if (!p1 || !p2) continue;
-      const alpha = Math.min(0.25, 6 / (p1.z + p2.z));
-      ctx.strokeStyle = `rgba(${accent}, ${alpha})`;
+      const glowing = lit && lit.ids.has(sn.id) && lit.ids.has(tn.id) && nowMs - lit.at < 4000;
+      const alpha = glowing ? 0.9 * (1 - (nowMs - lit.at) / 4000) : Math.min(0.25, 6 / (p1.z + p2.z));
+      ctx.strokeStyle = glowing ? `rgba(255, 200, 80, ${alpha})` : `rgba(${accentNow}, ${alpha})`;
       ctx.lineWidth = Math.max(0.3, 0.6 * Math.min(p1.scale, p2.scale));
       ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
     }
@@ -219,9 +235,9 @@ export function createGalaxy(root, { act, onOpenChange }) {
       return !labeled.some((at) => Math.abs(at.sx - sx) < 30 && Math.abs(at.sy - sy) < 14);
     }
 
-    for (const { node, sx, sy, scale, z } of projected) {
+    for (const { node, sx, sy, scale } of projected) {
       const r = starRadius(node, scale);
-      const color = COLORS[node.kind] || accent;
+      const color = (theme.kinds?.[node.kind] && rgb(theme.kinds[node.kind]).join(", ")) || COLORS[node.kind] || accent;
       const isSelected = selected === node.id;
       const isHovered = hovered === node.id;
 
@@ -264,7 +280,7 @@ export function createGalaxy(root, { act, onOpenChange }) {
     let best = null, bestDist = 20;
     for (const node of nodes) {
       if (node._hidden) continue;
-      const p = project(node.x, node.y, node.z);
+      const spot = at(node), p = project(spot.x, spot.y, spot.z);
       if (!p) continue;
       const d = Math.hypot(p.sx - mx, p.sy - my);
       const r = Math.max(8, starRadius(node, p.scale) + 6);
@@ -306,17 +322,24 @@ export function createGalaxy(root, { act, onOpenChange }) {
     if (!node) { selected = null; info.classList.remove("show"); return; }
     selected = node.id;
     infoTitle.textContent = node.label;
-    infoKind.textContent = KINDS[node.kind] || node.kind;
+    infoKind.textContent = [KINDS[node.kind] || node.kind, node.notes ? `${node.notes} notes` : "", node.to_link ? `${node.to_link} to link` : "",
+      node.year ? `since ${node.year}` : ""].filter(Boolean).join(" · ");
     infoBody.textContent = node.excerpt || "(no content)";
+    const openNote = $(".galaxy-open-note");
+    if (openNote) openNote.hidden = !node.path;
     info.classList.add("show");
+  }
+
+  function lightUpSelected() {
+    if (selected) lit = { ids: lightUp(selected, edges), at: performance.now() };
   }
 
   function flyTo(nodeId) {
     const node = nodes.find((n) => n.id === nodeId);
     if (!node) return;
-    const yz = Math.sqrt(node.x * node.x + node.z * node.z);
+    const spot = at(node), yz = Math.sqrt(spot.x * spot.x + spot.z * spot.z);
     flyFrom = { yaw: camYaw, pitch: camPitch, dist: camDist };
-    flyTarget = { yaw: Math.atan2(node.x, node.z), pitch: Math.atan2(node.y, yz) * 0.5, dist: 50 };
+    flyTarget = { yaw: Math.atan2(spot.x, spot.z), pitch: Math.atan2(spot.y, yz) * 0.5, dist: 50 };
     // The camera stays where it flew to: without this the ease-back below would drift
     // the view away from the search hit within a second of arriving.
     targetYaw = flyTarget.yaw; targetPitch = flyTarget.pitch; targetDist = flyTarget.dist;
@@ -326,20 +349,93 @@ export function createGalaxy(root, { act, onOpenChange }) {
   }
 
   // search
-  search.addEventListener("input", () => {
+  function filter() {  // the search box and the year chips together decide what shows
     const q = search.value.trim().toLowerCase();
-    if (!q) { nodes.forEach((n) => n._hidden = false); return; }
-    for (const node of nodes) node._hidden = !node.label.toLowerCase().includes(q) && !(node.excerpt || "").toLowerCase().includes(q);
-    const hit = nodes.find((n) => !n._hidden);
+    for (const node of nodes) {
+      const matches = !q || node.label.toLowerCase().includes(q) || (node.excerpt || "").toLowerCase().includes(q);
+      node._hidden = !matches || (years.size > 0 && !years.has(node.year));
+    }
+  }
+  search.addEventListener("input", () => {
+    filter();
+    const hit = search.value.trim() && nodes.find((n) => !n._hidden);
     if (hit) flyTo(hit.id);
+  });
+
+  // --- the top bar: views, years, lock, goals, themes; the card's buttons; the hexagon ---
+  function setView(name) {
+    view = name === "links" ? "links" : "planetary";
+    root.querySelectorAll?.("[data-galaxy-view]").forEach((button) => button.classList.toggle("on", button.dataset.galaxyView === view));
+    targetDist = view === "links" ? 90 : 120;
+  }
+  function setTheme(name) {
+    theme = themes[name] || THEMES.neomas;
+    root.style?.setProperty?.("--galaxy-accent", theme.accent);
+    const dots = $(".galaxy-themes");
+    if (dots) dots.replaceChildren(...Object.entries(themes).map(([key, item]) => {
+      const dot = document.createElement("button");
+      dot.className = `galaxy-dot${item === theme ? " on" : ""}`;
+      dot.title = item.name;
+      dot.style.background = item.accent;
+      dot.addEventListener("click", () => { setTheme(key); act("galaxy_theme", { theme: key }); });
+      return dot;
+    }));
+  }
+  function renderYears() {
+    const box = $(".galaxy-years");
+    if (!box) return;
+    const all = [...new Set(nodes.map((node) => node.year).filter(Boolean))].sort();
+    const chip = (label, on, click) => {
+      const button = document.createElement("button");
+      button.className = `galaxy-chip${on ? " on" : ""}`;
+      button.textContent = label;
+      button.addEventListener("click", click);
+      return button;
+    };
+    box.replaceChildren(chip("All", years.size === 0, () => { years.clear(); filter(); renderYears(); }),
+      ...all.map((year) => chip(String(year), years.has(year), () => {
+        if (years.has(year)) years.delete(year); else years.add(year);
+        filter(); renderYears();
+      })));
+  }
+  root.querySelectorAll?.("[data-galaxy-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.galaxyView)));
+  $(".galaxy-lock")?.addEventListener("click", (event) => {
+    locked = !locked;
+    autoSpin = !locked;
+    event.currentTarget.classList.toggle("on", locked);
+  });
+  $(".galaxy-light")?.addEventListener("click", lightUpSelected);
+  $(".galaxy-fly")?.addEventListener("click", () => selected && flyTo(selected));
+  $(".galaxy-open-note")?.addEventListener("click", () => {
+    const node = nodes.find((item) => item.id === selected);
+    if (node?.path) act("galaxy_open_note", { path: node.path });
+  });
+  $(".galaxy-hex")?.addEventListener("click", () => {
+    const node = nodes.find((item) => item.id === selected);
+    askPhrase(node ? `What do my notes say about ${node.label}?` : "What's new in my second brain?");
   });
 
   root.querySelector(".galaxy-close").addEventListener("click", () => close());
 
   // --- public API ---
-  function loadData(data) {
+  function loadData(data, extra = {}) {
+    const before = knownIds;
     nodes = (data.nodes || []).map((n, index) => ({ ...n, _hidden: false, _twinkle: (index * 1.7) % TAU }));
     edges = data.edges || [];
+    knownIds = new Set(nodes.map((node) => node.id));
+    rings = layoutPlanetary(nodes, edges);
+    if (before.size) {  // new memories or notes since the last look: a ripple where each one lands
+      const now = performance.now(), fresh = nodes.filter((node) => !before.has(node.id));
+      ripples = fresh.map((node) => ({ node, at: now }));
+      const toast = $(".galaxy-toast");
+      if (toast && fresh.length) { toast.textContent = `✦ new: “${fresh[0].label}”${fresh.length > 1 ? ` and ${fresh.length - 1} more` : ""}`; toast.hidden = false; setTimeout(() => { toast.hidden = true; }, 5000); }
+    }
+    for (const own of extra.themes || []) themes[`own:${own.name}`] = ownTheme(own);
+    if (extra.theme) setTheme(themes[extra.theme] ? extra.theme : `own:${extra.theme}`);
+    const goals = $(".galaxy-goals");
+    if (goals && extra.goals) { goals.textContent = `● ${extra.goals.length} goals today`; goals.title = extra.goals.join("\n"); goals.hidden = !extra.goals.length; }
+    filter();
+    renderYears();
     // A real galaxy has a hundred stars: spread the cloud a little wider with the count, and
     // push apart any pair that landed too close, so stars keep a minimum distance. Small
     // test sets keep their exact positions (the regression test relies on them).
@@ -359,8 +455,10 @@ export function createGalaxy(root, { act, onOpenChange }) {
     open = true; root.classList.add("open");
     resize(); seedStars();
     frameId = requestAnimationFrame(drawFrame);
-    autoSpin = true; lastInteractAt = performance.now(); targetYaw = 0; targetPitch = 0.3; targetDist = 90;
+    autoSpin = !locked; lastInteractAt = performance.now(); targetYaw = 0; targetPitch = 0.3; targetDist = view === "links" ? 90 : 120;
     act("galaxy_data", {});
+    clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => act("galaxy_data", {}), REFRESH_MS);
     onOpenChange(true);
     window.addEventListener("resize", resize);
   }
@@ -369,6 +467,7 @@ export function createGalaxy(root, { act, onOpenChange }) {
     if (!open) return;
     open = false; root.classList.remove("open");
     cancelAnimationFrame(frameId);
+    clearInterval(refreshTimer);
     info.classList.remove("show");
     search.value = "";
     onOpenChange(false);
@@ -381,5 +480,8 @@ export function createGalaxy(root, { act, onOpenChange }) {
     close,
     loadData,
     flyTo,
+    setView,
+    setTheme,
+    lightUp: (nodeId) => { selected = nodeId; lightUpSelected(); },
   };
 }

@@ -40,6 +40,12 @@ class BoardTests(unittest.TestCase):
         board.sync(False, "", [], [])
         self.assertEqual(board.context(), "")
 
+    def test_an_idea_map_on_the_board_is_read_as_its_outline(self) -> None:
+        board = workplace.WorkplaceBoard(Path(tempfile.mkdtemp()), [].append)
+        board.sync(True, "", [{"id": "m1", "kind": "map", "name": "Wilmington trip", "text": "Food\n  Shrimp\nBeach"}], [])
+        self.assertIn("[m1] idea map (one idea per line, indented under its parent) “Wilmington trip”: Food\n  Shrimp\nBeach",
+                      board.context())
+
     def test_highlight_only_exact_words_and_add_a_note_beside(self) -> None:
         board, sent = board_with_items()
         said = board.act("highlight", {"item": "n1", "text": "force equals  mass", "note": "the law in words"}, None)

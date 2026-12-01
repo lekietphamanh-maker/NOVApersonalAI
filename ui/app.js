@@ -4,6 +4,7 @@ import { createMindMap, ICONS, PALETTE } from "./mindmap.js";
 import { createLibrary } from "./library.js";
 import { createWorld } from "./world.js";
 import { createRoute } from "./route.js";
+import { createSatellite } from "./satellite.js";
 import { createRea } from "./rea.js";
 import { createBuild } from "./build.js";
 import { createTrading } from "./trading.js";
@@ -37,18 +38,39 @@ const library = createLibrary($("#library"), { act: (...args) => act(...args), t
     act("library_view", { open });
   } });
 const world = createWorld($("#world"), { act: (...args) => act(...args), onOpenChange: (open) => {
-  $("[data-act=world]").classList.toggle("on", open);
+  mapButton();
+  if (open && satellite.isOpen()) satellite.close();
   if (open && library.isOpen()) library.close();
   if (open && mapOpen) openMap(false);
   if (open) closeLabs();
   if (open && routeView.isOpen()) routeView.close();
 } });
 const routeView = createRoute($("#route"), { act: (...args) => act(...args), onOpenChange: (open) => {
-  $("[data-act=route]").classList.toggle("on", open);
+  mapButton();
+  if (open && satellite.isOpen()) satellite.close();
   if (open && world.isOpen()) world.close();
   if (open && library.isOpen()) library.close();
   if (open) closeLabs();
 } });
+// The Map: the satellite map, with the gold globe and the route map as its other two modes.
+let lastRoute = null;
+const satellite = createSatellite($("#satellite"), { act: (...args) => act(...args), token,
+  onOpenChange: (open) => {
+    mapButton();
+    if (!open) return;
+    closeLabs();
+    for (const view of [world, routeView, library]) if (view.isOpen()) view.close();
+    if (mapOpen) openMap(false);
+  },
+  onMode: (mode) => mapMode(mode) });
+function mapButton() { $("[data-act=satellite]").classList.toggle("on", satellite.isOpen() || world.isOpen() || routeView.isOpen()); }
+function mapMode(mode) {
+  if (mode === "globe") world.open();
+  else if (mode === "route") { if (lastRoute) routeView.show(lastRoute); else routeView.open(); }
+  else satellite.open().then(() => lastRoute && satellite.showRoute(lastRoute));
+}
+document.querySelectorAll("[data-to-satellite]").forEach((button) => { button.onclick = () => mapMode("satellite"); });
+
 // A route starts on the globe: it flies to the city while the roads are worked out, then dives into the street map.
 const ROUTE_FLIGHT_MS = 2200, DIVE_MS = 450;
 let routeFlight = 0;
@@ -60,6 +82,8 @@ function routeFocus(place) {
   routeFlight = performance.now();
 }
 function showRoute(route) {
+  lastRoute = route;
+  if (satellite.isOpen()) { satellite.showRoute(route); return; }  // asked while on the satellite map: drawn there
   if (calm()) { routeView.show(route); return; }
   if (!routeFlight) {  // no focus came first (an old Nova, or a cached route): fly now
     const middle = (key) => route.places.reduce((sum, place) => sum + place[key], 0) / route.places.length;
@@ -90,7 +114,7 @@ function closeLabs() { for (const lab of Object.values(labs)) if (lab.isOpen()) 
 const rea = labs.rea = createRea($("#rea"), { act: (...args) => act(...args), onOpenChange: (open) => labOpened("rea", open) });
 const shannon = labs.shannon = createShannon($("#shannon"), { act: (...args) => act(...args), onOpenChange: (open) => labOpened("shannon", open) });
 const workplace = labs.workplace = createWorkplace($("#workplace"), { act: (...args) => act(...args), toast: (...args) => toast(...args),
-  onOpenChange: (open) => labOpened("workplace", open) });
+  onOpenChange: (open) => labOpened("workplace", open), onOpenMap: openBoardMap, maps: () => state.notes?.maps || [] });
 const build = labs.build = createBuild($("#build"), { act: (...args) => act(...args), toast: (...args) => toast(...args),
   onOpenChange: (open) => labOpened("build", open) });
 const trading = labs.trading = createTrading($("#trading"), { act: (...args) => act(...args),
@@ -105,7 +129,13 @@ const skills = labs.skills = createSkills($("#skills"), { act: (...args) => act(
 const soloApp = new URLSearchParams(location.hash.slice(1)).get("app");
 const solo = labs[soloApp] ? soloApp : "";
 if (solo) { document.body.classList.add("solo"); document.title = `Nova · ${solo[0].toUpperCase()}${solo.slice(1)}`; }
-const advance = createAdvance($("#advance-board"), { act: (...args) => act(...args), toast: (...args) => toast(...args),
+// Opening a companion app (God's Eye View, Shadowbroker): the first time, Nova asks before downloading its code.
+async function openApp(id, extra = {}) {
+  const answer = await act("app_open", { id, ...extra });
+  if (answer?.confirm && await yesNo(answer.confirm, answer.text, "Download and start")) act("app_open", { id, ...extra, confirmed: true });
+}
+$("#sat-real-eye").onclick = () => openApp("godseye");
+const advance = createAdvance($("#advance-board"), { act: (...args) => act(...args), toast: (...args) => toast(...args), openApp,
   openLibrary: (target) => (target ? library.command({ command: "show", target }) : library.open()),
   openSkills: () => skills.open(),
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });
@@ -192,7 +222,7 @@ function handle(event) {
         library.open();
       } else if (library.isOpen()) act("library_view", { open: true }); // Nova restarted: the Library is still here
       break;
-    case "open_pane": if (event.pane === "notes") openMap(true); else if (openPane !== event.pane) setPane(event.pane); break;
+    case "open_pane": if (event.pane === "notes") { if (workplace.isOpen()) workplace.addMap(state.notes.title, state.notes.outline); else openMap(true); } else if (openPane !== event.pane) setPane(event.pane); break;
     case "state":
       for (const [key, value] of Object.entries(event.patch)) {
         state[key] = value && typeof value === "object" && !Array.isArray(value) && state[key] && typeof state[key] === "object"
@@ -201,6 +231,7 @@ function handle(event) {
       render();
       break;
     case "chat": addChat(event.item, true); break;
+    case "holokeys_input": holokeysInput(event.steps); break;
     case "advance_apps": advance.setApps(event.apps); break;
     case "level": core.setLevel(event.level); showLevel(event.level); break;
     case "toast": toast(event.text, event.tone, event.action); break;
@@ -215,7 +246,11 @@ function handle(event) {
     case "library_command": library.command(event); break;
     case "library_changed": library.reload(); break;
     case "world_focus": world.open(event); break;
-    case "world_data": if (world.isOpen()) world.setData(event); break;
+    case "world_data": if (world.isOpen()) world.setData(event); satellite.setEvents(event.events); break;
+    case "satellite_command": satellite.command(event); break;
+    case "god_flights": satellite.setFlights(event); break;
+    case "god_satellites": satellite.setSatellites(event); break;
+    case "satellite_packs": satellite.setPacks(event.packs); break;
     case "route_focus": routeFocus(event); break;
     case "route_view": showRoute(event.route); break;
     case "route_error": routeFlight = 0; routeView.open(); routeView.error(event.text); break;
@@ -227,7 +262,7 @@ function handle(event) {
     case "shannon_line": shannon.line(event); break;
     case "shannon_ready": shannon.ready(event); break;
     case "shannon_command": shannon.command(event.command); break;
-    case "galaxy_data": galaxy.loadData(event.graph); if (!galaxy.isOpen()) galaxy.open(); break;
+    case "galaxy_data": galaxy.loadData(event.graph, event); if (event.open && !galaxy.isOpen()) galaxy.open(); break;
   }
 }
 
@@ -1127,11 +1162,25 @@ let mapOpen = false, mapSignature = "", mapTitle = "", saveTimer = 0;
 
 function openMap(on = true) {
   mapOpen = on;
+  if (!on) document.body.classList.remove("board-map");
   document.body.classList.toggle("mapping", on);
   mindmap.show(on);
   $("[data-act=map]").classList.toggle("on", on);
   if (on && world.isOpen()) world.close();
   if (!on && openPane === "notes") setPane("notes");
+}
+
+// Notes live on the Workplace board: the Notes button opens the board with the current map on it, and a map card
+// opens the full map over the board (closing it shows the board again).
+async function openBoardMap(title) {
+  if (title) { await flushMapSave(); await act("notes_load", { title }); }
+  document.body.classList.add("board-map");
+  openMap(true);
+}
+function openNotes() {
+  if (!workplace.isOpen()) workplace.open();
+  const notes = state.notes;
+  if (notes?.outline?.trim()) workplace.addMap(notes.title, notes.outline);
 }
 
 function renderNotes() {
@@ -1148,6 +1197,8 @@ function renderNotes() {
   // A freshly opened window has nothing yet, so it takes the PC's copy whoever saved it last.
   if (signature !== mapSignature && (notes.source !== "you" || !mapSignature)
       && !["map-title", "map-outline"].includes(document.activeElement?.id)) {
+    if (mapSignature && workplace.isOpen()) workplace.addMap(notes.title, notes.outline);  // Nova's map lands on the open board
+    workplace.syncMap(notes.title, notes.title, notes.outline);  // another map opening is not a rename
     mapSignature = signature;
     clearTimeout(saveTimer); // Nova's version is newer (your edits were saved before it changed the map)
     saveTimer = 0;
@@ -1167,6 +1218,7 @@ function renderNotes() {
 
 // Every change on the map or in the editor is saved a moment later.
 function mapChanged(data) {
+  workplace.syncMap(mapTitle, data.title, data.outline);
   if (document.activeElement !== $("#map-title")) $("#map-title").value = data.title;
   if (document.activeElement !== $("#map-outline")) $("#map-outline").value = data.outline;
   $("#map-saved-state").textContent = "SAVING...";
@@ -1333,6 +1385,11 @@ function renderBrief() {
   section("New on GitHub", brief.repos, repoMeta);
   section("Hacker News", brief.hacker_news, (item) => `${item.points} points${item.match ? " · your topic" : ""}`);
   section("On this day", brief.on_this_day, () => "Wikipedia");
+  const watch = brief.watch || {};
+  (watch.apps || []).forEach((app) => section(`Watch · ${app.name}${app.update ? " · update available" : ""}`,
+    [...(app.release ? [app.release] : []), ...app.commits], (item) => item.about || ""));
+  section("Watch · Wilmington weather alerts", watch.alerts, (item) => item.about);
+  section("Watch · Wilmington official", watch.official, (item) => [item.source, item.time].filter(Boolean).join(" · "));
   if (brief.errors && brief.errors.length) {
     parts.push(Object.assign(document.createElement("p"), { className: "muted small", textContent: `Couldn't load: ${brief.errors.join("; ")}` }));
   }
@@ -1596,15 +1653,17 @@ $$("[data-pane]").forEach((button) => button.addEventListener("click", () => set
 $("#drawer-close").onclick = () => setPane(openPane);
 $("[data-act=camera]").onclick = () => act("creative");
 $("[data-act=screen]").onclick = screenMenu;
-$("[data-act=map]").onclick = () => openMap(!mapOpen);
+$("[data-act=map]").onclick = () => (mapOpen ? openMap(false) : openNotes());
 $("[data-act=workplace]").onclick = () => (workplace.isOpen() ? workplace.close() : workplace.open());
 $("[data-act=build]").onclick = () => (build.isOpen() ? build.close() : build.open());
 $("[data-act=trading]").onclick = () => (trading.isOpen() ? trading.close() : trading.open());
 $("[data-act=network]").onclick = () => (network.isOpen() ? network.close() : network.open());
 $("[data-act=advance]").onclick = () => act("advance", { on: !(state.settings || {}).advance });
 $("[data-act=library]").onclick = () => (library.isOpen() ? library.close() : library.open());
-$("[data-act=world]").onclick = () => (world.isOpen() ? world.close() : world.open());
-$("[data-act=route]").onclick = () => (routeView.isOpen() ? routeView.close() : routeView.open());
+$("[data-act=satellite]").onclick = () => {
+  const open = [satellite, world, routeView].filter((view) => view.isOpen());
+  if (open.length) open.forEach((view) => view.close()); else satellite.open();
+};
 $("[data-act=rea]").onclick = () => (rea.isOpen() ? rea.close() : rea.open());
 $("[data-act=shannon]").onclick = () => (shannon.isOpen() ? shannon.close() : shannon.open());
 $("[data-act=skills]").onclick = () => (skills.isOpen() ? skills.close() : skills.open());
@@ -1740,6 +1799,47 @@ async function showScreens(box) {
   $("#screens-qr").src = info.deck_qr;
   $(box).hidden = false;
 }
+// HoloKeys (the glass keyboard on an iPad or second laptop) types into Nova's own box; its Send sends.
+function holokeysInput(steps) {
+  const input = $("#text");
+  for (const { kind, value } of steps || []) {
+    if (kind === "text") input.value = (input.value + value).slice(0, 4000);
+    else if (value === "backspace") input.value = input.value.slice(0, -1);
+    else if (value === "word") input.value = input.value.replace(/\s*\S+\s*$/, "");
+    else if (value === "clear") input.value = "";
+    else if (value === "enter") $("#ask").requestSubmit();
+  }
+  input.focus();
+}
+function renderHolokeys(keys) {
+  if (!keys) return;
+  $("#holokeys-status").textContent = keys.connected
+    ? `Connected: ${keys.device} · ${keys.latency} ms per tap` : "Not connected right now.";
+  $("#holokeys-theme").replaceChildren(...keys.themes.map((name) => h("option", { value: name, selected: name === keys.theme }, name)));
+  $("#holokeys-legends").value = keys.legends;
+  $("#holokeys-flare").value = keys.flare;
+  $("#holokeys-quote").checked = keys.quote;
+  $("#holokeys-dial").replaceChildren(...keys.segments.map((label) => h("label", { class: "holokeys-wedge" }, h("b", {}, label),
+    h("select", { "data-wedge": label, onchange: (event) => saveHolokeys({ dial: { [label]: event.target.value } }) },
+      ...[["Pop-up widgets", true], ["Instant actions", false]].map(([group, popup]) => h("optgroup", { label: group },
+        ...Object.entries(keys.choices).filter(([value]) => value.startsWith("widget:") === popup)
+          .map(([value, name]) => h("option", { value, selected: keys.dial[label] === value }, name.replace(/^Pop-up: /, "")))))))));
+}
+async function saveHolokeys(change) {
+  const result = await act("holokeys_settings", change);
+  if (result?.ok) renderHolokeys(result.holokeys);
+}
+$("#holokeys-show").onclick = async () => {
+  const info = await act("screens_info");
+  if (!info?.ok) return;
+  $("#holokeys-qr").src = info.holokeys_qr;
+  renderHolokeys(info.holokeys);
+  $("#holokeys-info").hidden = false;
+};
+$("#holokeys-theme").onchange = (event) => saveHolokeys({ theme: event.target.value });
+$("#holokeys-legends").onchange = (event) => saveHolokeys({ legends: event.target.value });
+$("#holokeys-flare").onchange = (event) => saveHolokeys({ flare: event.target.value });
+$("#holokeys-quote").onchange = (event) => saveHolokeys({ quote: event.target.checked });
 $("#screens-show").onclick = () => showScreens("#screens-info");
 $("#deck-show").onclick = () => showScreens("#deck-info");
 $("#screens-forget").onclick = () => act("tv_forget");
@@ -1959,7 +2059,7 @@ document.addEventListener("keydown", (event) => {
     if (button && !typing) { event.preventDefault(); button.click(); }
     return;
   }
-  if (workplace.isOpen() && openPane === null && workplace.handleKey(event)) { event.preventDefault(); return; }
+  if (workplace.isOpen() && !mapOpen && openPane === null && workplace.handleKey(event)) { event.preventDefault(); return; }
   if (build.isOpen() && openPane === null && build.handleKey(event)) { event.preventDefault(); return; }
   if (library.isOpen() && openPane === null && library.handleKey(event)) { event.preventDefault(); return; }
   if (rea.isOpen() && openPane === null && !typing && rea.handleKey(event)) { event.preventDefault(); return; }
@@ -1970,6 +2070,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (!$("#creative-layer").hidden) closeCreative();
     else if (openPane) setPane(openPane);
+    else if (satellite.isOpen()) satellite.close();
     else if (world.isOpen()) world.close();
     else if (routeView.isOpen()) routeView.close();
     else if (rea.isOpen()) rea.close();

@@ -5,7 +5,7 @@ import { h } from "./lab.js";
 const STATE_LABEL = { ready: "Ready", setup: "Set up", cloud: "Cloud", off: "Off" };
 const APP_ACTION = { window: "Open window", docker: "Start", download: "Get it", web: "Open", own: "Open" };
 
-export function createAdvance(root, { act, openLibrary, openSkills, ask, toast }) {
+export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, openApp }) {
   let board = null, apps = [], editing = false, clockTimer = 0, state = {};
   const rows = {
     library: root.querySelector("#adv-library"),
@@ -116,7 +116,12 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast }
   // ---------- separate apps ----------
   function appButtons(app) {
     const buttons = [];
-    if (app.kind === "docker") {
+    if (app.kind === "compose") {
+      if (app.state === "running") buttons.push(["Open", () => openApp(app.id)], ["Stop", () => act("app_stop", { id: app.id })]);
+      else if (app.state === "no-docker") buttons.push(["Get Docker", () => act("open_url", { url: "https://www.docker.com/products/docker-desktop/" })]);
+      else buttons.push([app.state === "stopped" ? "Start" : "Get and start", () => openApp(app.id)]);
+      if (app.state === "running" || app.state === "stopped") buttons.push(["Update", () => openApp(app.id, { update: true })]);
+    } else if (app.kind === "docker") {
       if (app.state === "running") buttons.push(["Open", () => act("app_open", { id: app.id })], ["Stop", () => act("app_stop", { id: app.id })]);
       else if (app.state === "no-docker") buttons.push(["Get Docker", () => act("open_url", { url: "https://www.docker.com/products/docker-desktop/" })]);
       else buttons.push([app.state === "stopped" ? "Start" : "Get and start", () => act("app_open", { id: app.id })]);
@@ -132,7 +137,7 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast }
 
   function drawApps() {
     const cards = apps.map((app) => h("article", { class: `adv-card app ${app.kind} ${app.state}` },
-      h("span", { class: "adv-kicker" }, [app.kind === "own" ? "Yours" : app.kind === "window" ? "Nova screen" : app.kind === "docker" ? "Docker" : app.kind === "download" ? "Desktop app" : "Web",
+      h("span", { class: "adv-kicker" }, [app.kind === "own" ? "Yours" : app.kind === "window" ? "Nova screen" : app.kind === "docker" || app.kind === "compose" ? "Docker" : app.kind === "download" ? "Desktop app" : "Web",
         app.state === "running" ? "running" : app.state === "installed" ? "installed" : ""].filter(Boolean).join(" · ")),
       h("b", {}, app.name), h("small", {}, app.what), app.runs_on ? h("small", { class: "dim" }, `AI: ${app.runs_on}`) : null,
       h("div", { class: "adv-row" }, ...appButtons(app))));

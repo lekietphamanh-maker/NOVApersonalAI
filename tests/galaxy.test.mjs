@@ -53,6 +53,8 @@ const ctx = {
   clearRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
   moveTo() {}, lineTo() {}, closePath() {}, setTransform() {},
   createRadialGradient: () => ({ addColorStop() {} }),
+  createLinearGradient: () => ({ addColorStop() {} }),
+  quadraticCurveTo() {}, measureText: () => ({ width: 40 }), roundRect() {},
 };
 const canvas = makeEl("canvas");
 canvas.getContext = () => ctx;
@@ -79,6 +81,7 @@ galaxy.loadData({ nodes: [
   { id: "go", label: "Go", kind: "wiki", excerpt: "compiled language", x: 0, y: 10, z: 20, size: 1 },
 ], edges: [{ source: "rust", target: "python" }] });
 galaxy.open();
+galaxy.setView("links");  // these tests read the All links view's star labels; Planetary has its own below
 const frame = () => { const cb = rafCb; rafCb = null; cb(0); };
 
 test("labels are on by default: every visible star's name shows on the first frame", () => {
@@ -170,3 +173,28 @@ test("relaxGalaxyNodes spreads a clump and keeps every star on its sphere", () =
     assert.ok(Math.abs(Math.hypot(node.x, node.y, node.z) - 40) < 0.01);
   }
 });
+
+test("Planetary: topics become planets with note cards, loose notes go under the crystal, light-up reaches two hops", async () => {
+  const { layoutPlanetary, lightUp } = await import("../ui/galaxy-draw.js");
+  const nodes = [
+    { id: "a", label: "Robert Greene", kind: "person", notes: 3, year: 2025 },
+    { id: "b", label: "Strategy", kind: "wiki", notes: 2, year: 2026 },
+    { id: "c", label: "a memory", kind: "fact" },
+    { id: "d", label: "lonely clip", kind: "source" },
+  ];
+  const edges = [{ source: "a", target: "b" }, { source: "b", target: "c" }];
+  const used = layoutPlanetary(nodes, edges);
+  assert.equal(nodes[0].hub && nodes[1].hub, true);
+  assert.ok(nodes[1].ring < nodes[0].ring, "the newest year orbits inside");
+  assert.equal(nodes[3].loose, true);
+  assert.ok(nodes[3].planet.y < 0, "loose notes sit in the dome under the crystal");
+  assert.equal(used.filter(Boolean).length, 2);
+  assert.deepEqual([...lightUp("a", edges)].sort(), ["a", "b", "c"]);
+  galaxy.setView("planetary");
+  labelsDrawn.length = 0;
+  galaxy.loadData({ nodes: nodes.map((node, i) => ({ ...node, x: i, y: 0, z: 0, size: 1 })), edges });
+  frame();
+  assert.ok(labelsDrawn.includes("Robert Greene") && labelsDrawn.includes("3 notes · 0 to link"));
+  galaxy.setView("links");
+});
+test("closing stops the refresh timer", () => { galaxy.close(); });

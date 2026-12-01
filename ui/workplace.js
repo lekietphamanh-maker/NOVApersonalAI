@@ -4,6 +4,7 @@
 import { h, screen } from "./lab.js";
 import { createCore } from "./core.js";
 import { createProjector } from "./holo.js";
+import { parseOutline } from "./mindmap-tree.js";
 
 const MAX_PICTURE = 1600;           // px: pictures are shrunk before they go on the board
 const MAX_FILE_BYTES = 15_000_000;
@@ -11,12 +12,12 @@ const TEXT_FILES = /\.(txt|md|csv|json|py|js|ts|html|css|log|xml|ya?ml)$/i;
 const READ_ON_PC = /\.(pdf|docx)$/i;  // Nova reads these on the PC
 const INK = ["#f2f4f7", "#ffb040", "#3be4ff", "#ff3b5c"];
 const SYNC_MS = 700;
-const LABEL = { note: "Note", sketch: "Sketch", picture: "Picture", file: "File", nova: "Nova" };
-const SIZE = { note: [260, 200], sketch: [340, 260], picture: [320, 240], file: [320, 260], nova: [280, 170] };
+const LABEL = { note: "Note", sketch: "Sketch", picture: "Picture", file: "File", nova: "Nova", map: "Idea map" };
+const SIZE = { note: [260, 200], sketch: [340, 260], picture: [320, 240], file: [320, 260], nova: [280, 170], map: [380, 300] };
 const HOLO_BLUE = "90, 190, 255";
 const highlights = typeof Highlight === "function" && globalThis.CSS?.highlights ? CSS.highlights : null;
 
-export function createWorkplace(root, { act, toast, onOpenChange }) {
+export function createWorkplace(root, { act, toast, onOpenChange, onOpenMap = () => {}, maps = () => [] }) {
   const layer = root.querySelector("#wp-layer"), board = root.querySelector("#wp-board"), links = root.querySelector("#wp-links");
   const nameBox = root.querySelector("#wp-name"), picker = root.querySelector("#wp-picker"), reply = root.querySelector("#wp-reply");
   let items = [], selected = new Set(), dirty = false, view = { x: 0, y: 0, zoom: 1 }, syncTimer = 0;
@@ -28,10 +29,10 @@ export function createWorkplace(root, { act, toast, onOpenChange }) {
   let orbCore = null, projecting = false;
   const projector = createProjector(root.querySelector("#wp-beams"), { targets: () => {
     const origin = board.getBoundingClientRect();
-    return [...layer.querySelectorAll(".wp-item")].map((element) => {
+    return [...layer.querySelectorAll(".wp-item, .wp-map .wp-node.beam")].map((element) => {
       const box = element.getBoundingClientRect();
       return { box: { left: box.left - origin.left, right: box.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top },
-        selected: element.classList.contains("selected") };
+        selected: element.classList.contains("selected") || element.classList.contains("wp-node") };
     });
   } });
   function project(on) {
@@ -127,6 +128,7 @@ export function createWorkplace(root, { act, toast, onOpenChange }) {
       text.addEventListener("input", () => { item.text = text.innerText; changed(); paintMarks(); });
       return text;
     }
+    if (item.kind === "map") return mapCard(item);
     if (item.kind === "picture") return h("div", { class: "wp-picture" }, h("img", { src: item.image, alt: item.name || "Picture", draggable: "false" }));
     if (item.kind === "file") {
       const text = h("pre", { class: "wp-text wp-file" });
@@ -134,6 +136,47 @@ export function createWorkplace(root, { act, toast, onOpenChange }) {
       return text;
     }
     return sketch(item);
+  }
+
+  // An idea map on the board: the topic and its first ideas, each one lit by its own beam while projecting.
+  // Double-click (or Open map) opens the full map over the board; edits there come back to this card.
+  function mapCard(item) {
+    const open = () => onOpenMap(item.name);
+    const roots = parseOutline(item.text).slice(0, 8);
+    return h("div", { class: "wp-map", ondblclick: open },
+      h("div", { class: "wp-node beam root" }, item.name || "New idea"),
+      roots.length ? h("ul", { class: "wp-tree" }, ...roots.map((node) => h("li", {}, h("span", { class: "wp-node beam" }, node.label),
+        node.children.length ? h("small", {}, node.children.slice(0, 4).map((child) => child.label).join(" · ")) : null)))
+        : h("p", { class: "muted small" }, "No ideas yet. Open it and start typing."),
+      h("button", { type: "button", class: "box small wp-open-map", onclick: open }, "Open map"));
+  }
+  const sameTitle = (one, other) => String(one || "").trim().toLowerCase() === String(other || "").trim().toLowerCase();
+  function addMap(title, outline) {
+    const card = items.find((item) => item.kind === "map" && sameTitle(item.name, title));
+    if (card) { syncMap(title, title, outline); point(card, ""); return card; }
+    const right = items.reduce((edge, item) => (item.x + item.w > edge.x ? { x: item.x + item.w, y: item.y } : edge), { x: -Infinity, y: 0 });
+    return add("map", { name: title, text: outline, ...(items.length ? { x: right.x + 40, y: right.y } : {}) });  // beside, not on top
+  }
+  function syncMap(previous, title, outline) {  // the map changed in the full editor or by Nova
+    items.filter((item) => item.kind === "map" && (sameTitle(item.name, previous) || sameTitle(item.name, title))).forEach((item) => {
+      if (item.name === title && item.text === outline) return;
+      Object.assign(item, { name: title, text: outline });
+      layer.querySelector(`[data-id="${item.id}"]`)?.replaceWith(itemElement(item));
+      changed();
+    });
+  }
+  async function pickMap(title) {
+    root.querySelector("#wp-maps").open = false;
+    if (!title) { await act("notes_new"); addMap("New idea", ""); onOpenMap(null); return; }
+    const answer = await act("notes_load", { title });
+    if (answer.ok) addMap(answer.title, answer.outline);
+  }
+  async function boardWithMap(title) {  // Open ▾ → an idea map: a fresh board with that map on it
+    if (dirty && items.length && !(await ask(`Open “${title}”? This board isn't saved.`, ["Save first", "save"], ["Don't save", "drop"]))) return;
+    items = []; selected.clear(); nameBox.value = title; dirty = false;
+    view = { x: 0, y: 0, zoom: 1 }; setView(); draw();
+    root.querySelector("#wp-open").open = false;
+    await pickMap(title);
   }
 
   function sketch(item) {
@@ -338,7 +381,9 @@ export function createWorkplace(root, { act, toast, onOpenChange }) {
     root.querySelector("#wp-saved").replaceChildren(...(saved.length ? saved.map((entry) => h("li", {},
       h("button", { type: "button", onclick: () => load(entry.name) }, h("b", {}, entry.name), h("small", {}, entry.saved)),
       h("button", { type: "button", class: "wp-x", title: "Delete", onclick: async () => listSaved((await act("workplace_delete", { name: entry.name })).saved || []) }, "✕")))
-      : [h("li", { class: "muted small" }, "Nothing saved yet.")]));
+      : [h("li", { class: "muted small" }, "Nothing saved yet.")]),
+      ...(maps().length ? [h("li", { class: "wp-list-head" }, "Idea maps"), ...maps().map((entry) => h("li", {},
+        h("button", { type: "button", onclick: () => boardWithMap(entry.title) }, h("b", {}, entry.title), h("small", {}, entry.saved.slice(0, 10)))))] : []));
   }
   async function load(name) {
     if (dirty && items.length && !(await ask(`Open “${name}”? This board isn't saved.`, ["Save first", "save"], ["Don't save", "drop"]))) return;
@@ -383,6 +428,12 @@ export function createWorkplace(root, { act, toast, onOpenChange }) {
     const item = add(kind);
     requestAnimationFrame(() => layer.querySelector(`[data-id="${item.id}"] .wp-text`)?.focus());
   }));
+  root.querySelector("#wp-maps").addEventListener("toggle", (event) => {
+    if (!event.target.open) return;
+    root.querySelector("#wp-map-list").replaceChildren(h("li", {}, h("button", { type: "button", onclick: () => pickMap(null) }, h("b", {}, "+ New map"))),
+      ...maps().map((entry) => h("li", {}, h("button", { type: "button", onclick: () => pickMap(entry.title) },
+        h("b", {}, entry.title), h("small", {}, entry.saved.slice(0, 10))))));
+  });
   root.querySelector("#wp-save").onclick = save;
   root.querySelector("#wp-close").onclick = requestClose;
   root.querySelector("#wp-clear-marks").onclick = () => { items.forEach((item) => { item.marks = []; }); items = items.filter((item) => item.kind !== "nova"); changed(); draw(); };
@@ -406,6 +457,8 @@ export function createWorkplace(root, { act, toast, onOpenChange }) {
     isOpen: view$.isOpen,
     command,
     showReply,
+    addMap,
+    syncMap,
     setMood(mode, level = 0) { orbCore?.setMode(mode); projector.setMood(mode, level); },
     handleKey(event) {
       const editing = document.activeElement?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");

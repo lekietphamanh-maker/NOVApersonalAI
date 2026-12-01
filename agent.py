@@ -324,6 +324,8 @@ class Agent:
         self.turn_stats: dict[str, Any] = {}  # this turn's timings (Ollama's, the screen read) and how many tools went
         self.world = None     # world(action, place, days) -> text: the World view (public feeds and the news desk)
         self.route = None     # route(start, end, stops, mode, best_order) -> text: fastest routes (routes.py)
+        self.satellite = None  # satellite(action, place, layers, look, mode) -> text: the satellite map
+        self.shadowbroker = None  # shadowbroker(command, args) -> text: its agent channel (companion_apps)
         self.wikipedia = None     # wikipedia(query) -> text, when a Wikipedia file is downloaded (offline_wikipedia.py)
         self.notes_search = None  # notes_search(query) -> text, when the notes are indexed (notes_search.py)
         self.obs_password = ""    # OBS's WebSocket password, if the owner set one (Settings)
@@ -550,6 +552,7 @@ class Agent:
                             calendar=self.calendar if self.private_topics != "personal" else None,
                             reverse=self.reverse, discover=self.discover,
                             drive=self.drive if self.private_topics != "personal" else None, world=self.world, route=self.route,
+                            satellite=self.satellite, shadowbroker=self.shadowbroker,
                             wikipedia=self.wikipedia,
                             notes_search=self.notes_search if self.private_topics != "personal" else None,
                             obs_password=self.obs_password, recorder=self.recorder, make_image=self.make_image,
@@ -734,6 +737,7 @@ class Agent:
                             skills=self.skills, deep_work=self.deep_work, web=self.web,
                             reminders=self.reminders, build=self.build, send_file=self.send_file, calendar=self.calendar,
                             reverse=self.reverse, discover=self.discover, drive=self.drive, world=self.world, route=self.route,
+                            satellite=self.satellite, shadowbroker=self.shadowbroker,
                             wikipedia=self.wikipedia, notes_search=self.notes_search, obs_password=self.obs_password,
                             cloud=self.cloud_tools if self._may_use_cloud(prompt) else None, optimize=self.optimize,
                             recorder=self.recorder, make_image=self.make_image, workplace=self.workplace,

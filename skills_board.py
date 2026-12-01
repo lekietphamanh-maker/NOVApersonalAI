@@ -68,6 +68,12 @@ CATALOG: tuple[Entry, ...] = (
           ("news", "local_news", "daily_brief", "weather", "set_location"), "news", "BRIEF → News desk"),
     Entry("Knowledge", "World", "A live globe: earthquakes, storms, fires and news by country.",
           ("what's happening in Japan this week",), ("world",)),
+    Entry("Knowledge", "Satellite map and God's Eye", "Real satellite photos down to houses (Wilmington, NC offline), "
+          "with live flights, satellites, quakes, storms, fires, radar and NASA's daily picture; FLIR and night vision.",
+          ("show flights over Wilmington", "satellite map of the beach in night vision"), ("satellite_map",)),
+    Entry("Knowledge", "Shadowbroker", "Your intelligence map in Advance mode: Nova asks it about an area, flights, ships "
+          "or a domain, pins places and flies its map (while it runs).", ("ask Shadowbroker what changed near Wilmington",),
+          ("shadowbroker",)),
     Entry("Knowledge", "Knowledge Galaxy", "A 3D star map of everything Nova knows: wiki topics, memory facts, "
           "skills and sources orbiting as stars you can search and explore.",
           ("show me the galaxy", "open the star map", "what does Nova know"),
