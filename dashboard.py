@@ -79,6 +79,7 @@ from news_intel.config import NewsConfig, data_dir as news_data_dir
 from news_intel.store import Store as NewsStore
 from brain_router import spoken_answer, spoken_place
 import agent as agent_module
+import neural_voice
 import rooms
 import knowledge_galaxy
 from agent import SCREEN_STEP_TOOLS, Agent, OllamaError, _http_json
@@ -430,6 +431,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                 and kokoro_voice.installed():
             threading.Thread(target=kokoro_voice.warm_up, name="AlfredVoiceWarmUp", daemon=True).start()
         self.voice.set_level_callback(self._on_mic_level)
+        self._apply_neural_voice()
         self.voice.on_speaking = lambda busy: self.events.put(("speaking", busy))
         self.hardware = startup.get("hardware")
         self.assist = None
@@ -838,10 +840,20 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def _apply_neural_voice(self) -> None:
+        """Push the neural-voice (VoiceStudio) settings onto the voice controller. Off by default: Nova keeps its voice."""
+        self.voice.neural = bool(self.settings.get("neural_voice"))
+        self.voice.neural_url = str(self.settings.get("voice_studio_url") or neural_voice.DEFAULT_URL)
+        self.voice.neural_model = str(self.settings.get("voice_studio_model") or neural_voice.DEFAULT_MODEL)
+
+    def _room_voice(self, room_id: str | None) -> None:
+        self.voice.agent_voice = str((self.settings.get("agent_voices") or {}).get(room_id or "", ""))
+
     def _act_room(self, args: dict[str, Any]) -> dict[str, Any] | None:
         """The HUD reports which orbit room is open; its manager (rooms.py) focuses the next local turn. None = home."""
         room = args.get("id")
         self.agent.active_room = room if room in rooms.ROOMS else None
+        self._room_voice(self.agent.active_room)  # the open agent speaks in its own voice
         return None
 
     def _open_room(self, room_id: str) -> str:
@@ -849,6 +861,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         if room_id not in rooms.ROOMS and room_id != "max":
             return ""
         self.agent.active_room = room_id if room_id in rooms.ROOMS else None
+        self._room_voice(self.agent.active_room)
         self.ui.emit({"type": "room_open", "id": room_id})
         return ""
 

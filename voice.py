@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 import echo_filter
+import neural_voice
 import piper_voice
 import whisper_engine
 
@@ -697,6 +698,12 @@ class VoiceController:
         self.whisper_settings = load_whisper_settings()
         self.whisper = self._make_whisper()
         self.voice_name = load_voice_name()
+        # Neural voice (VoiceStudio, external) — off by default, so Nova speaks with the built-in voice unless the owner
+        # turns it on. agent_voice is the open room agent's voice id; the dashboard sets these from settings/active room.
+        self.neural = False
+        self.neural_url = neural_voice.DEFAULT_URL
+        self.neural_model = neural_voice.DEFAULT_MODEL
+        self.agent_voice = ""
         self.on_speaking: Callable[[bool], None] | None = None  # sentence-by-sentence replies started/finished
         self._sentences: SentenceSpeaker | None = None
         _active_controller = self
@@ -1103,6 +1110,8 @@ class VoiceController:
             self._sounds_like_wake = False
             pythoncom = None
             try:
+                if self._neural_speak(text):  # VoiceStudio neural voice, when on and answering
+                    return
                 if self._natural_voice_for(text):
                     self._speak_natural(text)
                     return
@@ -1130,6 +1139,32 @@ class VoiceController:
                 if done:
                     done()
         threading.Thread(target=run, name="AlfredSpeech", daemon=True).start()
+
+    def _neural_speak(self, text: str) -> bool:
+        """VoiceStudio neural voice, when it is on and answering. Returns False on anything going wrong, so speak()
+        falls straight back to the built-in Piper/SAPI voice — with neural off, Nova sounds exactly as before."""
+        if not self.neural:
+            return False
+        try:
+            result = neural_voice.synthesize(self.agent_voice, text, self.neural_url, self.neural_model)
+            if result is None:
+                return False
+            import numpy
+            pcm, sample_rate = result
+            samples = numpy.frombuffer(pcm[: len(pcm) - (len(pcm) % 2)], dtype=numpy.int16)
+            if samples.size == 0:
+                return False
+            sd = _sounddevice()
+            self._her_audio_starts(pcm, sample_rate)
+            sd.play(samples, sample_rate)
+            while sd.get_stream().active:
+                if self._stop_speaking.is_set():
+                    sd.stop()
+                    break
+                time.sleep(0.05)
+            return True
+        except Exception:
+            return False  # VoiceStudio hiccupped: use the built-in voice for this sentence
 
     def _speak_natural(self, text: str) -> None:
         # shortcut: plays on Windows' default output device; the SAPI speaker choice applies to the built-in voice only.
@@ -1178,6 +1213,10 @@ class VoiceController:
         text = piper_voice.speakable(text)
         if not text.strip():
             return None
+        if self.neural:
+            neural = neural_voice.synthesize(self.agent_voice, text, self.neural_url, self.neural_model)
+            if neural is not None:
+                return "piper", neural, text  # the neural PCM plays through the same path as Piper
         natural = self._natural_voice_for(text)
         if natural:
             return "piper", piper_voice.synthesize(natural, text), text
