@@ -334,7 +334,13 @@ _active_controller: "VoiceController | None" = None
 # Free recognition almost never writes "Nova" (it hears "no matter", "your", "norma"), so a second recognizer
 # limited to a few words listens for the name: with only these to choose from, "hey nova" comes through in
 # accented English too. The decoys give similar sounds ("no way", "hey now") somewhere else to land.
-WAKE_GRAMMAR = json.dumps(["hey nova", "hey", "hi", "hello", "okay", "nova", "no", "know", "over", "now", "[unk]"])
+# The room agents answer to their own name like Nova does: "Hey Memo", "Hey Geo". Some names may be out of the small
+# model's vocabulary (Faba, Dia especially) and need swapping after real-mic testing; the mechanism is here either way.
+AGENT_ROOMS = {"memo": "brain", "geo": "world", "iris": "vision", "faba": "forge", "dia": "today",
+               "max": "max", "advance": "max"}
+WAKE_WORDS = ("nova", *AGENT_ROOMS)  # the words that can follow "hey" to wake Nova or an agent
+WAKE_GRAMMAR = json.dumps(["hey nova", *(f"hey {name}" for name in AGENT_ROOMS), *AGENT_ROOMS,
+                           "hey", "hi", "hello", "okay", "nova", "no", "know", "over", "now", "[unk]"])
 WAKE_CONFIDENCE = 0.5
 BARGE_IN_CONFIDENCE = 0.8  # cutting Nova off by voice: her own echo must not pass for the name
 FOLLOW_UP_SECONDS = 60.0  # after "Hey Nova" or an answer, keep listening without the name this long
@@ -347,12 +353,22 @@ _GOODBYE = re.compile(r"^\W*(?:(?:ok(?:ay)?|thanks|thank you|bye|goodbye|that's 
 
 
 def wake_end(words: list[dict], confidence: float = WAKE_CONFIDENCE) -> float | None:
-    """When "hey nova" ended (seconds into the stream), from the wake recognizer's words; None if it wasn't said."""
+    """When "hey <name>" ended (seconds into the stream), from the wake recognizer's words; None if it wasn't said.
+    The name is Nova or any room agent (WAKE_WORDS)."""
     for first, second in zip(words, words[1:]):
-        if (first.get("word") == "hey" and second.get("word") == "nova"
+        if (first.get("word") == "hey" and second.get("word") in WAKE_WORDS
                 and min(first.get("conf", 0), second.get("conf", 0)) >= confidence):
             return float(second.get("end", 0))
     return None
+
+
+def woke_name(words: list[dict], confidence: float = WAKE_CONFIDENCE) -> str:
+    """Which name woke it — "nova" or a room agent's name; "" if none. Used to open that agent's room."""
+    for first, second in zip(words, words[1:]):
+        if (first.get("word") == "hey" and second.get("word") in WAKE_WORDS
+                and min(first.get("conf", 0), second.get("conf", 0)) >= confidence):
+            return str(second.get("word"))
+    return ""
 
 
 def name_end_in(model, chunks: list[bytes]) -> float | None:
@@ -668,6 +684,7 @@ class VoiceController:
         self._model = None
         self._audio_lock = threading.Lock()
         self._wake_callback: Callable[[], None] | None = None
+        self._agent_callback: Callable[[str], None] | None = None  # "Hey <agent>" -> open that room (rooms.py id)
         self._command_callback: Callable[[str], None] | None = None
         self._error_callback: Callable[[str], None] | None = None
         self._notice_callback: Callable[[str], None] | None = None
@@ -781,10 +798,12 @@ class VoiceController:
 
     def start_wake(self, on_wake: Callable[[], None], on_command: Callable[[str], None],
                    on_error: Callable[[str], None], on_notice: Callable[[str], None] | None = None,
-                   on_sleep: Callable[[], None] | None = None, on_barge_in: Callable[[], None] | None = None) -> None:
+                   on_sleep: Callable[[], None] | None = None, on_barge_in: Callable[[], None] | None = None,
+                   on_agent: Callable[[str], None] | None = None) -> None:
         if self._thread and self._thread.is_alive():
             return
         self._barge_in_callback = on_barge_in
+        self._agent_callback = on_agent
         self._stop.clear()
         self._wake_callback, self._command_callback, self._error_callback = on_wake, on_command, on_error
         self._notice_callback, self._sleep_callback = on_notice, on_sleep
@@ -796,7 +815,10 @@ class VoiceController:
         if self._thread and self._thread.is_alive() and self._thread is not threading.current_thread():
             self._thread.join(timeout=2)
 
-    def _woke(self) -> None:
+    def _woke(self, name_words: list[dict] | None = None) -> None:
+        room = AGENT_ROOMS.get(woke_name(name_words or []))
+        if room and self._agent_callback:
+            self._agent_callback(room)  # "Hey Memo" opens the Memo room; "Hey Nova" leaves room as-is
         if self._wake_callback:
             self._wake_callback()
         _beep()
@@ -859,7 +881,7 @@ class VoiceController:
                                 if not woke and wake_end(name_words) is not None:
                                     woke = True
                                     if time.monotonic() > quiet_wake_until:
-                                        self._woke()
+                                        self._woke(name_words)
                             if not words_recognizer.AcceptWaveform(chunk):
                                 continue
                             words = json.loads(words_recognizer.Result()).get("result", [])
@@ -869,7 +891,7 @@ class VoiceController:
                                 if wake_end(name_words) is not None:
                                     woke = True
                                     if time.monotonic() > quiet_wake_until:
-                                        self._woke()
+                                        self._woke(name_words)
                             if woke:
                                 ended = wake_end(name_words)
                                 command = " ".join(word["word"] for word in words if word.get("start", 0) >= ended - 0.05)

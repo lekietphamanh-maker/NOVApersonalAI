@@ -292,6 +292,7 @@ class Agent:
         self.memory = memory or Memory()
         self.base_url = local_base_url()
         self.creative = None  # creative_mode.CreativeServer when the dashboard offers it
+        self.close_creative: Callable[[], None] | None = None  # turn the camera/creative window off by voice
         self.claude = False   # True when a Claude key is configured (Desktop Edition)
         self.gmail = None     # gmail_tools.Gmail when connected (Desktop Edition)
         self.owner_name = ""  # what Nova calls her owner (Settings)
@@ -698,6 +699,11 @@ class Agent:
             if self.open_room is None:
                 return None
             answer = self.open_room(str(quick.arguments["id"])) or quick.said
+        elif quick.tool == "close_creative":
+            if self.close_creative is None:
+                return None
+            self.close_creative()
+            answer = quick.said
         elif quick.tool in ("set_timer", "cancel_timer") and self.timers is None:
             return None
         else:

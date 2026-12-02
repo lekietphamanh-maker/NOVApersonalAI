@@ -76,6 +76,13 @@ class RoomCommandTests(unittest.TestCase):
         self.assertIsNone(self._id("what's the weather"))
         self.assertIsNone(self._id("open notepad"))
 
+    def test_turn_off_camera_by_voice(self) -> None:
+        import instant_commands
+        for phrase in ("turn off the camera", "close camera", "stop creative mode", "exit the webcam"):
+            quick = instant_commands.match(phrase)
+            self.assertIsNotNone(quick, phrase)
+            self.assertEqual(quick.tool, "close_creative", phrase)
+
 
 if __name__ == "__main__":
     unittest.main()

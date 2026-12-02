@@ -377,6 +377,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.agent.network = self.network_panel.answer
         self.agent.advance = self._set_advance
         self.agent.open_room = self._open_room
+        self.agent.close_creative = lambda: self.ui.emit({"type": "close_creative"})  # turn the camera off by voice
         self.agent.obs_password = str(self.settings.get("obs_password") or "")
         self.agent.web = self.web
         self.agent.claude = claude_expert.available()
@@ -1003,6 +1004,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             on_notice=lambda notice: self.events.put(("voice_notice", notice)),
             on_sleep=lambda: self.events.put(("voice_sleep", None)),
             on_barge_in=lambda: self.events.put(("barge_in", None)),
+            on_agent=lambda room_id: self.events.put(("open_room", room_id)),  # "Hey Memo" / "Hey Geo" opens that room
         )
         # Ready before the first request: Whisper's server starts now instead of on the first command.
         if self.voice.whisper is not None:
@@ -4271,6 +4273,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         elif event_type == "voice_state":
             text, tone = payload
             self._set_voice_state(text, tone)
+        elif event_type == "open_room":
+            if not self.ui.clients:
+                self._open_window()
+            self._open_room(str(payload))  # "Hey Memo" opened the Memo room
         elif event_type == "wake_detected":
             if not self.ui.clients:
                 self._open_window()  # the window was closed: "Nova" brings it back

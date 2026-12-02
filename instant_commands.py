@@ -123,6 +123,9 @@ def match(prompt: str) -> Instant | None:
                          r"|(?P<c>close|exit|leave|stop|end) (?:the |my )?(?:building|build|builder|circuit|electronics) (?:mode|bench)", text)
     if bench:
         return Instant("building", {"on": not bench["c"]})
+    if re.fullmatch(r"(?:turn off|close|stop|exit|quit|leave|shut(?: off| down)?|end|hide)\s+(?:the |my )?"
+                    r"(?:camera|webcam|creative(?: mode)?|photo booth)", text):
+        return Instant("close_creative", said="Camera off.")
     room = _room(text)
     if room is not None:
         return room
