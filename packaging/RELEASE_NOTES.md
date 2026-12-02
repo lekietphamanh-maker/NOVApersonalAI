@@ -1,3 +1,27 @@
+## New in v2.18.0
+
+**Rooms: Nova's home is now six orbiting agents**
+- Six rooms circle the Nova orb (Nova herself is unchanged): **Dia** (Today), **Memo** (Brain), **Geo** (World), **Iris** (Vision), **Faba** (Forge) and **Max**. The dots grow and brighten while Nova is awake.
+- The toolbar is gone: every section lives in a room. Click a room (or press **Alt+1…6**) and it takes over the screen — its own avatar, its long name and its sections — while Nova shrinks to a gold orb in the corner (click it or press Esc to come back). Settings is the gear, top right.
+- Each room wears its own color theme while it is open.
+
+**Each room has its own agent**
+- Names with meaning: D.I.A (Daily Information Aide), M.E.M.O (Memory Engine, Mind Organizer), G.E.O (Global Earth Observer), I.R.I.S (Interactive Real-time Imaging Sight), F.A.B.A (Fabrication And Build Assistant), M.A.X (Monitoring, Assessment & eXploitation).
+- Inside a room, Nova's local brain becomes that agent: its personality, its focus, and its own tools always at hand, so small jobs in that room are quicker. It is still Nova underneath, with all of Nova's knowledge.
+- **Call an agent by name**: "Hey Memo", "Hey Geo"… opens that room, and a request in the same breath is answered there ("Hey Memo, what did I save about X"). "Hey Nova, Memo" and "open the brain room" work too.
+- Avatars: Dia is a firing neural web; **Memo** pours out of an orb as stardust and assembles into a humanoid whose head follows your hand; Geo is the globe; **Iris** is a living eye whose pupil is your webcam; Faba is a swirling orb; **Max** is a crimson neural sphere with a beating heart.
+
+**Max and Sentry**
+- Max is always a room. **Sentry** only exists in Max mode: turning Max mode on turns everything crimson and opens the Max board, whose new Sentry section holds Shannon, BugHunter and Shadowbroker (only for your own apps or targets you are authorized to test).
+
+**Voice**
+- "Turn off the camera" (or "close creative", "stop the webcam") now closes creative mode by voice.
+- Neural voice (optional): SETTINGS → Voice & audio → **Neural voice** speaks through VoiceStudio (Max board → Separate apps) when it is running, each agent in its own voice. VoiceStudio stays a separate app (its code is not in Nova). Off, or VoiceStudio not running, Nova keeps her usual voice.
+
+**Good to know**
+- Some agent names may not be heard by the offline wake-word model at first (Faba and Dia especially); if one doesn't wake, say "Hey Nova, Faba" — tell us and the name can be tuned.
+- Memo follows your hand when webcam gestures are on (otherwise he follows the mouse). Iris borrows the webcam while her room is open and gives it back when you leave.
+
 ## New in v2.17.1
 
 **Skill packs for Nova's Claude Code**
