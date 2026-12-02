@@ -16,6 +16,7 @@ import { createAdvance } from "./advance.js";
 import { createWorkplace } from "./workplace.js";
 import { createGalaxy } from "./galaxy.js";
 import { createOrbits } from "./orbits.js";
+import { createAvatar, avatarId } from "./avatars.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -186,7 +187,7 @@ function openRoomStage(room) {
     chip.onclick = () => { closeRoomStage(); $(selector)?.click(); };
     return chip;
   });
-  const sigil = Object.assign(document.createElement("div"), { className: "room-sigil" });
+  const sigil = Object.assign(document.createElement("canvas"), { className: "room-sigil" });
   sigil.setAttribute("aria-hidden", "true");
   const head = document.createElement("div");
   head.className = "room-head";
@@ -199,11 +200,16 @@ function openRoomStage(room) {
   stage.replaceChildren(sigil, head, Object.assign(document.createElement("div"), { className: "room-dock" }), back);
   $(".room-dock", stage).append(...dock);
   stage.hidden = false;
+  roomAvatar?.stop();
+  roomAvatar = createAvatar(avatarId(room.id), sigil, room.rgb);  // the agent's own avatar, drawn on the sigil canvas
   renderAccent();
 }
+let roomAvatar = null;
 function closeRoomStage() {
   if (menuRoomId === null) return;
   menuRoomId = null;
+  roomAvatar?.stop();
+  roomAvatar = null;
   $("#room-stage").hidden = true;
   renderAccent();
   syncRoom();
@@ -331,7 +337,7 @@ function handle(event) {
     case "chat": addChat(event.item, true); break;
     case "holokeys_input": holokeysInput(event.steps); break;
     case "advance_apps": advance.setApps(event.apps); break;
-    case "level": core.setLevel(event.level); showLevel(event.level); break;
+    case "level": core.setLevel(event.level); roomAvatar?.setLevel(event.level); showLevel(event.level); break;
     case "toast": toast(event.text, event.tone, event.action); break;
     case "review": showReview(event.title, event.warning, event.text); break;
     case "creative": openCreative(event.url); break;

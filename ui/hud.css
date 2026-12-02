@@ -118,11 +118,8 @@ body.mapping .orbit-layer { display: none; }
   background:
     radial-gradient(60vw 60vh at 50% 42%, rgba(var(--room), 0.14), transparent 70%),
     rgba(4, 6, 10, 0.92); backdrop-filter: blur(6px); }
-.room-sigil { align-self: end; width: clamp(120px, 20vh, 190px); aspect-ratio: 1; border-radius: 50%;
-  background: radial-gradient(circle at 38% 34%, #fff, rgb(var(--room)) 42%, rgba(0, 0, 0, 0.2) 78%);
-  box-shadow: 0 0 70px 10px rgba(var(--room), 0.55), inset 0 0 30px rgba(255, 255, 255, 0.25);
-  animation: sigil-pulse 3.4s ease-in-out infinite; }
-@keyframes sigil-pulse { 50% { transform: scale(1.05); filter: brightness(1.12); } }
+.room-sigil { align-self: end; width: clamp(180px, 34vh, 320px); aspect-ratio: 1; display: block;
+  filter: drop-shadow(0 0 40px rgba(var(--room), 0.4)); }
 .room-head { display: grid; gap: 4px; }
 .room-agent { margin: 0; font: 650 clamp(20px, 3vw, 30px)/1.15 var(--sans); letter-spacing: 0.02em;
   color: rgb(var(--room)); text-shadow: 0 0 26px rgba(var(--room), 0.5); }
