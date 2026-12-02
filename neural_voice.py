@@ -13,7 +13,7 @@ import struct
 from typing import Callable
 from urllib.request import Request, urlopen
 
-DEFAULT_URL = "http://127.0.0.1:8080"
+DEFAULT_URL = "http://127.0.0.1:3900"  # where Nova's Separate apps catalog runs VoiceStudio
 DEFAULT_MODEL = "voicestudio"
 DEFAULT_SAMPLE_RATE = 24000
 USER_AGENT = "Nova-NeuralVoice/1.0"

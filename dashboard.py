@@ -391,8 +391,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.gestures = GestureControl(on_action=lambda action: self.events.put(("gesture", action)),
                                        on_error=lambda message: self.events.put(("warning", message)))
         self.gestures.custom = self._custom_gestures()
+        self.gestures.on_hand = self._on_hand
         self.gesture_recording = False
         self.creative_has_camera_since: float | None = None
+        self.iris_has_camera = False  # Iris's live pupil borrowed the webcam from the gesture reader
         self.timers = Timers(on_change=lambda items: self._update(timers=items),
                              on_done=lambda timer: self.events.put(("timer_done", timer)))
         self.agent.timers = self.timers
@@ -821,7 +823,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                "obs_password", "lab_view", "rea_view", "rea_start", "rea_open", "rea_fit_add", "rea_pick",
                "tune_now", "auto_tune", "cloud_fallback", "api_brain_add", "api_brain_use", "api_brain_remove",
                "api_brain_models", "cloud_agent_use", "cloud_agent_install", "cloud_agent_connect", "skills_board", "shannon_view", "shannon_start", "shannon_stop", "shannon_open", "shannon_fix", "shannon_pick", "galaxy_data", "update_now", "google_pick_client",
-               "rea_report_text", "shannon_report_text", "room"}
+               "rea_report_text", "shannon_report_text", "room", "iris_camera"}
 
     def _action_from_page(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Runs on an HTTP thread: hand the action to the main thread and wait for its result."""
@@ -839,6 +841,23 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             return getattr(self, f"_act_{name}")(args) or {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    def _on_hand(self, x: float, y: float) -> None:
+        """The gesture reader saw the hand (its own thread). Only Memo's room uses it: his head turns to follow."""
+        if self.agent.active_room == "brain":
+            self.ui.emit({"type": "hand", "x": x, "y": y})
+
+    def _act_iris_camera(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Iris's pupil shows the live webcam: the gesture reader lets go while her room is open, like creative mode."""
+        if args.get("on"):
+            if self.gestures.running and not self.iris_has_camera:
+                self.gestures.pause(True)
+                self.iris_has_camera = True
+        elif self.iris_has_camera:
+            self.iris_has_camera = False
+            if self.creative_has_camera_since is None:  # creative mode may have taken it meanwhile
+                self.gestures.pause(False)
+        return None
 
     def _apply_neural_voice(self) -> None:
         """Push the neural-voice (VoiceStudio) settings onto the voice controller. Off by default: Nova keeps its voice."""
@@ -1537,12 +1556,16 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         if isinstance(args.get("owner_name"), str):
             changes["owner_name"] = " ".join(args["owner_name"].split())[:40]
             self.agent.owner_name = changes["owner_name"]
+        if isinstance(args.get("neural_voice"), bool):
+            changes["neural_voice"] = args["neural_voice"]
         if isinstance(args.get("soul"), str):
             changes["soul"] = " ".join(args["soul"].split())[:600]
             self.agent.soul = changes["soul"]  # empty means no soul note: _soul_prompt() leaves it out
         for key, value in changes.items():
             self._save_setting(key, value)
         self._update(settings=changes)
+        if "neural_voice" in changes:
+            self._apply_neural_voice()  # takes effect from the next sentence Nova says
         if self.state["switches"]["brief"] and changes.keys() & {"interests", "brief_region", "news_outlets"}:
             self._load_brief(force=True)
         return None

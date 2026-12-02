@@ -23,6 +23,7 @@ SWIPE_COOLDOWN = 0.8
 GESTURE_SCORE = 0.5    # MediaPipe's confidence needed to count a gesture
 CUSTOM_HOLD = 0.5      # seconds the owner's own gesture is held before it acts
 CUSTOM_MATCH = 0.2     # how close a pose must be to a recorded one (mean distance per hand point, in palm sizes)
+HAND_REPORT_HZ = 10    # how often the hand's position goes to the HUD (Memo's gaze)
 BUILT_IN_POSES = ("Pointing_Up", "ILoveYou")  # MediaPipe knows these; Nova uses them only for the owner's gestures
 
 
@@ -122,6 +123,9 @@ class GestureControl:
         self._thread: threading.Thread | None = None
         self.custom: list[dict] = []  # the owner's own gestures: {"id", "pose"} or {"id", "samples": [features…]}
         self._recording: dict | None = None  # {"until", "skip_until", "samples", "done"} while one is recorded
+        # (x, y) of the hand, mirrored like a mirror and 0..1, about 10 times a second: Memo's head turns to follow it.
+        self.on_hand: Callable[[float, float], None] | None = None
+        self._hand_reported = 0.0
 
     @property
     def running(self) -> bool:
@@ -144,6 +148,14 @@ class GestureControl:
 
     def pause(self, paused: bool) -> None:
         (self._paused.set if paused else self._paused.clear)()
+
+    def _report_hand(self, hand) -> None:
+        """Tell on_hand where the hand is (its middle knuckle), at most HAND_REPORT_HZ times a second."""
+        now = time.monotonic()
+        if hand is None or self.on_hand is None or now - self._hand_reported < 1 / HAND_REPORT_HZ:
+            return
+        self._hand_reported = now
+        self.on_hand(round(1 - hand[9].x, 3), round(hand[9].y, 3))
 
     def record(self, seconds: float, done: Callable[[list[list[float]]], None]) -> None:
         """Collect the hand pose the owner holds for the next few seconds (the first moment is them getting ready)."""
@@ -226,6 +238,7 @@ class GestureControl:
                     if self._recording is None and self.custom:
                         gesture = match_custom(pose_features(hand), gesture, self.custom) or gesture
                 self._keep_sample(hand)
+                self._report_hand(hand)
                 action = interpreter.update(now, gesture, 1 - hand[0].x if hand is not None else None)
                 if action:
                     self.on_action(action)

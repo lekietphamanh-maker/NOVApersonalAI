@@ -57,6 +57,23 @@ def make_video(path: str) -> None:
     writer.release()
 
 
+class HandReportTests(unittest.TestCase):
+    """Where the hand is goes to the HUD (Memo's head follows it), mirrored and throttled."""
+
+    def test_mirrored_knuckle_position_at_most_ten_times_a_second(self) -> None:
+        class Point:
+            def __init__(self, x: float, y: float) -> None:
+                self.x, self.y = x, y
+        hand = [Point(0.5, 0.5)] * 9 + [Point(0.2, 0.4)] + [Point(0.5, 0.5)] * 11
+        seen: list[tuple[float, float]] = []
+        control = GestureControl(on_action=lambda _a: None)
+        control.on_hand = lambda x, y: seen.append((x, y))
+        control._report_hand(hand)
+        control._report_hand(hand)  # straight after: dropped by the throttle
+        control._report_hand(None)  # no hand: nothing
+        self.assertEqual(seen, [(0.8, 0.4)])  # 1 - 0.2: like a mirror
+
+
 class OwnGesturesTest(unittest.TestCase):
     """The owner's own gestures: a recorded hand pose (or ☝ / 🤟) matched frame by frame, held, then acted on once."""
 

@@ -165,8 +165,11 @@ const ROOMS = [
     title: "F.A.B.A · Fabrication And Build Assistant", tagline: "Building, code and circuits.",
     sections: [["Build", "[data-act=build]"], ["Rea", "[data-act=rea]"], ["Trading", "[data-act=trading]"]] },
   { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
-    title: "M.A.X · Monitoring, Assessment & eXploitation", tagline: "Advance mode and Sentry security.",
-    sections: [["Turn on Advance", "[data-act=advance]"], ["Sentry (Shannon)", "[data-act=shannon]"]] },
+    title: "M.A.X · Monitoring, Assessment & eXploitation", tagline: "Max mode, with Sentry security inside it.",
+    // Max is always a room. Sentry only exists while Max mode is on (the crimson board, where its tools also live).
+    sections: () => (state.settings || {}).advance
+      ? [["Sentry · Shannon", "[data-act=shannon]"], ["Max board", null], ["Turn off Max mode", "[data-act=advance]"]]
+      : [["Turn on Max mode", "[data-act=advance]"]] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
@@ -179,16 +182,25 @@ const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
 let menuRoomId = null;  // the room whose stage is open (null at home)
 function openRoomStage(room) {
   if (!room) return;
+  if (menuRoomId === "vision" && room.id !== "vision") stopIrisCamera();
   menuRoomId = room.id;
   const stage = $("#room-stage");
   stage.style.setProperty("--room", room.rgb);
-  const dock = room.sections.map(([label, selector]) => {
+  const sections = typeof room.sections === "function" ? room.sections() : room.sections;
+  const dock = sections.map(([label, selector]) => {  // a null selector just closes the stage (what's under it shows)
     const chip = Object.assign(document.createElement("button"), { type: "button", className: "room-chip", textContent: label });
-    chip.onclick = () => { closeRoomStage(); $(selector)?.click(); };
+    chip.onclick = () => { closeRoomStage(); if (selector) $(selector)?.click(); };
     return chip;
   });
   const sigil = Object.assign(document.createElement("canvas"), { className: "room-sigil" });
   sigil.setAttribute("aria-hidden", "true");
+  const sigilWrap = Object.assign(document.createElement("div"), { className: "room-sigil-wrap" });
+  sigilWrap.append(sigil);
+  if (room.id === "vision") {  // Iris's pupil is the live webcam
+    const pupil = Object.assign(document.createElement("video"), { className: "iris-pupil", muted: true, autoplay: true, playsInline: true });
+    sigilWrap.prepend(pupil);
+    startIrisCamera(pupil);
+  }
   const head = document.createElement("div");
   head.className = "room-head";
   head.append(
@@ -197,7 +209,7 @@ function openRoomStage(room) {
   const back = Object.assign(document.createElement("button"),
     { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
   back.onclick = closeRoomStage;
-  stage.replaceChildren(sigil, head, Object.assign(document.createElement("div"), { className: "room-dock" }), back);
+  stage.replaceChildren(sigilWrap, head, Object.assign(document.createElement("div"), { className: "room-dock" }), back);
   $(".room-dock", stage).append(...dock);
   stage.hidden = false;
   roomAvatar?.stop();
@@ -205,8 +217,32 @@ function openRoomStage(room) {
   renderAccent();
 }
 let roomAvatar = null;
+// Iris borrows the webcam from the gesture reader (like creative mode) and gives it back when her room closes.
+let irisStream = null;
+async function startIrisCamera(video) {
+  if (!navigator.mediaDevices?.getUserMedia) return;
+  act("iris_camera", { on: true });
+  for (let attempt = 0; attempt < 6 && menuRoomId === "vision"; attempt++) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      if (menuRoomId !== "vision") { stream.getTracks().forEach((track) => track.stop()); return; }
+      irisStream = stream;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 500));  // the gesture reader may hold it a moment longer
+    }
+  }
+}
+function stopIrisCamera() {
+  irisStream?.getTracks().forEach((track) => track.stop());
+  irisStream = null;
+  act("iris_camera", { on: false });
+}
 function closeRoomStage() {
   if (menuRoomId === null) return;
+  if (menuRoomId === "vision") stopIrisCamera();
   menuRoomId = null;
   roomAvatar?.stop();
   roomAvatar = null;
@@ -326,7 +362,8 @@ function handle(event) {
       } else if (library.isOpen()) act("library_view", { open: true }); // Nova restarted: the Library is still here
       break;
     case "open_pane": if (event.pane === "notes") { if (workplace.isOpen()) workplace.addMap(state.notes.title, state.notes.outline); else openMap(true); } else if (openPane !== event.pane) setPane(event.pane); break;
-    case "room_open": if (ROOM_BY_ID[event.id]) openRoomStage(ROOM_BY_ID[event.id]); break;  // "Hey Nova, Memo" summons the room
+    case "room_open": if (ROOM_BY_ID[event.id]) openRoomStage(ROOM_BY_ID[event.id]); break;
+    case "hand": roomAvatar?.setGaze(event.x); break;  // the webcam gesture reader saw your hand: Memo looks at it  // "Hey Nova, Memo" summons the room
     case "state":
       for (const [key, value] of Object.entries(event.patch)) {
         state[key] = value && typeof value === "object" && !Array.isArray(value) && state[key] && typeof state[key] === "object"
@@ -497,6 +534,7 @@ function render() {
   renderNewsDesk();
   $("#keep-running").checked = (state.settings || {}).keep_running !== false;
   $("#mini-orb").checked = (state.settings || {}).mini_orb !== false;
+  $("#neural-voice").checked = Boolean((state.settings || {}).neural_voice);
   if (document.activeElement?.id !== "owner-name") $("#owner-name").value = (state.settings || {}).owner_name || "";
   if (document.activeElement?.id !== "nova-soul") $("#nova-soul").value = (state.settings || {}).soul || "";
   $("#send").disabled = Boolean(state.busy);
@@ -1826,6 +1864,7 @@ $("#map-title").addEventListener("input", typedMap);
 $("#map-outline").addEventListener("input", typedMap);
 $("#keep-running").onchange = (event) => act("settings", { keep_running: event.target.checked });
 $("#mini-orb").onchange = (event) => act("settings", { mini_orb: event.target.checked });
+$("#neural-voice").onchange = (event) => act("settings", { neural_voice: event.target.checked });
 $("#owner-name").onchange = (event) => act("settings", { owner_name: event.target.value });
 $("#nova-soul").onchange = (event) => act("settings", { soul: event.target.value });
 $("#location-save").onclick = () => act("location_city", { place: $("#location-city").value });

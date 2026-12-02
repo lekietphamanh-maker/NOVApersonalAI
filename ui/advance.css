@@ -78,3 +78,5 @@ button.adv-card:hover, button.adv-card:focus-visible { border-color: rgba(var(--
 /* A Nova screen opened as its own app window (Advance → Separate apps): only that screen. */
 body.solo .topbar, body.solo .readouts, body.solo .stage, body.solo .statusbar, body.solo .music, body.solo .drawer { display: none !important; }
 body.solo .world { inset: 0; }
+/* Sentry: Max mode's security tools, set apart with a thin crimson rule (minimal, not another panel). */
+.adv-section.sentry { border-left: 2px solid var(--accent); padding-left: 12px; }

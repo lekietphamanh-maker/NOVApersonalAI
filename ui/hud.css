@@ -118,8 +118,12 @@ body.mapping .orbit-layer { display: none; }
   background:
     radial-gradient(60vw 60vh at 50% 42%, rgba(var(--room), 0.14), transparent 70%),
     rgba(4, 6, 10, 0.92); backdrop-filter: blur(6px); }
-.room-sigil { align-self: end; width: clamp(180px, 34vh, 320px); aspect-ratio: 1; display: block;
+.room-sigil-wrap { position: relative; align-self: end; width: clamp(180px, 34vh, 320px); aspect-ratio: 1; }
+.room-sigil { position: relative; z-index: 1; width: 100%; height: 100%; display: block;
   filter: drop-shadow(0 0 40px rgba(var(--room), 0.4)); }
+/* Iris's pupil: the live webcam, mirrored, sized to the pupil the avatar leaves open (26% of the sigil). */
+.iris-pupil { position: absolute; left: 50%; top: 50%; z-index: 0; width: 26%; aspect-ratio: 1; border-radius: 50%;
+  object-fit: cover; transform: translate(-50%, -50%) scaleX(-1); background: #02070b; }
 .room-head { display: grid; gap: 4px; }
 .room-agent { margin: 0; font: 650 clamp(20px, 3vw, 30px)/1.15 var(--sans); letter-spacing: 0.02em;
   color: rgb(var(--room)); text-shadow: 0 0 26px rgba(var(--room), 0.5); }

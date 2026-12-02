@@ -1,7 +1,7 @@
 // Each room agent's avatar, drawn on the room-stage sigil canvas. One renderer per agent, from the owner's references,
-// recolored to the agent's theme. All are pure canvas (no library); Iris and Memo reach for the webcam when it is
-// there and fall back to a drawn stand-in when it is not. createAvatar(id, canvas, rgb) returns { setLevel, stop }:
-// setLevel(0..1) is the live mic level so the avatar reacts when the owner talks; stop() ends its animation.
+// recolored to the agent's theme. All are pure canvas (no library). createAvatar(id, canvas, rgb) returns
+// { setLevel, setGaze, stop }: setLevel(0..1) is the live mic level so the avatar reacts when the owner talks;
+// setGaze(0..1) is where the owner's hand is (left..right) from the webcam gesture tracker; stop() ends the animation.
 
 function setup(canvas) {
   const context = canvas.getContext("2d");
@@ -34,38 +34,76 @@ function dia(context, size, rgb, t, level) {
   }
   for (const [x, y, seed] of nodes) {
     const fire = 0.5 + 0.5 * Math.sin(t * 3 + seed * 20);
-    const r = (1.4 + 2.4 * fire) * (1 + level);
     context.fillStyle = `rgba(${rgb}, ${0.5 + 0.5 * fire})`;
-    context.beginPath(); context.arc(px(x), px(y), r, 0, TAU); context.fill();
+    context.beginPath(); context.arc(px(x), px(y), (1.4 + 2.4 * fire) * (1 + level), 0, TAU); context.fill();
   }
 }
 
-// Memo — a wireframe humanoid built from scan-lines with a glowing face core; listening rings pulse out as she talks.
-// The head sways; on the real machine the hand-tracking layer turns the sway into following your hand.
-function memo(context, size, rgb, t, level, gaze) {
-  const cx = size / 2, cy = size * 0.46, turn = (gaze - 0.5) * 0.5;
-  for (let ring = 1; ring <= 3; ring++) {
-    const phase = (t * 0.5 + ring / 3) % 1;
-    context.strokeStyle = `rgba(${rgb}, ${(1 - phase) * (0.1 + level * 0.5)})`;
-    context.lineWidth = 2; context.beginPath();
-    context.arc(cx, cy, size * (0.12 + phase * 0.42), 0, TAU); context.stroke();
+// Where Memo's stardust settles: horizontal scan-lines across the head (like the reference), the head's outline, the
+// neck and the shoulders. Normalized 0..1; kind 0 = head (turns with the hand), 1 = body. Exported for the tests.
+export function humanoidTargets() {
+  const targets = [];
+  const hx = 0.5, hy = 0.34, rx = 0.13, ry = 0.17;
+  for (let row = 0; row <= 22; row++) {
+    const v = -1 + (2 * row) / 22, y = hy + v * ry, w = rx * Math.sqrt(Math.max(0, 1 - v * v));
+    const n = Math.max(4, Math.round(w * 260));
+    for (let i = 0; i <= n; i++) { const u = -1 + (2 * i) / n; targets.push([hx + u * w, y + Math.sin(u * 3) * 0.004, 0]); }
   }
-  context.save(); context.translate(cx, cy); context.rotate(turn * 0.12);
-  context.strokeStyle = `rgba(${rgb}, 0.8)`; context.lineWidth = 1.4;
-  for (let i = -10; i <= 10; i++) {
-    const v = i / 10, w = Math.cos(v * 1.3) * size * 0.16;
-    const y = v * size * 0.22 - size * 0.02;
-    context.beginPath(); context.moveTo(-w, y); context.lineTo(w, y); context.globalAlpha = 0.5 + 0.5 * Math.cos(v);
-    context.stroke();
+  for (let i = 0; i < 90; i++) { const a = (i / 90) * TAU; targets.push([hx + Math.cos(a) * rx * 1.03, hy + Math.sin(a) * ry * 1.03, 0]); }
+  for (let row = 0; row <= 5; row++) {
+    for (let i = 0; i <= 12; i++) targets.push([0.455 + (0.09 * i) / 12, 0.52 + row * 0.014, 1]);
   }
-  context.globalAlpha = 1;
-  const face = context.createRadialGradient(turn * 6, 0, 2, 0, 0, size * 0.1);
-  face.addColorStop(0, `rgba(255, 180, 90, ${0.6 + level * 0.4})`); face.addColorStop(1, `rgba(${rgb}, 0)`);
-  context.fillStyle = face; context.beginPath(); context.arc(turn * 6, 0, size * 0.1, 0, TAU); context.fill();
-  // shoulders
-  context.strokeStyle = `rgba(${rgb}, 0.7)`; context.beginPath();
-  context.moveTo(-size * 0.22, size * 0.34); context.quadraticCurveTo(0, size * 0.2, size * 0.22, size * 0.34); context.stroke();
-  context.restore();
+  for (let row = 0; row <= 14; row++) {
+    const f = row / 14, y = 0.6 + f * 0.26, w = 0.07 + Math.min(1, f * 1.6) * 0.3, n = Math.round(w * 220);
+    for (let i = 0; i <= n; i++) { const u = -1 + (2 * i) / n; targets.push([0.5 + u * w, y + u * u * 0.05 * (1 - f * 0.3), 1]); }
+  }
+  return targets;
+}
+
+// Memo — stardust pours out of a small orb and assembles into a humanoid each time he is called; a warm core glows in
+// his face, listening rings pulse when the owner talks, and his head turns toward the owner's hand.
+function memoScene() {
+  const random = rnd(42);
+  const dust = humanoidTargets().map(([x, y, kind]) => ({
+    x, y, kind, delay: random() * 1.8, side: (random() - 0.5) * 0.9, twinkle: random() * TAU,
+    warm: kind === 0 && Math.hypot((x - 0.5) / 0.1, (y - 0.37) / 0.11) < 1,
+  }));
+  const ORB_X = 0.5, ORB_Y = 0.9, FLIGHT = 1.4;
+  return (context, size, rgb, t, level, gaze) => {
+    const assembled = Math.min(1, t / 3.3), turn = gaze - 0.5;
+    // the orb the dust comes out of: bright while assembling, a faint ember after
+    const orbR = size * (0.05 + 0.03 * (1 - assembled));
+    const orb = context.createRadialGradient(ORB_X * size, ORB_Y * size, 1, ORB_X * size, ORB_Y * size, orbR * 2.4);
+    orb.addColorStop(0, `rgba(255, 255, 255, ${0.9 - assembled * 0.6})`); orb.addColorStop(0.35, `rgba(${rgb}, ${0.8 - assembled * 0.5})`);
+    orb.addColorStop(1, `rgba(${rgb}, 0)`);
+    context.fillStyle = orb; context.beginPath(); context.arc(ORB_X * size, ORB_Y * size, orbR * 2.4, 0, TAU); context.fill();
+    // listening rings around the head once he is whole
+    if (assembled > 0.9) for (let ring = 1; ring <= 3; ring++) {
+      const phase = (t * 0.45 + ring / 3) % 1;
+      context.strokeStyle = `rgba(${rgb}, ${(1 - phase) * (0.06 + level * 0.45)})`; context.lineWidth = 1.5;
+      context.beginPath(); context.arc(size * 0.5, size * 0.34, size * (0.2 + phase * 0.28), 0, TAU); context.stroke();
+    }
+    for (const mote of dust) {
+      const k = Math.min(1, Math.max(0, (t - mote.delay) / FLIGHT));
+      if (k <= 0) continue;
+      const eased = 1 - Math.pow(1 - k, 3);
+      let tx = mote.x;
+      if (mote.kind === 0) tx = 0.5 + (tx - 0.5) * (1 - Math.abs(turn) * 0.2) + turn * 0.07;  // the head turns to the hand
+      const cx = (ORB_X + tx) / 2 + mote.side * 0.35, cy = Math.min(ORB_Y, mote.y) - 0.15;
+      const u = eased;
+      const x = (1 - u) * (1 - u) * ORB_X + 2 * (1 - u) * u * cx + u * u * tx;
+      const y = (1 - u) * (1 - u) * ORB_Y + 2 * (1 - u) * u * cy + u * u * mote.y;
+      const shimmer = k >= 1 ? 0.55 + 0.45 * Math.sin(t * 2.4 + mote.twinkle + mote.y * 18) : 0.9;
+      context.fillStyle = mote.warm ? `rgba(255, 170, 80, ${shimmer})` : `rgba(${rgb}, ${shimmer})`;
+      const dot = mote.warm ? 1.8 : 1.3;
+      context.fillRect(x * size - dot / 2, y * size - dot / 2, dot, dot);
+    }
+    if (assembled > 0.6) {  // the warm core in his face breathes with the voice
+      const face = context.createRadialGradient(size * (0.5 + turn * 0.07), size * 0.37, 1, size * 0.5, size * 0.37, size * 0.11);
+      face.addColorStop(0, `rgba(255, 175, 85, ${(0.35 + level * 0.5) * assembled})`); face.addColorStop(1, "rgba(255, 140, 60, 0)");
+      context.fillStyle = face; context.beginPath(); context.arc(size * 0.5, size * 0.37, size * 0.11, 0, TAU); context.fill();
+    }
+  };
 }
 
 // Geo — the globe itself: a wireframe sphere whose lat/long lines ripple when she talks. The dock zooms it to the real map.
@@ -89,83 +127,152 @@ function geo(context, size, rgb, t, level) {
   context.fillStyle = glow; context.beginPath(); context.arc(cx, cy, r * (1 + level), 0, TAU); context.fill();
 }
 
-// A swirling orb (Faba, Max): concentric arcs and a core that breathes with the voice. Max's version adds node sparks.
-function orb(context, size, rgb, t, level, sparks) {
+// Faba — a swirling orb: concentric arcs and a core that breathes with the voice.
+function orb(context, size, rgb, t, level) {
   const cx = size / 2, cy = size / 2, r = size * 0.4;
   for (let i = 0; i < 5; i++) {
     const rr = r * (0.3 + i * 0.16), spin = t * (0.4 + i * 0.2) * (i % 2 ? -1 : 1);
     context.strokeStyle = `rgba(${rgb}, ${0.5 - i * 0.07 + level * 0.3})`; context.lineWidth = 2;
     context.beginPath(); context.arc(cx, cy, rr, spin, spin + 2.4 + level); context.stroke();
   }
-  if (sparks) {
-    const random = rnd(11);
-    for (let i = 0; i < 24; i++) {
-      const a = random() * TAU, rr = r * (0.2 + random() * 0.8);
-      const fire = 0.5 + 0.5 * Math.sin(t * 3 + i);
-      context.fillStyle = `rgba(${rgb}, ${0.3 + 0.6 * fire})`;
-      context.beginPath(); context.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1 + fire * (1 + level * 2), 0, TAU); context.fill();
-    }
-  }
   const core = context.createRadialGradient(cx, cy, 1, cx, cy, r * (0.5 + level * 0.5));
   core.addColorStop(0, "rgba(255, 255, 255, 0.9)"); core.addColorStop(0.3, `rgba(${rgb}, 0.8)`); core.addColorStop(1, `rgba(${rgb}, 0)`);
   context.fillStyle = core; context.beginPath(); context.arc(cx, cy, r * (0.5 + level * 0.5), 0, TAU); context.fill();
 }
 
-// Iris — the Living Eye: a mint aperture whose pupil is the live camera when it is there (drawn by the caller as a video
-// layer); the iris fibres ripple as she talks and a reticle sweeps. Without a camera the pupil is a drawn well.
+// A heartbeat: a strong "lub" and a softer "dub", about 66 beats a minute. 0..~1. Exported for the tests.
+export function heartbeat(t) {
+  const phase = (t * 1.1) % 1;
+  return Math.exp(-(((phase - 0.02) / 0.045) ** 2)) + 0.65 * Math.exp(-(((phase - 0.2) / 0.05) ** 2));
+}
+
+// Max — the crimson neural sphere: a white tangle at the heart that beats, a turning shell of linked nodes, drifting
+// dust, tilted outer rings that keep moving, and a few diamond markers floating at the edge.
+function maxScene() {
+  const random = rnd(9);
+  const core = Array.from({ length: 70 }, () => { const a = random() * TAU, r = Math.sqrt(random()) * 0.09; return [Math.cos(a) * r, Math.sin(a) * r]; });
+  const coreLinks = Array.from({ length: 150 }, () => [Math.floor(random() * 70), Math.floor(random() * 70)]);
+  const shell = Array.from({ length: 220 }, () => {
+    const u = random() * 2 - 1, th = random() * TAU, r = 0.18 + random() * 0.15, s = Math.sqrt(1 - u * u);
+    return [Math.cos(th) * s * r, u * r, Math.sin(th) * s * r, random()];
+  });
+  const links = [];
+  for (let i = 0; i < shell.length; i++) {
+    let made = 0;
+    for (let j = i + 1; j < shell.length && made < 2; j++) {
+      const [a, b] = [shell[i], shell[j]];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.085) { links.push([i, j]); made++; }
+    }
+  }
+  const dust = Array.from({ length: 130 }, () => ({ r: 0.12 + random() * 0.33, a: random() * TAU, speed: (random() - 0.5) * 0.5,
+    squash: 0.6 + random() * 0.4, white: random() < 0.4, size: 1 + random() * 2 }));
+  const rings = [[0.43, 0.39, -0.3, 0.05], [0.4, 0.45, 0.4, -0.04], [0.47, 0.12, -0.15, 0.03], [0.36, 0.43, 1.2, 0.06], [0.45, 0.31, 2.2, -0.05]];
+  const diamonds = Array.from({ length: 7 }, () => ({ a: random() * TAU, r: 0.41 + random() * 0.07, speed: (random() - 0.5) * 0.15, s: 0.012 + random() * 0.008 }));
+  return (context, size, rgb, t, level) => {
+    const cx = size / 2, cy = size / 2, beat = heartbeat(t), pump = 1 + (0.08 + level * 0.14) * beat;
+    for (const [rx, ry, tilt, speed] of rings) {  // the outer rings, always turning
+      context.save(); context.translate(cx, cy); context.rotate(tilt + t * speed);
+      context.strokeStyle = `rgba(${rgb}, ${0.14 + 0.1 * beat})`; context.lineWidth = 2.5;
+      context.beginPath(); context.ellipse(0, 0, rx * size, ry * size, 0, 0, TAU); context.stroke();
+      context.strokeStyle = `rgba(${rgb}, ${0.35 + 0.2 * beat})`; context.lineWidth = 3;
+      context.beginPath(); context.ellipse(0, 0, rx * size, ry * size, 0, t * speed * 6, t * speed * 6 + 0.6); context.stroke();
+      context.restore();
+    }
+    const spin = t * 0.15, c = Math.cos(spin), s = Math.sin(spin);
+    const projected = shell.map(([x, y, z, seed]) => [cx + (x * c + z * s) * size, cy + y * size, (-x * s + z * c + 0.35) / 0.7, seed]);
+    context.lineWidth = 0.7;
+    for (const [i, j] of links) {
+      const a = projected[i], b = projected[j];
+      context.strokeStyle = `rgba(190, 185, 195, ${0.05 + 0.12 * (a[2] + b[2]) / 2})`;
+      context.beginPath(); context.moveTo(a[0], a[1]); context.lineTo(b[0], b[1]); context.stroke();
+    }
+    for (const [x, y, depth, seed] of projected) {
+      const twinkle = 0.5 + 0.5 * Math.sin(t * 2 + seed * 30);
+      context.fillStyle = seed < 0.35 ? `rgba(255, 235, 240, ${0.3 + 0.6 * depth * twinkle})` : `rgba(${rgb}, ${0.3 + 0.6 * depth * twinkle})`;
+      context.beginPath(); context.arc(x, y, 0.8 + 1.6 * depth, 0, TAU); context.fill();
+    }
+    for (const mote of dust) {  // the dust keeps drifting round
+      const a = mote.a + t * mote.speed;
+      context.fillStyle = mote.white ? "rgba(255, 240, 245, 0.7)" : `rgba(${rgb}, 0.75)`;
+      context.beginPath(); context.arc(cx + Math.cos(a) * mote.r * size, cy + Math.sin(a) * mote.r * size * mote.squash, mote.size, 0, TAU); context.fill();
+    }
+    const glowR = size * 0.17 * pump;  // the heart
+    const glow = context.createRadialGradient(cx, cy, 1, cx, cy, glowR);
+    glow.addColorStop(0, `rgba(255, 200, 210, ${0.55 + 0.35 * beat})`); glow.addColorStop(0.45, `rgba(${rgb}, ${0.45 + 0.3 * beat})`);
+    glow.addColorStop(1, `rgba(${rgb}, 0)`);
+    context.fillStyle = glow; context.beginPath(); context.arc(cx, cy, glowR, 0, TAU); context.fill();
+    context.strokeStyle = `rgba(255, 245, 248, ${0.35 + 0.4 * beat})`; context.lineWidth = 0.8;
+    for (const [i, j] of coreLinks) {
+      context.beginPath();
+      context.moveTo(cx + core[i][0] * size * pump, cy + core[i][1] * size * pump);
+      context.lineTo(cx + core[j][0] * size * pump, cy + core[j][1] * size * pump); context.stroke();
+    }
+    context.strokeStyle = "rgba(235, 235, 240, 0.65)"; context.lineWidth = 1;
+    for (const d of diamonds) {
+      const a = d.a + t * d.speed, x = cx + Math.cos(a) * d.r * size, y = cy + Math.sin(a) * d.r * size, h = d.s * size;
+      context.beginPath(); context.moveTo(x, y - h); context.lineTo(x + h, y); context.lineTo(x, y + h); context.lineTo(x - h, y); context.closePath(); context.stroke();
+    }
+  };
+}
+
+// Iris — the Living Eye: a mint aperture whose pupil is the live camera when it is there (a <video> layered under the
+// canvas); the iris fibres ripple as she talks and a reticle sweeps. Without a camera the pupil is a drawn well.
 function iris(context, size, rgb, t, level, hasVideo) {
   const cx = size / 2, cy = size / 2, r = size * 0.38, pupil = r * (0.34 + level * 0.1);
-  context.save();
-  // eye almond
   context.strokeStyle = `rgba(${rgb}, 0.8)`; context.lineWidth = 2; context.beginPath();
   context.ellipse(cx, cy, r * 1.25, r * 0.8, 0, 0, TAU); context.stroke();
-  // iris fibres
   for (let i = 0; i < 60; i++) {
     const a = (i / 60) * TAU, wob = 1 + 0.06 * Math.sin(t * 5 + i) * (1 + level * 3);
     context.strokeStyle = `rgba(${rgb}, ${0.2 + 0.3 * (0.5 + 0.5 * Math.sin(i))})`; context.lineWidth = 1;
     context.beginPath(); context.moveTo(cx + Math.cos(a) * pupil, cy + Math.sin(a) * pupil);
     context.lineTo(cx + Math.cos(a) * r * wob, cy + Math.sin(a) * r * wob); context.stroke();
   }
-  // pupil well (only when no camera video is layered under the canvas)
   if (!hasVideo) {
     const well = context.createRadialGradient(cx, cy, 1, cx, cy, pupil);
     well.addColorStop(0, `rgba(${rgb}, 0.9)`); well.addColorStop(0.5, "#04121a"); well.addColorStop(1, "#02070b");
     context.fillStyle = well; context.beginPath(); context.arc(cx, cy, pupil, 0, TAU); context.fill();
+  } else {  // a thin rim so the live picture reads as the pupil
+    context.strokeStyle = `rgba(${rgb}, 0.9)`; context.lineWidth = 2;
+    context.beginPath(); context.arc(cx, cy, size * 0.13, 0, TAU); context.stroke();
   }
-  // sweeping reticle
-  const ra = t * 1.2;
+  const sweep = t * 1.2;
   context.strokeStyle = `rgba(${rgb}, 0.7)`; context.lineWidth = 1.5; context.beginPath();
-  context.arc(cx, cy, r + 4, ra, ra + 0.5); context.stroke();
-  context.restore();
+  context.arc(cx, cy, r + 4, sweep, sweep + 0.5); context.stroke();
 }
+
+const HAND_FRESH_MS = 1500;  // a hand seen this recently steers Memo; otherwise the mouse does
 
 export function createAvatar(id, canvas, rgb) {
   const { context, resize } = setup(canvas);
-  let running = true, level = 0, start = performance.now(), gaze = 0.5;
-  const onMove = (event) => { gaze = Math.min(1, Math.max(0, event.clientX / window.innerWidth)); };
-  if (id === "memo") window.addEventListener("pointermove", onMove);  // stand-in for hand-follow until the camera layer lands
-  const hasVideo = () => Boolean(canvas.parentElement && canvas.parentElement.querySelector("video"));
+  const scene = id === "memo" ? memoScene() : id === "max" ? maxScene() : null;
+  let running = true, level = 0, pointerGaze = 0.5, handGaze = 0.5, handAt = 0;
+  const start = performance.now();
+  const onMove = (event) => { pointerGaze = Math.min(1, Math.max(0, event.clientX / window.innerWidth)); };
+  if (id === "memo") window.addEventListener("pointermove", onMove);
+  const hasVideo = () => {
+    const video = canvas.parentElement && canvas.parentElement.querySelector("video");
+    return Boolean(video && video.readyState >= 2);
+  };
 
   function frame(now) {
     if (!running) return;
     const size = resize();
     const t = (now - start) / 1000;
     context.clearRect(0, 0, size, size);
-    const decay = level * 0.9;  // ease the level down between updates so it pulses, not flickers
-    level = decay;
-    if (id === "dia") dia(context, size, rgb, t, level);
-    else if (id === "memo") memo(context, size, rgb, t, level, gaze);
+    level *= 0.9;  // ease the level down between updates so it pulses, not flickers
+    const gaze = now - handAt < HAND_FRESH_MS ? handGaze : pointerGaze;
+    if (scene) scene(context, size, rgb, t, level, gaze);
+    else if (id === "dia") dia(context, size, rgb, t, level);
     else if (id === "world") geo(context, size, rgb, t, level);
-    else if (id === "forge") orb(context, size, rgb, t, level, false);
-    else if (id === "max") orb(context, size, rgb, t, level, true);
     else if (id === "vision") iris(context, size, rgb, t, level, hasVideo());
-    else orb(context, size, rgb, t, level, false);
+    else orb(context, size, rgb, t, level);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
   return {
     setLevel(value) { level = Math.max(level, Math.min(1, Number(value) || 0)); },
+    setGaze(value) { handGaze = Math.min(1, Math.max(0, Number(value) || 0)); handAt = performance.now(); },
     stop() { running = false; if (id === "memo") window.removeEventListener("pointermove", onMove); },
   };
 }

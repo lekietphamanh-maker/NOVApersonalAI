@@ -12,7 +12,9 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
     skills: root.querySelector("#adv-skills"),
     widgets: root.querySelector("#adv-widgets"),
     apps: root.querySelector("#adv-apps"),
+    sentry: root.querySelector("#adv-sentry"),
   };
+  const SENTRY_APPS = new Set(["shannon", "bughunter", "shadowbroker"]);  // Max mode's security tools
 
   async function load() {
     const answer = await act("advance_board");
@@ -145,13 +147,17 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
     return buttons.map(([label, run]) => h("button", { class: "box small", type: "button", onclick: run }, label));
   }
 
-  function drawApps() {
-    const cards = apps.map((app) => h("article", { class: `adv-card app ${app.kind} ${app.state}` },
+  function appCard(app) {
+    return h("article", { class: `adv-card app ${app.kind} ${app.state}` },
       h("span", { class: "adv-kicker" }, [app.kind === "own" ? "Yours" : app.kind === "window" ? "Nova screen" : app.kind === "skills" ? "Claude Code skills" : app.kind === "docker" || app.kind === "compose" ? "Docker" : app.kind === "download" ? "Desktop app" : "Web",
         app.state === "running" ? "running" : app.state === "installed" ? "installed" : ""].filter(Boolean).join(" · ")),
       h("b", {}, app.name), h("small", {}, app.what), app.runs_on ? h("small", { class: "dim" }, `AI: ${app.runs_on}`) : null,
-      h("div", { class: "adv-row" }, ...appButtons(app))));
-    strip(rows.apps, cards, "");
+      h("div", { class: "adv-row" }, ...appButtons(app)));
+  }
+
+  function drawApps() {
+    strip(rows.sentry, apps.filter((app) => SENTRY_APPS.has(app.id)).map(appCard), "Sentry's tools load here.");
+    strip(rows.apps, apps.filter((app) => !SENTRY_APPS.has(app.id)).map(appCard), "");
   }
 
   root.querySelector("#adv-widgets-edit").onclick = () => { editing = !editing; drawWidgets(); };

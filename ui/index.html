@@ -118,6 +118,10 @@
     </div>
   </section>
   <section id="advance-board" class="advance-board" hidden aria-label="Advance board">
+    <section class="adv-section sentry">
+      <header><h3>Sentry</h3><span class="adv-note">Security tools — only for your own apps or targets you're authorized to test</span></header>
+      <div class="adv-strip" id="adv-sentry"></div>
+    </section>
     <section class="adv-section">
       <header><h3>Library</h3><span class="adv-note">Topics and projects</span><button class="box small" id="adv-library-all" type="button">Open Library</button></header>
       <div class="adv-strip" id="adv-library"></div>
@@ -876,6 +880,7 @@
       <select id="audio-output" class="field"></select>
       <label class="field-label" for="audio-voice">Nova's voice</label>
       <select id="audio-voice" class="field"></select>
+      <label class="check"><input type="checkbox" id="neural-voice"> Neural voice: speak through VoiceStudio (Max board → Separate apps) when it is running, each room agent in its own voice. Off, or VoiceStudio not running: Nova's usual voice.</label>
       <p id="whisper-info" class="muted small"></p>
       <label class="field-label" for="whisper-model">Speech recognition model</label>
       <select id="whisper-model" class="field"></select>
