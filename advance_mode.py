@@ -11,6 +11,7 @@ import webbrowser
 from typing import Any
 
 import app_window
+import bughunter
 import companion_apps
 import secret_store
 import separate_apps
@@ -72,6 +73,11 @@ class AdvanceMode:
             apps.append({"id": app.id, "name": app.name, "what": app.what, "kind": "compose", "runs_on": "",
                          "licence": app.licence, "page": app.page, "needs": app.needs,
                          "state": (self.companions.status(app) or "no-docker") if check else ""})
+        state = self._bughunter_state()
+        apps.append({"id": "bughunter", "name": "BugHunter", "kind": "skills", "licence": "MIT",
+                     "page": f"https://github.com/{bughunter.REPO}", "runs_on": "Nova's Claude Code",
+                     "what": "Bug-hunting & red-team skills for Nova's Claude Code. Full arsenal: enterprise chains + OSINT.",
+                     "state": "full" if state["tier"] == "full" else "web" if state["installed"] else "absent"})
         for own in separate_apps.own_apps(self.settings.get("advance_apps")):
             apps.append({"id": own.id, "name": own.name, "what": own.target, "kind": "own", "state": "", "runs_on": "",
                          "licence": "", "page": ""})

@@ -135,7 +135,7 @@ async function openApp(id, extra = {}) {
   if (answer?.confirm && await yesNo(answer.confirm, answer.text, "Download and start")) act("app_open", { id, ...extra, confirmed: true });
 }
 $("#sat-real-eye").onclick = () => openApp("godseye");
-const advance = createAdvance($("#advance-board"), { act: (...args) => act(...args), toast: (...args) => toast(...args), openApp,
+const advance = createAdvance($("#advance-board"), { act: (...args) => act(...args), toast: (...args) => toast(...args), openApp, confirm: (...a) => yesNo(...a),
   openLibrary: (target) => (target ? library.command({ command: "show", target }) : library.open()),
   openSkills: () => skills.open(),
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });

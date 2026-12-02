@@ -5,7 +5,7 @@ import { h } from "./lab.js";
 const STATE_LABEL = { ready: "Ready", setup: "Set up", cloud: "Cloud", off: "Off" };
 const APP_ACTION = { window: "Open window", docker: "Start", download: "Get it", web: "Open", own: "Open" };
 
-export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, openApp }) {
+export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, openApp, confirm }) {
   let board = null, apps = [], editing = false, clockTimer = 0, state = {};
   const rows = {
     library: root.querySelector("#adv-library"),
@@ -113,6 +113,12 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
     root.querySelector("#adv-widgets-edit").textContent = editing ? "Done" : "Edit";
   }
 
+  // BugHunter's full arsenal: the attack-other-orgs chains and OSINT. Nova asks for the authorization confirmation.
+  async function bughunterFull() {
+    const answer = await act("bughunter_install", { full: true });
+    if (answer?.confirm && await confirm(answer.confirm, answer.text, "I'm authorized — install")) act("bughunter_install", { full: true, confirmed: true });
+  }
+
   // ---------- separate apps ----------
   function appButtons(app) {
     const buttons = [];
@@ -125,6 +131,10 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
       if (app.state === "running") buttons.push(["Open", () => act("app_open", { id: app.id })], ["Stop", () => act("app_stop", { id: app.id })]);
       else if (app.state === "no-docker") buttons.push(["Get Docker", () => act("open_url", { url: "https://www.docker.com/products/docker-desktop/" })]);
       else buttons.push([app.state === "stopped" ? "Start" : "Get and start", () => act("app_open", { id: app.id })]);
+    } else if (app.kind === "skills") {
+      if (!app.state || app.state === "absent") buttons.push(["Install web set", () => act("bughunter_install", {})], ["Install full arsenal", () => bughunterFull()]);
+      else if (app.state === "web") buttons.push(["Install full arsenal", () => bughunterFull()], ["Remove", () => act("bughunter_remove", {})]);
+      else buttons.push(["Full arsenal ✓", () => {}], ["Remove", () => act("bughunter_remove", {})]);
     } else if (app.kind === "download") {
       buttons.push([app.state === "installed" ? "Open" : "Get it", () => act("app_open", { id: app.id })]);
     } else {
@@ -137,7 +147,7 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
 
   function drawApps() {
     const cards = apps.map((app) => h("article", { class: `adv-card app ${app.kind} ${app.state}` },
-      h("span", { class: "adv-kicker" }, [app.kind === "own" ? "Yours" : app.kind === "window" ? "Nova screen" : app.kind === "docker" || app.kind === "compose" ? "Docker" : app.kind === "download" ? "Desktop app" : "Web",
+      h("span", { class: "adv-kicker" }, [app.kind === "own" ? "Yours" : app.kind === "window" ? "Nova screen" : app.kind === "skills" ? "Claude Code skills" : app.kind === "docker" || app.kind === "compose" ? "Docker" : app.kind === "download" ? "Desktop app" : "Web",
         app.state === "running" ? "running" : app.state === "installed" ? "installed" : ""].filter(Boolean).join(" · ")),
       h("b", {}, app.name), h("small", {}, app.what), app.runs_on ? h("small", { class: "dim" }, `AI: ${app.runs_on}`) : null,
       h("div", { class: "adv-row" }, ...appButtons(app))));
