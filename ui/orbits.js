@@ -10,7 +10,7 @@ export function orbitPoint(cx, cy, rx, ry, tilt, angle) {
 }
 
 const TRAIL = 9;              // fading dots behind each room
-const RADIUS_SPAN = [0.52, 0.78]; // ring size as a fraction of the core box's smaller half-dimension
+const RADIUS_SPAN = [0.5, 0.88]; // ring size as a fraction of the core box's smaller half-dimension
 
 export function createOrbits(layer, anchor, rooms, { onEnter, reduced = false } = {}) {
   const canvas = document.createElement("canvas");

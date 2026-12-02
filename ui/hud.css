@@ -28,6 +28,7 @@
 [data-accent="crimson"] { --accent-rgb: 255, 59, 92; }
 [data-accent="violet"] { --accent-rgb: 163, 123, 255; }
 [data-accent="mint"] { --accent-rgb: 76, 245, 181; }
+[data-accent="orange"] { --accent-rgb: 255, 138, 48; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }

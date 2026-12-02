@@ -143,14 +143,19 @@ const advance = createAdvance($("#advance-board"), { act: (...args) => act(...ar
   openSkills: () => skills.open(),
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });
 
-// Three rooms orbit the Nova core on the home view. Each opens an existing section; the orb itself is untouched.
+// Rooms orbit the Nova core on the home view. Each opens an existing section and wears its own theme; the orb is
+// untouched. `theme` is a named HUD accent (see hud.css); `enter` opens that room's primary view.
 const ROOMS = [
-  { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77" },
-  { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255" },
-  { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255" },
+  { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77", theme: "gold", enter: () => setPane("brief") },
+  { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255", theme: "violet", enter: () => galaxy.open() },
+  { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255", theme: "cyan", enter: () => satellite.open() },
+  { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint", enter: () => act("creative") },
+  { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange", enter: () => build.open() },
+  { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson", enter: () => act("advance", { on: true }) },
 ];
+const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
-  onEnter: (id) => ({ today: () => setPane("brief"), brain: () => galaxy.open(), world: () => satellite.open() }[id]?.()),
+  onEnter: (id) => ROOM_BY_ID[id]?.enter(),
   reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
 function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
@@ -716,10 +721,12 @@ function renderCore() {
 // While a room's view is open, the HUD wears that room's theme; back home it returns to the owner's accent. Stateless
 // so every render self-corrects — no manual revert. Advance mode keeps its own red world.
 function roomAccent() {
-  if (galaxy.isOpen()) return "violet";      // Brain / Memo
-  if (satellite.isOpen()) return "cyan";     // World / Geo
-  if (openPane === "brief") return "gold";   // Today / Dia
-  return null;
+  if (galaxy.isOpen()) return "violet";                 // Brain / Memo
+  if (satellite.isOpen()) return "cyan";                // World / Geo
+  if (build.isOpen()) return "orange";                  // Forge / Faba
+  if (!$("#creative-layer").hidden) return "mint";      // Vision / Iris
+  if (openPane === "brief") return "gold";              // Today / Dia
+  return null;                                          // Advance / Max uses its own crimson world
 }
 function renderAccent() {
   const settings = state.settings || {};
