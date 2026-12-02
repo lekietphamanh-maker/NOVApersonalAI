@@ -111,6 +111,21 @@ body.drawer-open .stage { transform: translateX(min(-210px, -14vw)); }
 .orbit-room:focus-visible { outline: 2px solid rgb(var(--room)); outline-offset: 4px; border-radius: 50%; }
 body.mapping .orbit-layer { display: none; }
 
+/* The grouped menu that replaces the toolbar: a themed card of chips for the open room's sections. */
+.room-menu { position: fixed; inset: 0; z-index: 22; display: grid; place-items: center; padding: 24px;
+  background: rgba(2, 4, 8, 0.55); backdrop-filter: blur(3px); animation: fade-in 0.25s var(--ease); }
+.room-menu-card { position: relative; min-width: min(360px, 86vw); max-width: 86vw; padding: 22px 24px 24px;
+  border: 1px solid rgba(var(--room), 0.6); border-radius: 14px; background: rgba(10, 13, 20, 0.92);
+  box-shadow: 0 0 60px rgba(var(--room), 0.25), inset 0 0 1px rgba(var(--room), 0.9);
+  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.room-menu-title { flex: 1 0 100%; margin: 0 0 6px; text-align: center; font: 600 15px/1.2 var(--sans);
+  letter-spacing: 0.04em; color: rgb(var(--room)); text-shadow: 0 0 18px rgba(var(--room), 0.5); }
+.room-chip { padding: 9px 16px; border: 1px solid rgba(var(--room), 0.55); border-radius: 999px;
+  background: rgba(var(--room), 0.08); color: var(--text); font: 600 13.5px/1 var(--sans); cursor: pointer;
+  transition: background 0.2s var(--ease), transform 0.2s var(--ease); }
+.room-chip:hover, .room-chip:focus-visible { background: rgba(var(--room), 0.9); color: #05080a; transform: translateY(-1px);
+  outline: none; }
+
 /* Settings gear, pinned top-right over the stage. */
 .gear { position: fixed; top: calc(var(--top-h) + 12px); right: 16px; z-index: 6; display: grid; place-items: center;
   width: 34px; height: 34px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted);

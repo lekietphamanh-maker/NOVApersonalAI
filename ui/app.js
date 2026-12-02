@@ -143,20 +143,58 @@ const advance = createAdvance($("#advance-board"), { act: (...args) => act(...ar
   openSkills: () => skills.open(),
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });
 
-// Rooms orbit the Nova core on the home view. Each opens an existing section and wears its own theme; the orb is
-// untouched. `theme` is a named HUD accent (see hud.css); `enter` opens that room's primary view.
+// Rooms orbit the Nova core on the home view; the orb is untouched. `theme` is a named HUD accent (see hud.css).
+// The toolbar is gone, so entering a room opens its grouped menu — `sections` are [label, the hidden toolbar button
+// to click]. Each section still runs exactly what its old tab did.
 const ROOMS = [
-  { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77", theme: "gold", enter: () => setPane("brief") },
-  { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255", theme: "violet", enter: () => galaxy.open() },
-  { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255", theme: "cyan", enter: () => satellite.open() },
-  { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint", enter: () => act("creative") },
-  { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange", enter: () => build.open() },
-  { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson", enter: () => act("advance", { on: true }) },
+  { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77", theme: "gold",
+    sections: [["Brief", "[data-pane=brief]"], ["Tasks", "[data-pane=tasks]"], ["History", "[data-pane=history]"]] },
+  { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255", theme: "violet",
+    sections: [["Galaxy", "[data-act=galaxy]"], ["Library", "[data-act=library]"], ["Workplace", "[data-act=workplace]"],
+               ["Notes", "[data-act=map]"], ["Skills", "[data-act=skills]"]] },
+  { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255", theme: "cyan",
+    sections: [["Map", "[data-act=satellite]"], ["Network", "[data-act=network]"]] },
+  { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint",
+    sections: [["Camera", "[data-act=camera]"], ["Screen", "[data-act=screen]"]] },
+  { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange",
+    sections: [["Build", "[data-act=build]"], ["Rea", "[data-act=rea]"], ["Trading", "[data-act=trading]"]] },
+  { id: "sentry", name: "Sentry", label: "Sentry", rgb: "255, 59, 92", theme: "crimson",
+    sections: [["Advance", "[data-act=advance]"], ["Shannon", "[data-act=shannon]"]] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
-  onEnter: (id) => ROOM_BY_ID[id]?.enter(),
+  onEnter: (id) => openRoomMenu(ROOM_BY_ID[id]),
   reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
+
+// The grouped menu that replaces the toolbar: a themed chip per section of the open room. A chip clicks the matching
+// (now hidden) action button, so every section does exactly what its old tab did.
+let menuRoomId = null;
+function openRoomMenu(room) {
+  if (!room) return;
+  menuRoomId = room.id;
+  const menu = $("#room-menu");
+  menu.style.setProperty("--room", room.rgb);
+  const card = document.createElement("div");
+  card.className = "room-menu-card";
+  card.append(
+    Object.assign(document.createElement("h2"), { className: "room-menu-title", textContent: `${room.name} · ${room.label}` }),
+    ...room.sections.map(([label, selector]) => {
+      const chip = Object.assign(document.createElement("button"), { type: "button", className: "room-chip", textContent: label });
+      chip.onclick = () => { closeRoomMenu(); $(selector)?.click(); };
+      return chip;
+    }));
+  menu.replaceChildren(card);
+  menu.hidden = false;
+  renderAccent();  // wear the room's theme as soon as its menu opens
+}
+function closeRoomMenu() {
+  if (menuRoomId === null) return;
+  menuRoomId = null;
+  $("#room-menu").hidden = true;
+  renderAccent();
+  syncRoom();
+}
+$("#room-menu").addEventListener("click", (event) => { if (event.target === $("#room-menu")) closeRoomMenu(); });
 function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
@@ -168,6 +206,7 @@ function refreshOrbits() {
 // Which room is open right now (its view is on screen), so Nova's local turn wears that room's manager. Mirrors the
 // theme map; null at home.
 function activeRoomId() {
+  if (menuRoomId) return menuRoomId;   // the open room's menu wins until a section is chosen
   if (galaxy.isOpen()) return "brain";
   if (satellite.isOpen()) return "world";
   if (build.isOpen()) return "forge";
@@ -740,6 +779,7 @@ function renderCore() {
 // While a room's view is open, the HUD wears that room's theme; back home it returns to the owner's accent. Stateless
 // so every render self-corrects — no manual revert. Advance mode keeps its own red world.
 function roomAccent() {
+  if (menuRoomId) return ROOM_BY_ID[menuRoomId].theme;  // the open room's menu sets the theme
   if (galaxy.isOpen()) return "violet";                 // Brain / Memo
   if (satellite.isOpen()) return "cyan";                // World / Geo
   if (build.isOpen()) return "orange";                  // Forge / Faba
@@ -2133,7 +2173,8 @@ document.addEventListener("keydown", (event) => {
   if (network.isOpen() && openPane === null && !typing && network.handleKey(event)) { event.preventDefault(); return; }
   if (mapOpen && !typing && mindmap.handleKey(event)) { event.preventDefault(); return; }
   if (event.key === "Escape") {
-    if (!$("#creative-layer").hidden) closeCreative();
+    if (menuRoomId) closeRoomMenu();
+    else if (!$("#creative-layer").hidden) closeCreative();
     else if (openPane) setPane(openPane);
     else if (satellite.isOpen()) satellite.close();
     else if (world.isOpen()) world.close();
