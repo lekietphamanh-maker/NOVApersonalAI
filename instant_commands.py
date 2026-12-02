@@ -123,10 +123,29 @@ def match(prompt: str) -> Instant | None:
                          r"|(?P<c>close|exit|leave|stop|end) (?:the |my )?(?:building|build|builder|circuit|electronics) (?:mode|bench)", text)
     if bench:
         return Instant("building", {"on": not bench["c"]})
+    room = _room(text)
+    if room is not None:
+        return room
     opened = re.fullmatch(r"(?:open|launch|start|run)(?: up)? (?:the |my )?(?P<app>[a-z][a-z .]{1,30}?)(?: app)?", text)
     if opened and opened["app"].strip() in APPS:
         return Instant("open", {"app": opened["app"].strip()})
     return None
+
+
+# An orbit room's agent, summoned by its name or its room: "memo", "open memo", "go to the brain room".
+ROOM_NAMES = {"dia": "today", "memo": "brain", "geo": "world", "iris": "vision", "faba": "forge", "max": "max",
+              "today": "today", "brain": "brain", "world": "world", "vision": "vision", "forge": "forge",
+              "advance": "max", "advanced": "max"}
+_ROOM = re.compile(r"(?:(?:open|show|go to|take me to|switch to|enter|call|bring up)\s+)?(?:the\s+)?"
+                   r"(?P<name>" + "|".join(sorted(ROOM_NAMES, key=len, reverse=True)) + r")(?:\s+(?:room|agent|mode))?")
+
+
+def _room(text: str) -> Instant | None:
+    match = _ROOM.fullmatch(text)
+    if not match:
+        return None
+    room_id = ROOM_NAMES[match["name"]]
+    return Instant("open_room", {"id": room_id}, f"Opening {match['name'].title()}.")
 
 
 def open_app(name: str, run: Callable[..., Any] = subprocess.Popen) -> str:

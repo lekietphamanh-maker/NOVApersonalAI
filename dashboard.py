@@ -376,6 +376,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.network_panel = network.NetworkPanel(_data_dir() / "network")
         self.agent.network = self.network_panel.answer
         self.agent.advance = self._set_advance
+        self.agent.open_room = self._open_room
         self.agent.obs_password = str(self.settings.get("obs_password") or "")
         self.agent.web = self.web
         self.agent.claude = claude_expert.available()
@@ -841,6 +842,14 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         room = args.get("id")
         self.agent.active_room = room if room in rooms.ROOMS else None
         return None
+
+    def _open_room(self, room_id: str) -> str:
+        """Summon a room's agent by voice ("Hey Nova, Memo"): open its stage in the HUD and focus the local turn on it."""
+        if room_id not in rooms.ROOMS and room_id != "max":
+            return ""
+        self.agent.active_room = room_id if room_id in rooms.ROOMS else None
+        self.ui.emit({"type": "room_open", "id": room_id})
+        return ""
 
     def _act_send(self, args: dict[str, Any]) -> dict[str, Any] | None:
         text = str(args.get("text", "")).strip()[:4000]

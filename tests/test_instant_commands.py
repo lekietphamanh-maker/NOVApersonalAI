@@ -55,5 +55,27 @@ class AgentTests(unittest.TestCase):
         press.assert_called_once_with("next", 1)
 
 
+class RoomCommandTests(unittest.TestCase):
+    """Summoning a room's agent by name, with or without a verb, and with the 'Hey Nova' lead stripped."""
+
+    def _id(self, text: str) -> str | None:
+        import instant_commands
+        quick = instant_commands.match(text)
+        return quick.arguments["id"] if quick and quick.tool == "open_room" else None
+
+    def test_bare_name_opens_the_room(self) -> None:
+        self.assertEqual(self._id("Memo"), "brain")
+        self.assertEqual(self._id("Geo"), "world")
+
+    def test_verb_and_room_word(self) -> None:
+        self.assertEqual(self._id("open the brain room"), "brain")
+        self.assertEqual(self._id("go to Iris"), "vision")
+        self.assertEqual(self._id("hey nova, Faba"), "forge")
+
+    def test_not_a_room(self) -> None:
+        self.assertIsNone(self._id("what's the weather"))
+        self.assertIsNone(self._id("open notepad"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -148,23 +148,23 @@ const advance = createAdvance($("#advance-board"), { act: (...args) => act(...ar
 // to click]. Each section still runs exactly what its old tab did.
 const ROOMS = [
   { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77", theme: "gold",
-    title: "Dia · Keeper of the Day", tagline: "Your brief, tasks and time.",
+    title: "D.I.A · Daily Information Aide", tagline: "Your brief, tasks and time.",
     sections: [["Brief", "[data-pane=brief]"], ["Tasks", "[data-pane=tasks]"], ["History", "[data-pane=history]"]] },
   { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255", theme: "violet",
-    title: "Memo · Keeper of Memory", tagline: "Your second brain, notes and knowledge.",
+    title: "M.E.M.O · Memory Engine, Mind Organizer", tagline: "Your second brain, notes and knowledge.",
     sections: [["Galaxy", "[data-act=galaxy]"], ["Library", "[data-act=library]"], ["Workplace", "[data-act=workplace]"],
                ["Notes", "[data-act=map]"], ["Skills", "[data-act=skills]"]] },
   { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255", theme: "cyan",
-    title: "Geo · the Cartographer", tagline: "Maps, places and the world around you.",
+    title: "G.E.O · Global Earth Observer", tagline: "Maps, places and the world around you.",
     sections: [["Map", "[data-act=satellite]"], ["Network", "[data-act=network]"]] },
   { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint",
-    title: "Iris · the Living Eye", tagline: "Your camera and screen, in real time.",
+    title: "I.R.I.S · Interactive Real-time Imaging Sight", tagline: "Your camera and screen, in real time.",
     sections: [["Camera", "[data-act=camera]"], ["Screen", "[data-act=screen]"]] },
   { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange",
-    title: "Faba · the Maker", tagline: "Building, code and circuits.",
+    title: "F.A.B.A · Fabrication And Build Assistant", tagline: "Building, code and circuits.",
     sections: [["Build", "[data-act=build]"], ["Rea", "[data-act=rea]"], ["Trading", "[data-act=trading]"]] },
   { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
-    title: "Max · the Guardian", tagline: "Advance mode and Sentry security.",
+    title: "M.A.X · Monitoring, Assessment & eXploitation", tagline: "Advance mode and Sentry security.",
     sections: [["Turn on Advance", "[data-act=advance]"], ["Sentry (Shannon)", "[data-act=shannon]"]] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
@@ -320,6 +320,7 @@ function handle(event) {
       } else if (library.isOpen()) act("library_view", { open: true }); // Nova restarted: the Library is still here
       break;
     case "open_pane": if (event.pane === "notes") { if (workplace.isOpen()) workplace.addMap(state.notes.title, state.notes.outline); else openMap(true); } else if (openPane !== event.pane) setPane(event.pane); break;
+    case "room_open": if (ROOM_BY_ID[event.id]) openRoomStage(ROOM_BY_ID[event.id]); break;  // "Hey Nova, Memo" summons the room
     case "state":
       for (const [key, value] of Object.entries(event.patch)) {
         state[key] = value && typeof value === "object" && !Array.isArray(value) && state[key] && typeof state[key] === "object"
@@ -2171,6 +2172,9 @@ $("#brief-refresh").onclick = () => act("brief_refresh");
 
 document.addEventListener("keydown", (event) => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+  if (event.altKey && /^[1-6]$/.test(event.key) && !typing) {  // Alt+1..6 summons a room's agent
+    event.preventDefault(); openRoomStage(ROOMS[Number(event.key) - 1]); return;
+  }
   if (!$("#modal").hidden) {
     if (event.key === "Escape" && modalOnClose) { event.preventDefault(); modalOnClose(); return; }
     const key = event.key.toUpperCase();

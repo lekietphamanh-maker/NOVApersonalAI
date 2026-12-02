@@ -279,6 +279,7 @@ class Agent:
         self.optimize: Callable[[str, str, bool], str] | None = None  # prompt_optimizer.py, set by the dashboard
         self.recorder: Any = None                                      # screen_record.Recorder
         self.open_workplace: Callable[[bool], str] | None = None       # the Workplace board on/off
+        self.open_room: Callable[[str], str] | None = None             # summon an orbit room's agent (rooms.py id)
         self.open_building: Callable[[bool], str] | None = None        # Building mode (the 3D bench) on/off
         self.building: Callable[[str, dict[str, Any]], str] | None = None  # the open Building mode bench
         self.trading: Callable[[str, dict[str, Any]], str] | None = None  # paper trading (trading.TradingDesk.answer)
@@ -693,6 +694,10 @@ class Agent:
             if switch is None:
                 return None
             answer = switch(bool(quick.arguments["on"]))
+        elif quick.tool == "open_room":
+            if self.open_room is None:
+                return None
+            answer = self.open_room(str(quick.arguments["id"])) or quick.said
         elif quick.tool in ("set_timer", "cancel_timer") and self.timers is None:
             return None
         else:

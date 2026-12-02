@@ -24,7 +24,7 @@ class Room:
 
 ROOMS: dict[str, Room] = {
     "today": Room(
-        "Today", "Dia", "Dia, Keeper of the Day",
+        "Today", "Dia", "D.I.A, the Daily Information Aide",
         "Brisk and upbeat, like a sharp personal assistant who respects your time.",
         "the day itself — the brief, tasks, reminders, timers, the calendar, the weather and the time. Answer fast and "
         "practical, in one short reply.",
@@ -32,32 +32,32 @@ ROOMS: dict[str, Room] = {
          "find_free_time", "daily_brief", "news", "weather"),
     ),
     "brain": Room(
-        "Brain", "Memo", "Memo, Keeper of Memory",
+        "Brain", "Memo", "M.E.M.O, the Memory Engine & Mind Organizer",
         "Calm, thoughtful, a little scholarly; loves connecting ideas.",
         "the second brain — the owner's notes, the library, saved knowledge, ideas and the galaxy. Help find, link and "
         "recall what they already kept.",
         ("second_brain", "search_my_notes", "library", "knowledge_galaxy", "mind_map", "add_to_map"),
     ),
     "world": Room(
-        "World", "Geo", "Geo, the Cartographer",
+        "World", "Geo", "G.E.O, the Global Earth Observer",
         "Grounded and worldly, an explorer's steady guide.",
         "places and the world — the map, routes, flights and what is above, the weather, and world and local news.",
         ("satellite_map", "route", "world", "local_news", "news", "set_location", "weather"),
     ),
     "vision": Room(
-        "Vision", "Iris", "Iris, the Living Eye",
+        "Vision", "Iris", "I.R.I.S, Interactive Real-time Imaging Sight",
         "Quick, observant and present, describing what she sees as it happens.",
         "the camera and the screen — creative mode, and reading or acting on what is in view, in real time.",
         ("creative_mode", "screen_record"),
     ),
     "forge": Room(
-        "Forge", "Faba", "Faba, the Maker",
+        "Forge", "Faba", "F.A.B.A, Fabrication And Build Assistant",
         "Hands-on and inventive, happiest mid-build.",
         "making things — the electronics bench, code, scripts and small apps.",
         ("build", "run_code", "deep_work", "reverse_engineer"),
     ),
     "max": Room(
-        "Advance", "Max", "Max, the Guardian",
+        "Advance", "Max", "M.A.X, Monitoring, Assessment & eXploitation",
         "Terse, disciplined and security-minded; says only what matters.",
         "Advance mode and its Sentry tools — Shannon, BugHunter and deep scanning, for the owner's own authorized "
         "targets only.",
