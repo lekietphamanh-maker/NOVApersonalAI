@@ -18,14 +18,18 @@ class RoomsTests(unittest.TestCase):
         self.assertEqual(rooms.persona_note("nope"), "")
         self.assertEqual(rooms.tool_names(None), ())
 
-    def test_persona_names_the_room(self) -> None:
+    def test_persona_names_the_agent_and_room(self) -> None:
         note = rooms.persona_note("brain")
+        self.assertIn("Memo", note)            # the agent's short name
         self.assertIn("Brain room", note)
         self.assertIn("second brain", note.lower())
 
-    def test_each_room_has_a_persona_and_real_tools(self) -> None:
+    def test_each_room_has_an_agent_identity_and_real_tools(self) -> None:
         for room_id, room in rooms.ROOMS.items():
-            self.assertTrue(room.persona.strip(), room_id)
+            self.assertTrue(room.agent.strip(), room_id)
+            self.assertTrue(room.title.strip(), room_id)
+            self.assertTrue(room.personality.strip(), room_id)
+            self.assertTrue(room.focus.strip(), room_id)
             self.assertTrue(room.tools, room_id)
 
     def test_open_room_tools_are_offered_without_the_keyword(self) -> None:
