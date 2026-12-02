@@ -156,6 +156,7 @@ function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
   orbits.setVisible(!covered);
+  renderAccent();  // a room's view opening or closing changes which theme the HUD wears
 }
 
 function renderAdvance() {
@@ -712,9 +713,18 @@ function renderCore() {
   orbits.setActive(mode === "listen" || mode === "think" || mode === "speak");  // Nova awake -> rooms brighter + bigger
 }
 
+// While a room's view is open, the HUD wears that room's theme; back home it returns to the owner's accent. Stateless
+// so every render self-corrects — no manual revert. Advance mode keeps its own red world.
+function roomAccent() {
+  if (galaxy.isOpen()) return "violet";      // Brain / Memo
+  if (satellite.isOpen()) return "cyan";     // World / Geo
+  if (openPane === "brief") return "gold";   // Today / Dia
+  return null;
+}
 function renderAccent() {
   const settings = state.settings || {};
-  const accent = settings.advance && !solo ? "crimson" : ACCENTS[settings.accent] ? settings.accent : "gold";
+  const base = settings.advance && !solo ? "crimson" : ACCENTS[settings.accent] ? settings.accent : "gold";
+  const accent = (!settings.advance && !solo && roomAccent()) || base;
   document.documentElement.dataset.accent = accent;
   core.setAccent(ACCENTS[accent]);
   mindmap.setAccent(ACCENTS[accent]);
@@ -1325,6 +1335,7 @@ function setPane(name) {
   if (openPane === "notes" && !mapOpen) openMap(true);
   if (openPane === "settings") { loadAudioDevices(); act("downloads"); pollPc(); }
   if (openPane === "history") $("#pane-history").scrollTop = $("#pane-history").scrollHeight;
+  renderAccent();  // the Brief pane is the Today room: opening/closing it swaps the HUD theme
 }
 
 // ---------- daily brief ----------
