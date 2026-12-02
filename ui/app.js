@@ -162,6 +162,25 @@ function refreshOrbits() {
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
   orbits.setVisible(!covered);
   renderAccent();  // a room's view opening or closing changes which theme the HUD wears
+  syncRoom();      // ...and tells Nova which room's manager is in charge of the next turn
+}
+
+// Which room is open right now (its view is on screen), so Nova's local turn wears that room's manager. Mirrors the
+// theme map; null at home.
+function activeRoomId() {
+  if (galaxy.isOpen()) return "brain";
+  if (satellite.isOpen()) return "world";
+  if (build.isOpen()) return "forge";
+  if (!$("#creative-layer").hidden) return "vision";
+  if (openPane === "brief") return "today";
+  return null;
+}
+let roomSent = "none";
+function syncRoom() {
+  const id = activeRoomId();
+  if (id === roomSent) return;  // only tell the backend when the open room actually changes
+  roomSent = id;
+  act("room", { id });
 }
 
 function renderAdvance() {

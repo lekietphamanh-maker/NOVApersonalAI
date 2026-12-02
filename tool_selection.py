@@ -80,10 +80,12 @@ def about_the_screen(prompt: str) -> bool:
     return bool(SCREEN_WORDS.search(prompt or ""))
 
 
-def for_question(prompt: str, offered: list[dict[str, Any]], screen: bool = False) -> list[dict[str, Any]]:
+def for_question(prompt: str, offered: list[dict[str, Any]], screen: bool = False,
+                 extra: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     """The tools to send with this question, in the order they were offered (a stable order lets Ollama reuse its
-    cached prompt from one question to the next). On a screen job every screen tool comes too."""
-    wanted = set(CORE)
+    cached prompt from one question to the next). On a screen job every screen tool comes too; `extra` names tools an
+    open room always keeps on hand, added regardless of the words used."""
+    wanted = set(CORE) | set(extra)
     for names, words in _GROUPS:
         if words.search(prompt or ""):
             wanted.update(names)

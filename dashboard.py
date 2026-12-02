@@ -79,6 +79,7 @@ from news_intel.config import NewsConfig, data_dir as news_data_dir
 from news_intel.store import Store as NewsStore
 from brain_router import spoken_answer, spoken_place
 import agent as agent_module
+import rooms
 import knowledge_galaxy
 from agent import SCREEN_STEP_TOOLS, Agent, OllamaError, _http_json
 import screen_assist
@@ -816,7 +817,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                "obs_password", "lab_view", "rea_view", "rea_start", "rea_open", "rea_fit_add", "rea_pick",
                "tune_now", "auto_tune", "cloud_fallback", "api_brain_add", "api_brain_use", "api_brain_remove",
                "api_brain_models", "cloud_agent_use", "cloud_agent_install", "cloud_agent_connect", "skills_board", "shannon_view", "shannon_start", "shannon_stop", "shannon_open", "shannon_fix", "shannon_pick", "galaxy_data", "update_now", "google_pick_client",
-               "rea_report_text", "shannon_report_text"}
+               "rea_report_text", "shannon_report_text", "room"}
 
     def _action_from_page(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Runs on an HTTP thread: hand the action to the main thread and wait for its result."""
@@ -834,6 +835,12 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             return getattr(self, f"_act_{name}")(args) or {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    def _act_room(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """The HUD reports which orbit room is open; its manager (rooms.py) focuses the next local turn. None = home."""
+        room = args.get("id")
+        self.agent.active_room = room if room in rooms.ROOMS else None
+        return None
 
     def _act_send(self, args: dict[str, Any]) -> dict[str, Any] | None:
         text = str(args.get("text", "")).strip()[:4000]
