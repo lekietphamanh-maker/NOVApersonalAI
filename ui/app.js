@@ -15,6 +15,7 @@ import { h } from "./lab.js";
 import { createAdvance } from "./advance.js";
 import { createWorkplace } from "./workplace.js";
 import { createGalaxy } from "./galaxy.js";
+import { createOrbits } from "./orbits.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -36,6 +37,7 @@ const library = createLibrary($("#library"), { act: (...args) => act(...args), t
     if (open && world.isOpen()) world.close();
     if (open) closeLabs();
     act("library_view", { open });
+    refreshOrbits();
   } });
 const world = createWorld($("#world"), { act: (...args) => act(...args), onOpenChange: (open) => {
   mapButton();
@@ -63,7 +65,7 @@ const satellite = createSatellite($("#satellite"), { act: (...args) => act(...ar
     if (mapOpen) openMap(false);
   },
   onMode: (mode) => mapMode(mode) });
-function mapButton() { $("[data-act=satellite]").classList.toggle("on", satellite.isOpen() || world.isOpen() || routeView.isOpen()); }
+function mapButton() { $("[data-act=satellite]").classList.toggle("on", satellite.isOpen() || world.isOpen() || routeView.isOpen()); refreshOrbits(); }
 function mapMode(mode) {
   if (mode === "globe") world.open();
   else if (mode === "route") { if (lastRoute) routeView.show(lastRoute); else routeView.open(); }
@@ -106,8 +108,9 @@ function showRoute(route) {
 function labOpened(name, open) {
   $(`[data-act=${name}]`).classList.toggle("on", open);
   if (!open && solo === name) window.close();
-  if (!open) return;
+  if (!open) { refreshOrbits(); return; }
   for (const other of [world, routeView, library, rea, shannon, galaxy, skills, workplace, build, trading, network]) if (other && other !== labs[name] && other.isOpen()) other.close();
+  refreshOrbits();
 }
 const labs = {};
 function closeLabs() { for (const lab of Object.values(labs)) if (lab.isOpen()) lab.close(); }
@@ -139,6 +142,22 @@ const advance = createAdvance($("#advance-board"), { act: (...args) => act(...ar
   openLibrary: (target) => (target ? library.command({ command: "show", target }) : library.open()),
   openSkills: () => skills.open(),
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });
+
+// Three rooms orbit the Nova core on the home view. Each opens an existing section; the orb itself is untouched.
+const ROOMS = [
+  { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77" },
+  { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255" },
+  { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255" },
+];
+const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
+  onEnter: (id) => ({ today: () => setPane("brief"), brain: () => galaxy.open(), world: () => satellite.open() }[id]?.()),
+  reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
+function refreshOrbits() {
+  const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
+  const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
+  orbits.setVisible(!covered);
+}
+
 function renderAdvance() {
   const on = Boolean((state.settings || {}).advance) && !solo;
   document.body.classList.toggle("advance", on);
@@ -372,6 +391,7 @@ function render() {
   renderFreeCloud();
   renderAccent();
   renderAdvance();
+  refreshOrbits();
   renderCore();
   renderTasks();
   renderSkills();
@@ -689,6 +709,7 @@ function renderCore() {
   if (state.approval) label = "WAITING FOR YOU";
   core.setMode(mode, label);
   workplace.setMood(mode);
+  orbits.setActive(mode === "listen" || mode === "think" || mode === "speak");  // Nova awake -> rooms brighter + bigger
 }
 
 function renderAccent() {
@@ -1169,6 +1190,7 @@ function openMap(on = true) {
   $("[data-act=map]").classList.toggle("on", on);
   if (on && world.isOpen()) world.close();
   if (!on && openPane === "notes") setPane("notes");
+  refreshOrbits();
 }
 
 // Notes live on the Workplace board: the Notes button opens the board with the current map on it, and a map card

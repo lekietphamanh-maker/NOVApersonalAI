@@ -50,6 +50,9 @@
     <button class="box" data-pane="settings">Settings</button>
   </nav>
 </header>
+<button id="gear" class="gear" data-pane="settings" aria-label="Settings" title="Settings">
+  <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm8.4-2.1a6.9 6.9 0 0 0 0-2.8l2-1.6-2-3.5-2.4 1a7 7 0 0 0-2.4-1.4l-.4-2.6H8.8l-.4 2.6A7 7 0 0 0 6 4.5l-2.4-1-2 3.5 2 1.6a6.9 6.9 0 0 0 0 2.8l-2 1.6 2 3.5 2.4-1a7 7 0 0 0 2.4 1.4l.4 2.6h4l.4-2.6a7 7 0 0 0 2.4-1.4l2.4 1 2-3.5-2-1.6Z"/></svg>
+</button>
 
 <aside class="readouts" aria-label="Status">
   <dl class="readout"><dt>Core status</dt><dd id="ro-core">…</dd></dl>
@@ -76,6 +79,7 @@
 
 <main class="stage">
   <canvas id="core" aria-label="Nova status"></canvas>
+  <div id="orbit-layer" class="orbit-layer" aria-label="Rooms orbiting Nova"></div>
   <canvas id="mindmap" aria-label="Brainstorm map" hidden></canvas>
   <div class="map-tools">
     <button class="box small on" id="map-add" title="Tab adds a sub-idea to the selected one">+ Idea</button>
