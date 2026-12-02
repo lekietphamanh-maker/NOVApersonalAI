@@ -158,8 +158,8 @@ const ROOMS = [
     sections: [["Camera", "[data-act=camera]"], ["Screen", "[data-act=screen]"]] },
   { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange",
     sections: [["Build", "[data-act=build]"], ["Rea", "[data-act=rea]"], ["Trading", "[data-act=trading]"]] },
-  { id: "sentry", name: "Sentry", label: "Sentry", rgb: "255, 59, 92", theme: "crimson",
-    sections: [["Advance", "[data-act=advance]"], ["Shannon", "[data-act=shannon]"]] },
+  { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
+    sections: [["Turn on Advance", "[data-act=advance]"], ["Sentry (Shannon)", "[data-act=shannon]"]] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
