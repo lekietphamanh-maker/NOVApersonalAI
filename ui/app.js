@@ -148,53 +148,67 @@ const advance = createAdvance($("#advance-board"), { act: (...args) => act(...ar
 // to click]. Each section still runs exactly what its old tab did.
 const ROOMS = [
   { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77", theme: "gold",
+    title: "Dia · Keeper of the Day", tagline: "Your brief, tasks and time.",
     sections: [["Brief", "[data-pane=brief]"], ["Tasks", "[data-pane=tasks]"], ["History", "[data-pane=history]"]] },
   { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255", theme: "violet",
+    title: "Memo · Keeper of Memory", tagline: "Your second brain, notes and knowledge.",
     sections: [["Galaxy", "[data-act=galaxy]"], ["Library", "[data-act=library]"], ["Workplace", "[data-act=workplace]"],
                ["Notes", "[data-act=map]"], ["Skills", "[data-act=skills]"]] },
   { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255", theme: "cyan",
+    title: "Geo · the Cartographer", tagline: "Maps, places and the world around you.",
     sections: [["Map", "[data-act=satellite]"], ["Network", "[data-act=network]"]] },
   { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint",
+    title: "Iris · the Living Eye", tagline: "Your camera and screen, in real time.",
     sections: [["Camera", "[data-act=camera]"], ["Screen", "[data-act=screen]"]] },
   { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange",
+    title: "Faba · the Maker", tagline: "Building, code and circuits.",
     sections: [["Build", "[data-act=build]"], ["Rea", "[data-act=rea]"], ["Trading", "[data-act=trading]"]] },
   { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
+    title: "Max · the Guardian", tagline: "Advance mode and Sentry security.",
     sections: [["Turn on Advance", "[data-act=advance]"], ["Sentry (Shannon)", "[data-act=shannon]"]] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
-  onEnter: (id) => openRoomMenu(ROOM_BY_ID[id]),
+  onEnter: (id) => openRoomStage(ROOM_BY_ID[id]),
   reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
 
-// The grouped menu that replaces the toolbar: a themed chip per section of the open room. A chip clicks the matching
-// (now hidden) action button, so every section does exactly what its old tab did.
-let menuRoomId = null;
-function openRoomMenu(room) {
+// Entering a room takes over the screen: the room's agent (sigil + name + personality) and its sections as a dock,
+// while Nova shrinks to the corner orb. The sigil is a themed placeholder until the owner's avatar design lands. A
+// section chip clicks the matching (hidden) action button, so each section does exactly what its old tab did.
+let menuRoomId = null;  // the room whose stage is open (null at home)
+function openRoomStage(room) {
   if (!room) return;
   menuRoomId = room.id;
-  const menu = $("#room-menu");
-  menu.style.setProperty("--room", room.rgb);
-  const card = document.createElement("div");
-  card.className = "room-menu-card";
-  card.append(
-    Object.assign(document.createElement("h2"), { className: "room-menu-title", textContent: `${room.name} · ${room.label}` }),
-    ...room.sections.map(([label, selector]) => {
-      const chip = Object.assign(document.createElement("button"), { type: "button", className: "room-chip", textContent: label });
-      chip.onclick = () => { closeRoomMenu(); $(selector)?.click(); };
-      return chip;
-    }));
-  menu.replaceChildren(card);
-  menu.hidden = false;
-  renderAccent();  // wear the room's theme as soon as its menu opens
+  const stage = $("#room-stage");
+  stage.style.setProperty("--room", room.rgb);
+  const dock = room.sections.map(([label, selector]) => {
+    const chip = Object.assign(document.createElement("button"), { type: "button", className: "room-chip", textContent: label });
+    chip.onclick = () => { closeRoomStage(); $(selector)?.click(); };
+    return chip;
+  });
+  const sigil = Object.assign(document.createElement("div"), { className: "room-sigil" });
+  sigil.setAttribute("aria-hidden", "true");
+  const head = document.createElement("div");
+  head.className = "room-head";
+  head.append(
+    Object.assign(document.createElement("h2"), { className: "room-agent", textContent: room.title }),
+    Object.assign(document.createElement("p"), { className: "room-tagline", textContent: room.tagline }));
+  const back = Object.assign(document.createElement("button"),
+    { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
+  back.onclick = closeRoomStage;
+  stage.replaceChildren(sigil, head, Object.assign(document.createElement("div"), { className: "room-dock" }), back);
+  $(".room-dock", stage).append(...dock);
+  stage.hidden = false;
+  renderAccent();
 }
-function closeRoomMenu() {
+function closeRoomStage() {
   if (menuRoomId === null) return;
   menuRoomId = null;
-  $("#room-menu").hidden = true;
+  $("#room-stage").hidden = true;
   renderAccent();
   syncRoom();
 }
-$("#room-menu").addEventListener("click", (event) => { if (event.target === $("#room-menu")) closeRoomMenu(); });
+$("#room-stage").addEventListener("click", (event) => { if (event.target === $("#room-stage")) closeRoomStage(); });
 function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
@@ -2173,7 +2187,7 @@ document.addEventListener("keydown", (event) => {
   if (network.isOpen() && openPane === null && !typing && network.handleKey(event)) { event.preventDefault(); return; }
   if (mapOpen && !typing && mindmap.handleKey(event)) { event.preventDefault(); return; }
   if (event.key === "Escape") {
-    if (menuRoomId) closeRoomMenu();
+    if (menuRoomId) closeRoomStage();
     else if (!$("#creative-layer").hidden) closeCreative();
     else if (openPane) setPane(openPane);
     else if (satellite.isOpen()) satellite.close();

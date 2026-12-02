@@ -111,20 +111,34 @@ body.drawer-open .stage { transform: translateX(min(-210px, -14vw)); }
 .orbit-room:focus-visible { outline: 2px solid rgb(var(--room)); outline-offset: 4px; border-radius: 50%; }
 body.mapping .orbit-layer { display: none; }
 
-/* The grouped menu that replaces the toolbar: a themed card of chips for the open room's sections. */
-.room-menu { position: fixed; inset: 0; z-index: 22; display: grid; place-items: center; padding: 24px;
-  background: rgba(2, 4, 8, 0.55); backdrop-filter: blur(3px); animation: fade-in 0.25s var(--ease); }
-.room-menu-card { position: relative; min-width: min(360px, 86vw); max-width: 86vw; padding: 22px 24px 24px;
-  border: 1px solid rgba(var(--room), 0.6); border-radius: 14px; background: rgba(10, 13, 20, 0.92);
-  box-shadow: 0 0 60px rgba(var(--room), 0.25), inset 0 0 1px rgba(var(--room), 0.9);
-  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-.room-menu-title { flex: 1 0 100%; margin: 0 0 6px; text-align: center; font: 600 15px/1.2 var(--sans);
-  letter-spacing: 0.04em; color: rgb(var(--room)); text-shadow: 0 0 18px rgba(var(--room), 0.5); }
-.room-chip { padding: 9px 16px; border: 1px solid rgba(var(--room), 0.55); border-radius: 999px;
-  background: rgba(var(--room), 0.08); color: var(--text); font: 600 13.5px/1 var(--sans); cursor: pointer;
+/* Room takeover: a room fills the screen with its agent (sigil + name) and its sections as a dock; Nova shrinks to the
+   corner orb (the back button). The sigil is a themed placeholder until the owner's avatar design lands. */
+.room-stage { position: fixed; inset: 0; z-index: 24; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center;
+  align-items: center; gap: 10px; padding: 48px 24px; text-align: center; animation: fade-in 0.3s var(--ease);
+  background:
+    radial-gradient(60vw 60vh at 50% 42%, rgba(var(--room), 0.14), transparent 70%),
+    rgba(4, 6, 10, 0.92); backdrop-filter: blur(6px); }
+.room-sigil { align-self: end; width: clamp(120px, 20vh, 190px); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #fff, rgb(var(--room)) 42%, rgba(0, 0, 0, 0.2) 78%);
+  box-shadow: 0 0 70px 10px rgba(var(--room), 0.55), inset 0 0 30px rgba(255, 255, 255, 0.25);
+  animation: sigil-pulse 3.4s ease-in-out infinite; }
+@keyframes sigil-pulse { 50% { transform: scale(1.05); filter: brightness(1.12); } }
+.room-head { display: grid; gap: 4px; }
+.room-agent { margin: 0; font: 650 clamp(20px, 3vw, 30px)/1.15 var(--sans); letter-spacing: 0.02em;
+  color: rgb(var(--room)); text-shadow: 0 0 26px rgba(var(--room), 0.5); }
+.room-tagline { margin: 0; font: 400 14px/1.4 var(--sans); color: var(--muted); }
+.room-dock { align-self: start; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: min(640px, 90vw); }
+.room-chip { padding: 10px 18px; border: 1px solid rgba(var(--room), 0.55); border-radius: 999px;
+  background: rgba(var(--room), 0.1); color: var(--text); font: 600 14px/1 var(--sans); cursor: pointer;
   transition: background 0.2s var(--ease), transform 0.2s var(--ease); }
-.room-chip:hover, .room-chip:focus-visible { background: rgba(var(--room), 0.9); color: #05080a; transform: translateY(-1px);
+.room-chip:hover, .room-chip:focus-visible { background: rgba(var(--room), 0.92); color: #05080a; transform: translateY(-1px);
   outline: none; }
+.room-corner { position: absolute; left: 20px; bottom: 20px; width: 46px; height: 46px; border: 0; border-radius: 50%;
+  cursor: pointer; background: radial-gradient(circle at 38% 34%, #fff, var(--gold, #ffb24d) 45%, rgba(0, 0, 0, 0.3) 80%);
+  box-shadow: 0 0 20px 3px rgba(255, 178, 77, 0.6); transition: transform 0.2s var(--ease); }
+.room-corner:hover { transform: scale(1.12); }
+.room-corner::after { content: "NOVA"; position: absolute; left: 50%; bottom: -16px; transform: translateX(-50%);
+  font: 600 9px/1 var(--mono); letter-spacing: 0.16em; color: var(--muted); }
 
 /* Settings gear, pinned top-right over the stage. */
 .gear { position: fixed; top: calc(var(--top-h) + 12px); right: 16px; z-index: 6; display: grid; place-items: center;
