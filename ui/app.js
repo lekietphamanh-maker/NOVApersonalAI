@@ -440,6 +440,7 @@ function renderReadouts() {
   $("#brain-toggle").textContent = secondBrain.on ? "Turn off" : "Turn on";
   $("#brain-now").hidden = !secondBrain.running;
   $("#brain-ingest").hidden = !secondBrain.on;
+  $("#brain-skills").textContent = (state.obsidian || {}).installed ? `Skills on (v${state.obsidian.version || "?"})` : "Upgrade skills";
   $("#brain-info").textContent = secondBrain.on
     ? `${secondBrain.running ? `On: ${secondBrain.status}` : "Paused"}. ${secondBrain.notes_today} summaries today, ${secondBrain.gathered} things gathered since the last one. Sources go to ${secondBrain.vault}\\raw, topic pages to wiki (drop your own articles and PDFs in raw, then Ingest).`
       + (secondBrain.videos && !secondBrain.videos_ready ? " Install Whisper (Voice & audio) to also write down what videos say." : "")
@@ -1851,6 +1852,11 @@ $("#brain-toggle").onclick = () => act("second_brain", { on: !(state.second_brai
 $("#brain-now").onclick = () => act("second_brain_now");
 $("#brain-ingest").onclick = () => act("second_brain_ingest");
 $("#brain-open").onclick = () => act("open_vault");
+$("#brain-skills").onclick = async () => {
+  const skills = (state.obsidian || {});
+  if (skills.installed) { if (await yesNo("Remove the claude-obsidian skills?", "Nova's Claude Code keeps the rest.", "Remove")) act("obsidian_remove"); }
+  else act("obsidian_install");
+};
 $("#brain-vault-save").onclick = () => act("second_brain_settings", { vault: $("#brain-vault").value });
 $("#brain-videos").onchange = (event) => act("second_brain_settings", { videos: event.target.checked });
 $("#brain-exclude-save").onclick = () => act("second_brain_settings", { exclude: $("#brain-exclude").value });

@@ -106,6 +106,7 @@ from setup_actions import SetupActions
 from workplace_actions import WorkplaceActions
 from satellite_actions import SatelliteActions
 from bughunter_actions import BugHunterActions
+from obsidian_actions import ObsidianActions
 import companion_apps
 import satellite_tiles
 import workplace
@@ -276,7 +277,7 @@ def _qr_data_url(url: str) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, SatelliteActions, BugHunterActions):
+class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, SatelliteActions, BugHunterActions, ObsidianActions):
     def __init__(self, root: tk.Tk, startup: dict[str, Any] | None = None) -> None:
         startup = startup or {}
         self.root = root
@@ -800,7 +801,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
 
     # ---------- actions from the page ----------
 
-    ACTIONS = {"bughunter_state", "bughunter_install", "bughunter_remove", "bughunter_hackerone", "galaxy_theme", "galaxy_open_note", "satellite_state", "satellite_pack", "god_flights", "god_satellites", "satellite_find", "send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
+    ACTIONS = {"bughunter_state", "bughunter_install", "bughunter_remove", "bughunter_hackerone", "obsidian_state", "obsidian_install", "obsidian_remove", "galaxy_theme", "galaxy_open_note", "satellite_state", "satellite_pack", "god_flights", "god_satellites", "satellite_find", "send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
                "creative", "notes_save", "notes_load", "notes_new", "notes_delete", "map_expand", "read_screen", "audio_devices", "audio_save", "test_mic", "test_speaker",
                "test_voice", "install_whisper", "whisper_save", "install_vietnamese_voice", "location_city", "location_device", "location_forget", "open_photos", "second_brain", "second_brain_settings", "second_brain_now", "second_brain_ingest", "open_vault", "pc_sync", "wiki_here", "claude", "claude_settings", "telegram", "telegram_token", "telegram_token_forget", "telegram_unpair", "telegram_relay", "update_check", "update_auto", "update_install", "update_rollback", "discover_refresh", "discover_add", "discover_skip", "discover_settings", "discover_install_skill", "discover_drop_skill", "reverse_toggle", "free_cloud_settings", "free_cloud_signin", "brain_choose", "privacy", "downloads", "hotkey", "media", "tv_allow", "tv_show", "tv_clear", "tv_forget", "screens_info", "holokeys_settings", "approve", "set_model", "pull_model", "pull_vision", "settings", "brief", "brief_refresh",
                "open_url", "cancel_timer", "forget_fact",
@@ -2235,6 +2236,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         add(id="bughunter", name="BugHunter skills", why="Bug-hunting skills for Nova's Claude Code (web-app set). The "
             "full arsenal is in Advance mode.", size="about 9 MB", optional=True,
             done=self._bughunter_state()["installed"] or None, action={"name": "bughunter_install", "args": {}})
+        add(id="obsidian_skills", name="Second-brain skills (claude-obsidian)", why="Upgrades the second brain: ingest, "
+            "query, lint dead links, local search, research and canvases, for Nova's Claude Code.", size="about 9 MB",
+            optional=True, done=self._obsidian_state()["installed"] or None, action={"name": "obsidian_install", "args": {}})
         return items
 
     def _act_downloads(self, _args: dict[str, Any]) -> None:

@@ -1,3 +1,9 @@
+## New in v2.17.1
+
+**Skill packs for Nova's Claude Code**
+- **Second brain (claude-obsidian)**: SETTINGS → Second brain → **Upgrade skills**, or the Downloads list. Nova downloads claude-obsidian (MIT) and installs its skills into Claude Code — ingest sources into linked pages, query the vault read-only, lint dead links and orphans, local BM25 search, bounded research, canvases and filing modes. It upgrades what Nova's second brain and galaxy are built on. Remove puts back only what Nova added.
+- Shared installer (`skill_pack.py`) behind this and BugHunter: downloads a pack from GitHub, copies a chosen set of skills into Claude Code's folder, and tracks them so removal never touches your own skills. A pack's own code and rules are never changed.
+
 ## New in v2.17.0
 
 **Map: satellite, with Nova's God's Eye**
