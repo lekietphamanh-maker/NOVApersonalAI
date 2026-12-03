@@ -56,6 +56,9 @@ CATALOG: tuple[Entry, ...] = (
                                                                "read this article and sum it up"), ("web_search", "web")),
     Entry("Knowledge", "Wikipedia", "Answers from the real articles, offline once downloaded (else Claude looks it up).",
           ("who was Trần Hưng Đạo",), ("wikipedia",), "wikipedia", "SETTINGS → Offline knowledge"),
+    Entry("Knowledge", "Offline reference", "Software laws and principles (Conway, Goodhart, Hyrum, Occam, Pareto, "
+          "YAGNI...) and defensive security tools (SIEM, IDS, detection rules, forensics), from hacker-laws and "
+          "BlueTeam-Tools. Works with no internet.", ("what's Conway's law",), ("reference",)),
     Entry("Knowledge", "Search my notes by meaning", "Finds what you wrote about something, even in other words.",
           ("what did I write about sleeping better",), ("search_my_notes",), "notes",
           "SETTINGS → Offline knowledge → Index my notes"),

@@ -57,6 +57,11 @@ CATALOG: tuple[App, ...] = (
         volumes=(("nova-openproject-pgdata", "/var/openproject/pgdata"),
                  ("nova-openproject-assets", "/var/openproject/assets")),
         secret_env="OPENPROJECT_SECRET_KEY_BASE", open_url="http://localhost:8080", licence="GPL-3.0"),
+    App("llmfit", "llmfit", "Ranks local models by what your PC can run; Nova's auto-tune asks it for a second opinion.", "web",
+        "https://github.com/AlexsJones/llmfit", runs_on="your CPU/GPU, locally", licence="MIT"),
+    App("deep-eye", "deep-eye", "AI web-app vulnerability scanner for your own apps or targets you are authorized to "
+        "test (SQLi, XSS, SSRF, IDOR, CVE triage, report writing). Part of Sentry.", "web",
+        "https://github.com/zakirkun/deep-eye", runs_on="your own AI provider key or local Ollama", licence="MIT"),
     App("voicestudio", "VoiceStudio", "Voice cloning and text to speech studio (self-hosted, port 3900).", "web",
         "https://github.com/debpalash/VoiceStudio", runs_on="its own local voice models", open_url="http://localhost:3900",
         licence="AGPL-3.0"),

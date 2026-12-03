@@ -14,7 +14,7 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
     apps: root.querySelector("#adv-apps"),
     sentry: root.querySelector("#adv-sentry"),
   };
-  const SENTRY_APPS = new Set(["shannon", "bughunter", "shadowbroker"]);  // Max mode's security tools
+  const SENTRY_APPS = new Set(["shannon", "bughunter", "shadowbroker", "deep-eye"]);  // Max mode's security tools
 
   async function load() {
     const answer = await act("advance_board");

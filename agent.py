@@ -22,6 +22,7 @@ from calendar_tools import CALENDAR_TOOLS
 from drive_tools import DRIVE_TOOLS
 import instant_commands
 import rooms
+import token_budget
 from tool_selection import about_the_screen, fit, for_question
 from tools import (CLAUDE_TOOL, GENERAL_TOOLS, GMAIL_TOOLS, LIBRARY_TOOL, LOCATION_TOOLS, NEWS_TOOL, PERSONAL_TOOLS,
                    SCREEN_TOOLS, SECOND_BRAIN_TOOLS, SKILL_TOOLS, TOOLS, TV_TOOL, execute_tool)
@@ -977,7 +978,14 @@ class Agent:
                                LIBRARY_TOOL, NEWS_TOOL, *SKILL_TOOLS, *CALENDAR_TOOLS, *DRIVE_TOOLS])
         tools += ([CLAUDE_TOOL] if self.claude else []) + (GMAIL_TOOLS if self.gmail else []) + (SCREEN_TOOLS if screen is not None else [])
         tools = for_question(prompt, tools, screen is not None, rooms.tool_names(self.active_room))
-        self.turn_stats.update(tools=len(tools))
+        # Keep the turn within the model's context (the mercury-agent idea): if the prompt is over budget, drop the
+        # oldest history, always keeping the request. Record the token cost for the HUD.
+        prompt_tokens = token_budget.estimate(system_prompt) + sum(token_budget.estimate(t["function"]["description"]) for t in tools)
+        history_budget = token_budget.budget_for(self.num_ctx, prompt_tokens)
+        if token_budget.estimate_messages(messages[1:]) > history_budget:
+            messages = [messages[0], *token_budget.trim_messages(messages[1:], history_budget)]
+            turn_start = len(messages) - 1
+        self.turn_stats.update(tools=len(tools), prompt_tokens=prompt_tokens)
 
         repeats = RepeatedStep()
         for round_number in range(max_rounds + 1):

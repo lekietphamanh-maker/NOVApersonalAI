@@ -77,6 +77,10 @@ GENERAL_TOOLS: list[dict[str, Any]] = [
           {"expression": _TEXT}, ["expression"]),
     _tool("web_search", "Search the web for current or factual information. The user approves each search.",
           {"query": _TEXT}, ["query"]),
+    _tool("reference", "Look up a software law or principle (Conway, Goodhart, Hyrum, Occam, Pareto, YAGNI...) or a "
+          "defensive security topic (SIEM, IDS, detection rules, DFIR, forensics) in Nova's offline reference "
+          "(hacker-laws, BlueTeam-Tools). Works with no internet. Answer in your own words and say it's from the reference.",
+          {"query": _TEXT}, ["query"]),
     _tool("web", "Nova's own browser, out of sight: for research, reading whole pages, comparing sites or filling a simple "
           "web form, without touching the owner's screen or mouse. open (target: a web address), search (target: the "
           "words), read (part: the next part of a long page), click (target: a number from the list, or the words on the "
@@ -703,6 +707,9 @@ def execute_general_tool(name: str, arguments: dict[str, Any], approve: Callable
             return f"{arguments['expression']} = {calculator.calculate(str(arguments['expression']))}"
         except (ValueError, ArithmeticError, OverflowError) as exc:
             return f"Could not calculate: {exc}."
+    if name == "reference":
+        import offline_reference
+        return offline_reference.look_up(str(arguments.get("query", "")))
     if name == "web_search":
         import web_search
         query = " ".join(str(arguments["query"]).split())[:300]

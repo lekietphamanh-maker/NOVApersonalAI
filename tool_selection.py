@@ -35,6 +35,9 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
                          r"\bflir\b|thermal|night ?vision|\bnvg\b|gold globe|route map|wilmington"),
     (("shadowbroker",), r"shadow ?broker|osint|recon|whois|ships?|vessels?|sanctions|what changed|intel(ligence)?"),
     (("knowledge_galaxy",), r"galaxy|star ?map|knowledge (map|graph|view)|everything (you|i|nova) know|show (me |my )?knowledge"),
+    (("reference",), r"\blaws?\b|principle|conway|goodhart|hyrum|occam|pareto|parkinson|murphy|yagni|\bkiss\b|\bdry\b|"
+                     r"amdahl|brooks|postel|bikeshed|blue ?team|defensiv|\bsiem\b|\bids\b|\bips\b|detection rule|"
+                     r"forensic|dfir|incident response|sysmon|wazuh|sigma|\byara\b|hardening|threat intel"),
     (("optimize_prompt",), r"prompt"),
     (("screen_record",), r"record|recording|screen ?cap|capture (my|the) screen"),
     (("seo_check",), r"\bseo\b|search engine|google rank|meta (tag|description)|site audit"),

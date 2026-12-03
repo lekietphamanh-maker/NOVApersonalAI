@@ -250,5 +250,12 @@ def tune(ollama: Any, profile: HardwareProfile, version: str, pull: Callable[[st
             notes += more
         server = vulkan
     _best, _size, reason = recommend_model(profile)
+    try:
+        import llmfit
+        second = llmfit.recommend()  # optional: only if the owner installed llmfit
+        if second:
+            notes.append(second)
+    except Exception:
+        pass
     return Tuning(measure.model, measure.num_ctx, KEEP_LOADED, measure.tokens_per_second, measure.first_token_seconds,
                   measure.on_gpu, reason, version, fingerprint(profile), server=server, notes=notes)
