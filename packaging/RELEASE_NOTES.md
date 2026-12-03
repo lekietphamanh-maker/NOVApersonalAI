@@ -22,6 +22,17 @@
 - Some agent names may not be heard by the offline wake-word model at first (Faba and Dia especially); if one doesn't wake, say "Hey Nova, Faba" — tell us and the name can be tuned.
 - Memo follows your hand when webcam gestures are on (otherwise he follows the mouse). Iris borrows the webcam while her room is open and gives it back when you leave.
 
+**Max mode: Sentry and a cleaner board**
+- Sentry (Shannon, BugHunter and the new **deep-eye** AI web-app scanner — for your own apps or targets you're authorized to test) now has its own section at the top of the Max board, and the whole board has had a minimalist pass: flat cards, quiet headers, less chrome.
+
+**God's Eye, native and without Docker**
+- In Max mode the satellite map's God's Eye panel gains a one-tap **Deep view** that turns on all of Nova's own layers together — flights, satellites, quakes, storms, fires, news and US radar — running on this PC with no Docker. The full 3D app stays an optional Docker launch.
+
+**Knowledge and tuning**
+- **Offline reference** (new, works with no internet): software laws and principles (Conway, Goodhart, Hyrum, Occam, Pareto, YAGNI…) and defensive security tools (SIEM, IDS, detection rules, forensics), folded from hacker-laws and BlueTeam-Tools. Ask "what's Conway's law" or "tools for a SIEM".
+- **Token budget**: Nova now keeps each turn within the local model's context window by tokens, dropping the oldest history first (always keeping your request).
+- **llmfit** (optional): if you install the llmfit CLI, Nova's auto-tune adds its hardware-ranked model picks as a second opinion; without it, Nova uses its own choice.
+
 ## New in v2.17.1
 
 **Skill packs for Nova's Claude Code**
