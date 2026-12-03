@@ -7,6 +7,7 @@ import { EVENT_LAYERS, createGodsEye } from "./gods-eye.js";
 const LOOKS = { normal: "Normal", flir: "FLIR", nvg: "Night vision", crt: "CRT" };
 const LAYERS = { flights: "Flights", satellites: "Satellites", quakes: "Earthquakes", storms: "Storms", fires: "Fires",
   news: "News & conflict", radar: "Weather radar (US)", daily: "NASA daily picture", labels: "Place & road names" };
+const DEEP_LAYERS = ["flights", "satellites", "quakes", "storms", "fires", "news", "radar"];  // Deep view turns these on together
 const GROUPS = { stations: "Space stations", visual: "Brightest", resource: "Earth imaging", weather: "Weather", "gps-ops": "GPS",
   starlink: "Starlink" };
 const DAILY_DAYS = 30;
@@ -92,7 +93,15 @@ export function createSatellite(root, { act, token, onOpenChange, onMode }) {
       pack.have >= pack.tiles ? h("button", { class: "box small", type: "button", onclick: () => flyTo(...pack.center, 12) }, "Go there")
         : h("button", { class: "box small on", type: "button", onclick: () => act("satellite_pack", { id: pack.id, stop: pack.running }) },
           pack.running ? "Pause" : pack.have ? "Carry on" : "Download")));
-    side.replaceChildren(h("h4", {}, "GOD'S EYE"), ...layerRows, ...groupRows, ...dayRow, h("h4", {}, "OFFLINE AREAS"), ...packRows,
+    // Deep view: Nova's own God's Eye, every native layer at once, no Docker. Only in Advance (Max) mode.
+    const deepOn = DEEP_LAYERS.every((name) => isOn(name));
+    const deepRow = document.body.classList.contains("advance")
+      ? [h("button", { class: `box small sat-deep${deepOn ? " on" : ""}`, type: "button",
+          title: "Nova's own God's Eye — flights, satellites, quakes, storms, fires, news and radar together, on this PC",
+          onclick: () => { DEEP_LAYERS.forEach((name) => setLayer(name, !deepOn)); } },
+          deepOn ? "◉ Deep view on" : "◉ Deep view (native)")]
+      : [];
+    side.replaceChildren(h("h4", {}, "GOD'S EYE"), ...deepRow, ...layerRows, ...groupRows, ...dayRow, h("h4", {}, "OFFLINE AREAS"), ...packRows,
       h("p", { class: "muted small sat-credits" }, visibleCredits()));
   }
   function isOn(name) {

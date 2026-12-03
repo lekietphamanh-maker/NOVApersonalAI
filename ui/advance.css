@@ -80,3 +80,19 @@ body.solo .topbar, body.solo .readouts, body.solo .stage, body.solo .statusbar, 
 body.solo .world { inset: 0; }
 /* Sentry: Max mode's security tools, set apart with a thin crimson rule (minimal, not another panel). */
 .adv-section.sentry { border-left: 2px solid var(--accent); padding-left: 12px; }
+
+/* Minimalist pass: calmer board — flatter cards, quieter headers, less chrome, no jumpy hovers. */
+.advance-board { gap: 22px; padding-top: 10px; }
+.adv-section > header { gap: 10px; margin-bottom: 10px; }
+.adv-section h3 { font-size: 11px; letter-spacing: 0.18em; color: rgba(var(--accent-rgb), 0.9); font-weight: 600; }
+.adv-note { opacity: 0.7; }
+.adv-card, .adv-widget { gap: 6px; min-height: 88px; padding: 12px 13px; background: rgba(255, 255, 255, 0.015);
+  border: 1px solid rgba(255, 255, 255, 0.07); border-left: 1px solid rgba(255, 255, 255, 0.07); backdrop-filter: none; border-radius: 6px; }
+.adv-card.topic, .adv-card.skill, .adv-card.app, .adv-widget { border-left: 1px solid rgba(255, 255, 255, 0.07); }
+button.adv-card { transition: border-color 0.2s var(--ease), background 0.2s var(--ease); }
+button.adv-card:hover, button.adv-card:focus-visible { transform: none; border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.05); }
+.adv-kicker { opacity: 0.8; }
+.adv-row .box.small { border-color: rgba(255, 255, 255, 0.12); background: transparent; }
+/* Sentry: one quiet crimson edge marks the security row, nothing louder. */
+.adv-section.sentry { border-left: 2px solid rgba(var(--accent-rgb), 0.65); padding-left: 14px; margin-left: -2px; }
+.adv-section.sentry h3 { color: var(--accent); }
