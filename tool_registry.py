@@ -30,6 +30,7 @@ class ToolContext:
     library: Any = None
     news: Any = None
     skills: Any = None
+    priming: Any = None  # priming.Primer on the vault; local turns only (the online brains never get it)
     deep_work: Callable[[str, str], str] | None = None
     web: Any = None
     reminders: Any = None

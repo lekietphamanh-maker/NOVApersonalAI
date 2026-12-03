@@ -95,13 +95,13 @@ GENERAL_TOOLS: list[dict[str, Any]] = [
            "times": {"type": "integer", "description": "How many steps for volume (each is about 2%). Default 5."}},
           ["action"]),
     _tool("creative_mode", "Creative mode: a mirror view from the webcam with 3D holograms the user moves with their hands. "
-          "open it, add a shape, explode or assemble the selected object, clear everything, look: name the "
+          "open it, close it (turn the camera off), add a shape, explode or assemble the selected object, clear everything, look: name the "
           "objects the user is showing the camera (use look for 'what am I holding' / 'what is this'), photo: take a "
           "photo after a 3-2-1 countdown (describe=true when they also ask what's in it), lens: a live camera effect "
           "(normal, pixel, ascii, glitch, slitscan, echo), kiss_cam: two faces in the picture for 3 seconds and it "
           "takes a photo (on=false turns it off), hand_music: play music with the hands, pinch for notes (on=false "
           "turns it off), style: how holograms look (wire: glowing wireframe, solid). Photos stay on this PC.",
-          {"action": {"type": "string", "enum": ["open", "add", "explode", "assemble", "clear", "look", "photo", "lens",
+          {"action": {"type": "string", "enum": ["open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens",
                                                   "kiss_cam", "hand_music", "style"]},
            "style": {"type": "string", "enum": ["wire", "solid"]},
            "shape": {"type": "string", "enum": ["reactor", "cube", "sphere", "torus", "cone", "cylinder"]},
@@ -209,6 +209,14 @@ SKILLS_TOOL = _tool(
     "save: keep a result in the vault's outputs/ (title, text).",
     {"action": {"type": "string", "enum": ["list", "run", "add", "save"]}, "name": _TEXT, "title": _TEXT,
      "instructions": _TEXT, "says": _TEXT, "schedule": _TEXT, "text": _TEXT}, ["action"])
+PRIMING_TOOL = _tool(
+    "priming", "The owner's AI Priming notes: one note per recurring job in the vault's priming/ folder that lists the "
+    "notes the job needs. When the owner says a job's phrase, that note and its linked notes are already in your "
+    "instructions. list: the jobs. show: one job's note (name). add: make a job note when the owner asks (title; "
+    "triggers: phrases that call it, comma-separated; links: note names it needs, comma-separated; instructions: how to "
+    "do the job; rooms: optional room ids it belongs to).",
+    {"action": {"type": "string", "enum": ["list", "show", "add"]}, "name": _TEXT, "title": _TEXT, "triggers": _TEXT,
+     "links": _TEXT, "instructions": _TEXT, "rooms": _TEXT}, ["action"])
 DEEP_WORK_TOOL = _tool(
     "deep_work", "Hand a big piece of real work to Claude Code, on the owner's Claude plan: an explainer, a research "
     "report, a long document or comparison that needs many minutes of research and writing. It works in the background; "
@@ -419,6 +427,31 @@ def execute_reminder_tool(arguments: dict[str, Any], reminders: Any) -> str:
     except ValueError as exc:
         return f"Not set: {exc}."
     return f"Reminder set: {describe(item)}. Nova will say it out loud then."
+
+
+def execute_priming_tool(arguments: dict[str, Any], approve: Callable[[str, dict[str, Any]], bool], primer: Any) -> str:
+    if primer is None:
+        return "AI Priming needs the second brain's vault. The owner can turn it on in SETTINGS → Second brain."
+    action = str(arguments["action"])
+    if action == "list":
+        return "\n".join(f"- {job.title}: says “{', '.join(job.triggers)}”, reads {', '.join(job.links) or 'no notes'}"
+                         for job in primer.jobs()) or "No priming notes yet."
+    if action == "show":
+        job = primer.get(str(arguments.get("name") or arguments.get("title") or ""))
+        if job is None:
+            return "There is no priming note by that name. Use action list to see them."
+        return f"{job.title} (priming/{job.name}.md)\nSays: {', '.join(job.triggers)}\n\n{job.instructions}"
+    title = str(arguments.get("title") or "")
+    links = str(arguments.get("links") or "")
+    if not approve("priming", {"summary": f"Make a priming note: {title}\nSays: {arguments.get('triggers', '')}\n"
+                                          f"Reads: {links or 'no notes'}"}):
+        return "The owner declined; no priming note was made."
+    try:
+        job = primer.add(title, str(arguments.get("triggers") or ""), links, str(arguments.get("instructions") or ""),
+                         str(arguments.get("rooms") or ""))
+    except ValueError as exc:
+        return f"Not made: {exc}."
+    return f"Made priming/{job.name}.md. Say “{job.triggers[0]}” and I read {', '.join(job.links) or 'its note'} first."
 
 
 def execute_skills_tool(arguments: dict[str, Any], approve: Callable[[str, dict[str, Any]], bool], skills: Any) -> str:
@@ -886,6 +919,7 @@ register([_named(GENERAL_TOOLS, "web")], lambda _name, arguments, context: execu
          if context.web is not None else "Nova's browser needs Microsoft Edge on this PC.")
 register([SKILLS_TOOL], lambda _name, arguments, context: execute_skills_tool(arguments, context.approve, context.skills)
          if context.skills is not None else "Skills need the second brain's vault.")
+register([PRIMING_TOOL], lambda _name, arguments, context: execute_priming_tool(arguments, context.approve, context.priming))
 register([GALAXY_TOOL], lambda _name, _arguments, context: context.galaxy() if context.galaxy is not None else "The Knowledge Galaxy is not available here.")
 register([BUILD_TOOL], _run_build)
 register([REVERSE_TOOL], _run_reverse)

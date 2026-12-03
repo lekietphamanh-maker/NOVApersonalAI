@@ -26,6 +26,7 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("set_location", "local_news"), r"weather|forecast|rain|temperature|city|location|live in|moved? to|thời tiết"),
     (("second_brain", "library", "search_my_notes"), r"second brain|notes?|wiki|learn(ed|t)?|watched|read about|obsidian|vault|library|i wrote|i saved|i kept|"
                                   r"projects?|ideas?|repos?"),
+    (("priming",), r"prim(e|ing)|job notes?"),
     (("mind_map", "add_to_map"), r"map|brainstorm|visuali[sz]e|ideas?"),
     (("network",), r"internet|wi-?fi|\bnetwork|router|speed ?test|download speed|upload speed|\bping\b|latency|bandwidth|"
                    r"ip address|who'?s on my"),
@@ -45,7 +46,7 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("run_code",), r"statistic|average|median|standard deviation|regression|percent(age)?|compound|interest rate|"
                     r"probabilit|simulat|analy[sz]e (these|this|the) (numbers|data|table)|convert|how many (days|weeks)|"
                     r"code|python|algorithm|prime|factorial|equation|solve"),
-    (("creative_mode",), r"camera|creative|holograms?|photo|selfie|lens|kiss ?cam|webcam|3d|reactor|hand ?music|"
+    (("creative_mode",), r"camera|cam|creative|holograms?|photo|selfie|lens|kiss ?cam|webcam|3d|reactor|hand ?music|"
                           r"music with (my )?hands"),
     (("show_on_tv",), r"\btv\b|television|big screen"),
     (("deep_work", "build"), r"research|report|explainer|write (me )?(a|an)|essay|build|make (me )?(a|an)|website|"

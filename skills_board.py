@@ -62,6 +62,10 @@ CATALOG: tuple[Entry, ...] = (
     Entry("Knowledge", "Search my notes by meaning", "Finds what you wrote about something, even in other words.",
           ("what did I write about sleeping better",), ("search_my_notes",), "notes",
           "SETTINGS → Offline knowledge → Index my notes"),
+    Entry("Knowledge", "AI Priming", "One note per recurring job (vault → priming/) that points Nova at exactly the "
+          "notes that job needs. Say the job's phrase and she reads them first, on this PC only.",
+          ("weekly review", "make a priming note for my client calls"), ("priming",), "second_brain",
+          "SETTINGS → Second brain"),
     Entry("Knowledge", "Second brain", "Notes in Obsidian of what you read and watch, summed up into linked pages.",
           ("what did I learn about Rust this week",), ("second_brain",), "second_brain", "SETTINGS → Second brain"),
     Entry("Knowledge", "Library", "Your projects, repos and ideas by topic on the gold shelf.",

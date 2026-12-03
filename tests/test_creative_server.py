@@ -25,6 +25,11 @@ class CreativeServerTests(unittest.TestCase):
         except HTTPError as error:
             return error.code
 
+    def test_close_tool_turns_the_camera_off_like_the_exit_button(self) -> None:
+        reply = creative_mode.run_tool(self.server, {"action": "close"})
+        self.assertEqual(self.pressed, ["exit"])
+        self.assertIn("camera is off", reply)
+
     def test_controls_reach_nova(self) -> None:
         self.assertEqual(self.post("/control", {"action": "volume_up"}), 204)
         self.assertEqual(self.post("/control", {"action": "exit"}), 204)

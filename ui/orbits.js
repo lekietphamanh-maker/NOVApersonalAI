@@ -9,8 +9,31 @@ export function orbitPoint(cx, cy, rx, ry, tilt, angle) {
   return [cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)];
 }
 
-const TRAIL = 9;              // fading dots behind each room
-const RADIUS_SPAN = [0.5, 0.88]; // ring size as a fraction of the core box's smaller half-dimension
+const TRAIL = 9;               // fading dots behind each room
+const CLEARANCE = [1.5, 2.1];  // each ring's nearest point to the orb's centre, in orb radii (inner ring -> outer ring)
+const REACH = [2.0, 3.3];      // each ring's widest point, in orb radii; the screen is wide, so the rings spread sideways
+const EDGE_MARGIN = 44;        // room for a dot and its name inside the window
+
+// The gold orb's radius, the same formula core.js uses (core.js is never modified; this only mirrors it).
+export function orbRadius(width, height) {
+  return Math.max(60, Math.min(165, Math.min(width / 2.8, height / 2.6) * 0.62));
+}
+
+const lerp = (from, to, t) => from + (to - from) * t;
+
+// Ring `index` of `count`: a wide, gently tilted ellipse whose nearest point stays at least CLEARANCE[0] orb radii from
+// the centre, so no dot or trail crosses the orb. The rings spread evenly between that inner edge and whatever space
+// the window has (up to CLEARANCE[1] / REACH[1]), so on a small window they stay apart instead of bunching up.
+export function ringGeometry(index, count, radius, spaceX, spaceY) {
+  const t = count > 1 ? index / (count - 1) : 0;
+  const innerY = radius * CLEARANCE[0], innerX = radius * REACH[0];
+  const outerY = Math.max(innerY, Math.min(radius * CLEARANCE[1], spaceY));
+  const outerX = Math.max(innerX, Math.min(radius * REACH[1], spaceX));
+  const rx = lerp(innerX, outerX, t);
+  const ry = Math.min(lerp(innerY, outerY, t), rx * 0.85);
+  const tilt = (index % 2 ? 1 : -1) * (0.08 + 0.03 * index);
+  return { rx, ry, tilt };
+}
 
 export function createOrbits(layer, anchor, rooms, { onEnter, reduced = false } = {}) {
   const canvas = document.createElement("canvas");
@@ -28,35 +51,36 @@ export function createOrbits(layer, anchor, rooms, { onEnter, reduced = false } 
     button.innerHTML = `<span class="orbit-dot"></span><span class="orbit-name">${room.name}<small>${room.label}</small></span>`;
     button.addEventListener("click", () => onEnter?.(room.id));
     layer.append(button);
-    // Spread the three rings in size and tilt so they read as distinct, crossing orbits like the reference sketch.
-    const t = rooms.length > 1 ? index / (rooms.length - 1) : 0;
-    return { room, button, angle: index * ((Math.PI * 2) / rooms.length) + 0.4,
-      size: RADIUS_SPAN[0] + (RADIUS_SPAN[1] - RADIUS_SPAN[0]) * t,
-      flat: 0.34 + index * 0.08, tilt: -0.5 + index * 0.9, speed: (index % 2 ? -1 : 1) * (0.26 - index * 0.04) };
+    return { room, button, index, angle: index * ((Math.PI * 2) / rooms.length) + 0.4,
+      speed: (index % 2 ? -1 : 1) * Math.max(0.08, 0.24 - index * 0.025) };
   });
 
   let visible = false, running = false, active = false, last = 0;
 
-  // Match the layer to the orb's on-screen box every frame, so the orbits sit around the orb and stay aligned even
-  // when the stage slides (drawer open). The box is read from the core canvas, which is never modified.
+  // The layer covers the window so the wide rings can reach past the orb's own box; its centre follows the orb every
+  // frame, so the orbits stay aligned even when the stage slides (drawer open). The core canvas is only read.
   function fitToAnchor() {
     const box = anchor.getBoundingClientRect();
-    layer.style.left = `${box.left}px`;
-    layer.style.top = `${box.top}px`;
-    layer.style.width = `${box.width}px`;
-    layer.style.height = `${box.height}px`;
+    const width = window.innerWidth || box.left + box.width, height = window.innerHeight || box.top + box.height;
+    layer.style.left = "0px";
+    layer.style.top = "0px";
+    layer.style.width = `${width}px`;
+    layer.style.height = `${height}px`;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(box.width * ratio);
-    canvas.height = Math.round(box.height * ratio);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    return { width: box.width, height: box.height };
+    const cx = box.left + box.width / 2, cy = box.top + box.height / 2 - Math.min(26, box.height * 0.04);
+    return { width, height, cx, cy, radius: orbRadius(box.width, box.height), halfWidth: box.width / 2 };
   }
 
   function frame(now) {
     if (!visible) { running = false; return; }
-    const { width, height } = fitToAnchor();
-    const cx = width / 2, cy = height / 2;
-    const unit = Math.min(width, height) / 2;
+    const { width, height, cx, cy, radius, halfWidth } = fitToAnchor();
+    // sideways the rings stay inside the orb's own column (the panels beside it stay clear); up and down they may use
+    // the window, since the orb's box is often shorter than the rings need
+    const spaceX = Math.max(radius * 1.8, halfWidth - EDGE_MARGIN);
+    const spaceY = Math.max(radius * 1.4, Math.min(cy, height - cy) - EDGE_MARGIN);
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
     context.clearRect(0, 0, width, height);
@@ -64,7 +88,8 @@ export function createOrbits(layer, anchor, rooms, { onEnter, reduced = false } 
     const glow = active ? 2 : 1;  // Nova awake -> brighter rings and trails (the dots themselves grow via CSS)
     for (const item of items) {
       if (!reduced) item.angle += item.speed * dt;
-      const rx = unit * item.size, ry = unit * item.size * item.flat;
+      const { rx, ry, tilt } = ringGeometry(item.index, items.length, radius, spaceX, spaceY);
+      item.tilt = tilt;
       // the orbit path
       context.save();
       context.translate(cx, cy);

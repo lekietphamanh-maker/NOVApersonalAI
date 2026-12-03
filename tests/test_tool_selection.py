@@ -37,6 +37,8 @@ class ToolTests(unittest.TestCase):
         self.assertNotIn("drive_read", mail)
         world = names(pick.for_question("what's happening in the world today", EVERYTHING))
         self.assertTrue({"world", "news", "calendar_events"} <= world)
+        mixed = names(pick.for_question("Turn off the camera, what's the weather today", EVERYTHING))
+        self.assertTrue({"creative_mode", "weather"} <= mixed)  # a mixed request can still close the camera
         screen = names(pick.for_question("click save", [*EVERYTHING, *tools.SCREEN_TOOLS], screen=True))
         self.assertTrue({"click", "type_text", "scroll"} <= screen)
 

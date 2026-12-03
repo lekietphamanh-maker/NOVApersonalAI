@@ -59,6 +59,7 @@ import holokeys
 import screens
 import second_brain as brain
 import selection
+import priming
 import skills as skill_notes
 import claude_code
 from claude_code import DeepWork
@@ -315,6 +316,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             on_battery=brain.windows_on_battery if IS_WINDOWS else lambda: False)
         self.skills = skill_notes.Skills(self._vault_folder())
         self.agent.skills = self.skills
+        self.agent.priming = priming.Primer(self._vault_folder())  # job notes in priming/ (local brain only)
         self.deep_work = DeepWork(self._vault_folder, self.skills.save_output,
                                   lambda title, result, ok: self.events.put(("deep_work_done", (title, result, ok))),
                                   built=lambda name, folder, ok, said: self.events.put(("build_done", (name, folder, ok, said))))
@@ -577,6 +579,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             self.root.after(setup_actions.FIRST_RUN_DELAY_MS, self._setup_first_run)
         try:
             self.skills.ensure_defaults()
+            self.agent.priming.ensure_example()
         except OSError:
             pass  # the vault's drive isn't there right now: no starting skills yet
         self._update(skills=self._skills_state())

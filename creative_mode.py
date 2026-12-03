@@ -19,7 +19,7 @@ import app_window
 # A fixed port keeps the page's origin stable, so the browser remembers the camera permission.
 PREFERRED_PORT = 8765
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
-ACTIONS = ("open", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style")
+ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style")
 # On/off modes of the page, and what Nova tells the owner when each turns on or off.
 SWITCHES = {
     "kiss_cam": ("Kiss cam is on: when two faces stay in the picture for 3 seconds, it counts down and takes a photo.",
@@ -310,6 +310,9 @@ def run_tool(server: CreativeServer, arguments: object) -> str:
     if action == "open":
         server.open_window()
         return "Opened creative mode. The user may need to allow the camera."
+    if action == "close":
+        server.on_control("exit")  # the same path as the page's own exit button: Nova's view and its own window
+        return "Closed creative mode; the camera is off."
     if action == "add":
         shape = arguments.get("shape")
         if shape not in SHAPES:

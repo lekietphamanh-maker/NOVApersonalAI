@@ -3,7 +3,7 @@
 // module only reads the core's box and draws beside it, so the test stubs just the DOM and a 2D context.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { orbitPoint, createOrbits } from "../ui/orbits.js";
+import { orbitPoint, createOrbits, orbRadius, ringGeometry } from "../ui/orbits.js";
 
 globalThis.performance ??= { now: () => 0 };
 let rafCb = null;
@@ -71,4 +71,29 @@ test("setActive marks the layer so the dots grow and brighten when Nova wakes", 
   assert.ok(layer.classList.toggles.some(([name, on]) => name === "active" && on));
   orbits.setActive(false);
   assert.ok(layer.classList.toggles.some(([name, on]) => name === "active" && !on));
+});
+
+test("every ring keeps its nearest point well clear of the orb on common window sizes", () => {
+  for (const [width, height] of [[1280, 720], [1920, 1080], [900, 600], [700, 520]]) {
+    const radius = orbRadius(width, height);
+    for (let index = 0; index < 6; index++) {
+      const { rx, ry } = ringGeometry(index, 6, radius, width / 2 - 44, height / 2 - 44);
+      assert.ok(Math.min(rx, ry) >= radius * 1.4, `${width}x${height} ring ${index}: ${Math.min(rx, ry)} vs orb ${radius}`);
+    }
+  }
+});
+
+test("rings grow outward and stay inside the space they are given", () => {
+  const radius = 140;
+  let previous = 0;
+  for (let index = 0; index < 6; index++) {
+    const { rx, ry } = ringGeometry(index, 6, radius, 2000, 2000);
+    assert.ok(ry > previous);
+    previous = ry;
+    assert.ok(rx > ry);
+  }
+  const squeezed = ringGeometry(5, 6, radius, 330, 250);  // little space: the outer ring takes what there is
+  assert.ok(squeezed.rx <= 330 && squeezed.ry <= 250);
+  const inner = ringGeometry(0, 6, radius, 330, 250);
+  assert.ok(squeezed.ry - inner.ry > 20, "rings stay apart even when squeezed");
 });
