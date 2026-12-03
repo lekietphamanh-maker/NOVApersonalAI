@@ -597,9 +597,9 @@ class SentenceSpeaker:
             return self._pending > 0
 
     def say(self, text: str) -> None:
-        text = text.strip()
-        if not text:
+        if not text.strip():
             return
+        text = text if isinstance(text, SpokenLine) else text.strip()
         with self._lock:
             self._pending += 1
             started = self._pending == 1
@@ -662,6 +662,19 @@ class SentenceSpeaker:
                 self._done(generation)
 
 
+class SpokenLine(str):
+    """A sentence with the voice it was queued in: a Roommaster's line keeps its voice even when the next speaker's
+    sentences are already queued behind it."""
+    natural: str | None = None
+    neural: str = ""
+
+    @staticmethod
+    def of(text: str, natural: str | None, neural: str) -> "SpokenLine":
+        line = SpokenLine(text.strip())
+        line.natural, line.neural = natural, neural
+        return line
+
+
 class VoiceController:
     """Opt-in local wake word and push-to-talk, with selectable endpoints."""
 
@@ -704,6 +717,7 @@ class VoiceController:
         self.neural_url = neural_voice.DEFAULT_URL
         self.neural_model = neural_voice.DEFAULT_MODEL
         self.agent_voice = ""
+        self.room_voice: str | None = None  # the natural voice of the Roommaster speaking now; None = Nova's own
         self.on_speaking: Callable[[bool], None] | None = None  # sentence-by-sentence replies started/finished
         self._sentences: SentenceSpeaker | None = None
         _active_controller = self
@@ -1179,10 +1193,13 @@ class VoiceController:
                 break
             time.sleep(0.05)
 
-    def _natural_voice_for(self, text: str) -> str | None:
-        """Vietnamese sentences get the Vietnamese voice when it is installed; others the chosen natural voice."""
+    def _natural_voice_for(self, text: str, preferred: str | None = None) -> str | None:
+        """Vietnamese sentences get the Vietnamese voice when it is installed; others the speaker's own natural voice
+        (a Roommaster's), else the chosen one."""
         if piper_voice.is_vietnamese(text) and piper_voice.installed(piper_voice.VIETNAMESE):
             return piper_voice.VIETNAMESE
+        if preferred and piper_voice.installed(preferred):
+            return preferred
         if self.voice_name and piper_voice.installed(self.voice_name):
             return self.voice_name
         return None
@@ -1198,8 +1215,9 @@ class VoiceController:
         if self._sentences is not None:
             self._sentences.stop()
 
-    def say(self, sentence: str) -> None:
-        """Queue one sentence of a reply that is still being written."""
+    def say(self, sentence: str, natural: str | None = None, neural: str | None = None) -> None:
+        """Queue one sentence of a reply that is still being written, in the voice of whoever speaks now (or the one
+        given)."""
         if self._muted:
             return
         if self._sentences is None:
@@ -1207,17 +1225,19 @@ class VoiceController:
                 self._prepare_sentence, self._play_sentence,
                 on_busy=self._sentence_busy,
                 on_error=lambda message: self._error_callback(message) if self._error_callback else None)
-        self._sentences.say(sentence)
+        self._sentences.say(SpokenLine.of(sentence, natural if natural is not None else self.room_voice,
+                                          neural if neural is not None else self.agent_voice))
 
-    def _prepare_sentence(self, text: str) -> tuple[str, object] | None:
-        text = piper_voice.speakable(text)
+    def _prepare_sentence(self, line: str) -> tuple[str, object] | None:
+        preferred, agent_voice = getattr(line, "natural", None), getattr(line, "neural", self.agent_voice)
+        text = piper_voice.speakable(line)
         if not text.strip():
             return None
         if self.neural:
-            neural = neural_voice.synthesize(self.agent_voice, text, self.neural_url, self.neural_model)
+            neural = neural_voice.synthesize(agent_voice, text, self.neural_url, self.neural_model)
             if neural is not None:
                 return "piper", neural, text  # the neural PCM plays through the same path as Piper
-        natural = self._natural_voice_for(text)
+        natural = self._natural_voice_for(text, preferred)
         if natural:
             return "piper", piper_voice.synthesize(natural, text), text
         return "sapi", text, text

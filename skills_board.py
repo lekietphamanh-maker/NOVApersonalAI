@@ -66,6 +66,11 @@ CATALOG: tuple[Entry, ...] = (
           "notes that job needs. Say the job's phrase and she reads them first, on this PC only.",
           ("weekly review", "make a priming note for my client calls"), ("priming",), "second_brain",
           "SETTINGS → Second brain"),
+    Entry("Knowledge", "Roommasters", "Six AIs live in Nova, one per room, each with its own name, voice, brain and "
+          "functions. Nova hands a job to the right one; two or three solve it together on a link you see on one screen.",
+          ("Dia, bring Geo in", "Memo and Faba, turn my notes into a script", "end the link"), ("bring_in",)),
+    Entry("Knowledge", "Roommaster notebooks", "Each Roommaster keeps its own notebook in the vault (rooms/<name>.md).",
+          ("Memo, keep a note that I like short summaries",), ("notebook",), "second_brain", "SETTINGS → Second brain"),
     Entry("Knowledge", "Second brain", "Notes in Obsidian of what you read and watch, summed up into linked pages.",
           ("what did I learn about Rust this week",), ("second_brain",), "second_brain", "SETTINGS → Second brain"),
     Entry("Knowledge", "Library", "Your projects, repos and ideas by topic on the gold shelf.",

@@ -17,6 +17,7 @@ Everything else is set up from inside Nova: **SETTINGS → Need to** has step-by
 | | |
 |---|---|
 | **Voice** | Wake word, hold-to-talk, interrupt any time. Whisper speech recognition and natural voices (Kokoro, Piper), all on your PC. |
+| **Roommasters** | Six AIs live in Nova, one per orbit room: Dia (today), Memo (brain), Geo (world), Iris (vision), Faba (forge), Max (advance). Each has its own name, voice, brain (Nova's, this PC only, Auto or its own online brain: Brain & voice in its room), thread and notebook (vault → `rooms/`), and strictly its own functions; they share Nova's knowledge. Nova hands each job to the right one. "Dia, bring Geo in" puts both on one screen: Geo does his part, posts it on the board, Dia answers. "End the link" closes it. |
 | **Screen assist** | Reads the app you're in, points, highlights, and drives the mouse and keyboard step by step. Esc stops her. |
 | **Brains** | The model on your PC, or Claude (your Claude plan via Claude Code, or an API key), or Ollama Cloud. Auto mode sends only hard questions online. |
 | **Google** | Gmail (read and draft, never send), Calendar, Drive (read-only). Also served to Claude Code and Claude Desktop over MCP. |
@@ -36,7 +37,7 @@ Everything else is set up from inside Nova: **SETTINGS → Need to** has step-by
 ## Privacy
 
 - By default nothing leaves your PC: the model, speech recognition and voices run locally.
-- Online brains are off until you choose one. Passwords and mail questions are asked about out loud before they go online. Start with "privately" to keep any question local. A job you primed (AI Priming) always stays on your PC, and the online brains never read the priming notes.
+- Online brains are off until you choose one. Passwords and mail questions are asked about out loud before they go online. Start with "privately" to keep any question local. A job you primed (AI Priming) always stays on your PC, and the online brains never read the priming notes or a Roommaster's notebook.
 - Web searches send only the search words. The world feeds, map tiles, flights and satellite data get plain requests, with nothing about you.
 - Code from GitHub goes into Nova only when you ask for it (and Nova says first when its licence is AGPL). Apps like Shadowbroker and God's Eye View run beside Nova, downloaded only after you say yes; none of their code is in Nova.
 - Secrets (API keys, the Google sign-in, the Telegram and GitHub tokens) stay on your PC, sealed for your account (Windows DPAPI; the Keychain on the Mac). The phone and TV pairing codes, the local certificate's key and the MCP key file are plain files in your user folder. None are in this repository.

@@ -27,6 +27,8 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("second_brain", "library", "search_my_notes"), r"second brain|notes?|wiki|learn(ed|t)?|watched|read about|obsidian|vault|library|i wrote|i saved|i kept|"
                                   r"projects?|ideas?|repos?"),
     (("priming",), r"prim(e|ing)|job notes?"),
+    (("bring_in",), r"bring|call in|together|team ?up|roommasters?|dia|memo|geo|iris|faba"),
+    (("notebook",), r"notebook|keep (a|this) note|note (that|this) down"),  # offered only to a Roommaster
     (("mind_map", "add_to_map"), r"map|brainstorm|visuali[sz]e|ideas?"),
     (("network",), r"internet|wi-?fi|\bnetwork|router|speed ?test|download speed|upload speed|\bping\b|latency|bandwidth|"
                    r"ip address|who'?s on my"),

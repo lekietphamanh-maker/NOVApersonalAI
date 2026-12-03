@@ -217,6 +217,17 @@ PRIMING_TOOL = _tool(
     "do the job; rooms: optional room ids it belongs to).",
     {"action": {"type": "string", "enum": ["list", "show", "add"]}, "name": _TEXT, "title": _TEXT, "triggers": _TEXT,
      "links": _TEXT, "instructions": _TEXT, "rooms": _TEXT}, ["action"])
+BRING_IN_TOOL = _tool(
+    "bring_in", "Bring another Roommaster onto a link for a part of the job that needs its functions (Dia: day, tasks, "
+    "mail, calendar; Memo: notes and documents; Geo: maps, routes, places; Iris: the screen, camera, images; Faba: "
+    "code and builds; Max: network and security checks). It does its part with its own tools and you get its result; "
+    "the owner sees you both on one screen.",
+    {"name": {"type": "string", "description": "The Roommaster's name, e.g. Geo."},
+     "request": {"type": "string", "description": "Exactly what you need from it."}}, ["name", "request"])
+NOTEBOOK_TOOL = _tool(
+    "notebook", "Your own notebook in the vault (rooms/<your name>.md). add: keep one line worth remembering from this "
+    "work (a preference, a result, a lesson). read: the whole notebook.",
+    {"action": {"type": "string", "enum": ["add", "read"]}, "text": _TEXT}, ["action"])
 DEEP_WORK_TOOL = _tool(
     "deep_work", "Hand a big piece of real work to Claude Code, on the owner's Claude plan: an explainer, a research "
     "report, a long document or comparison that needs many minutes of research and writing. It works in the background; "
@@ -427,6 +438,17 @@ def execute_reminder_tool(arguments: dict[str, Any], reminders: Any) -> str:
     except ValueError as exc:
         return f"Not set: {exc}."
     return f"Reminder set: {describe(item)}. Nova will say it out loud then."
+
+
+def _run_notebook(arguments: dict[str, Any], notebook: Any) -> str:
+    if notebook is None:
+        return "The notebook needs the second brain's vault (SETTINGS → Second brain)."
+    if arguments["action"] == "read":
+        return notebook.read(chars=0) or "The notebook is empty."
+    try:
+        return f"Kept: {notebook.add(str(arguments.get('text') or ''))}"
+    except ValueError as exc:
+        return f"Not kept: {exc}."
 
 
 def execute_priming_tool(arguments: dict[str, Any], approve: Callable[[str, dict[str, Any]], bool], primer: Any) -> str:
@@ -919,6 +941,9 @@ register([_named(GENERAL_TOOLS, "web")], lambda _name, arguments, context: execu
          if context.web is not None else "Nova's browser needs Microsoft Edge on this PC.")
 register([SKILLS_TOOL], lambda _name, arguments, context: execute_skills_tool(arguments, context.approve, context.skills)
          if context.skills is not None else "Skills need the second brain's vault.")
+register([BRING_IN_TOOL], lambda _name, arguments, context: context.link(str(arguments["name"]), str(arguments["request"]))
+         if context.link is not None else "Roommasters can't be brought in here.")
+register([NOTEBOOK_TOOL], lambda _name, arguments, context: _run_notebook(arguments, context.notebook))
 register([PRIMING_TOOL], lambda _name, arguments, context: execute_priming_tool(arguments, context.approve, context.priming))
 register([GALAXY_TOOL], lambda _name, _arguments, context: context.galaxy() if context.galaxy is not None else "The Knowledge Galaxy is not available here.")
 register([BUILD_TOOL], _run_build)

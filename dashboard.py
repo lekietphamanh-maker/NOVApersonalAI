@@ -82,6 +82,7 @@ from brain_router import spoken_answer, spoken_place
 import agent as agent_module
 import neural_voice
 import rooms
+import roommasters
 import knowledge_galaxy
 from agent import SCREEN_STEP_TOOLS, Agent, OllamaError, _http_json
 import screen_assist
@@ -385,6 +386,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.agent.web = self.web
         self.agent.claude = claude_expert.available()
         self.agent.on_brain = lambda label, why: self.events.put(("brain", (label, why)))
+        self.agent.on_room = self._on_room
         self.agent.on_free_cloud = lambda problem: self.events.put(("free_cloud", problem))
         self.agent.private_topics = self._private_topics()
         self.agent.gmail = gmail_tools.Gmail() if not USB and gmail_tools.connected() else None
@@ -826,7 +828,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                "obs_password", "lab_view", "rea_view", "rea_start", "rea_open", "rea_fit_add", "rea_pick",
                "tune_now", "auto_tune", "cloud_fallback", "api_brain_add", "api_brain_use", "api_brain_remove",
                "api_brain_models", "cloud_agent_use", "cloud_agent_install", "cloud_agent_connect", "skills_board", "shannon_view", "shannon_start", "shannon_stop", "shannon_open", "shannon_fix", "shannon_pick", "galaxy_data", "update_now", "google_pick_client",
-               "rea_report_text", "shannon_report_text", "room", "iris_camera"}
+               "rea_report_text", "shannon_report_text", "room", "iris_camera", "roommaster", "roommasters_delegate",
+               "link_end"}
 
     def _action_from_page(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Runs on an HTTP thread: hand the action to the main thread and wait for its result."""
@@ -869,7 +872,106 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.voice.neural_model = str(self.settings.get("voice_studio_model") or neural_voice.DEFAULT_MODEL)
 
     def _room_voice(self, room_id: str | None) -> None:
-        self.voice.agent_voice = str((self.settings.get("agent_voices") or {}).get(room_id or "", ""))
+        """Whoever speaks next speaks in its own voice: the Roommaster's, or Nova's own (room_id None)."""
+        self.voice.agent_voice = self._neural_voice_of(room_id)
+        self.voice.room_voice = self._natural_voice_of(room_id)
+
+    def _neural_voice_of(self, room_id: str | None) -> str:
+        return str((self.settings.get("agent_voices") or {}).get(room_id or "", ""))
+
+    def _natural_voice_of(self, room_id: str | None) -> str | None:
+        if room_id not in rooms.ROOMS:
+            return None
+        chosen = str(self._roommaster_settings().get(room_id, {}).get("voice") or "")
+        return chosen if chosen in piper_voice.VOICES else roommasters.DEFAULT_VOICES.get(room_id)
+
+    # ---------- Roommasters: each one's own brain and voice, Nova's delegation, links (roommasters.py) ----------
+
+    def _roommaster_settings(self) -> dict[str, dict[str, Any]]:
+        raw = self.settings.get("roommasters")
+        return {room_id: dict(raw[room_id]) for room_id in rooms.ROOMS
+                if isinstance(raw, dict) and isinstance(raw.get(room_id), dict)}
+
+    def _online_brain(self, key: str) -> Any:
+        """An online brain a Roommaster uses on its own: "api:<entry id>" (an API key) or "cloud:<agent>" (a signed-in
+        agent). None when it isn't set up; that Roommaster then uses Nova's online brain."""
+        kind, _, name = key.partition(":")
+        if kind == "api":
+            entry = next((item for item in self._api_entries() if item.id == name), None)
+            if entry is None or (self._api_key(entry) is None and not api_brains.provider(entry.provider).key_optional):
+                return None
+            if entry.provider == "anthropic":
+                model = entry.model if entry.model in cloud_brain.MODELS else self.settings.get("claude_model", cloud_brain.DEFAULT_MODEL)
+                return cloud_brain.CloudBrain(self._api_key(entry), model,
+                                              self.settings.get("claude_effort", cloud_brain.DEFAULT_EFFORT))
+            return api_brains.OpenAIBrain(entry.base_url, self._api_key(entry) or "", entry.model, entry.label)
+        if kind == "cloud":
+            agent = next((item for item in cloud_agents.AGENTS if item.key == name), None)
+            if agent is None or cloud_agents.find(agent) is None:
+                return None
+            return cloud_agents.CliBrain(agent)
+        return None
+
+    def _apply_roommasters(self) -> None:
+        saved = self._roommaster_settings()
+        brains = {room_id: roommasters.RoomBrain.from_settings(raw) for room_id, raw in saved.items()}
+        wanted = {brain.online for brain in brains.values() if brain.online and brain.mode in ("auto", "online")}
+        old = self.agent.online_brains
+        built = {key: old.get(key) or self._online_brain(key) for key in wanted}
+        for key, brain in old.items():
+            if built.get(key) is not brain and hasattr(brain, "close"):
+                brain.close()
+        self.agent.online_brains = {key: brain for key, brain in built.items() if brain is not None}
+        self.agent.room_brains = brains
+        self.agent.delegate_rooms = self.settings.get("roommasters_delegate", True) is not False
+        self._room_voice(self.agent.active_room)
+        online = [{"id": f"api:{entry.id}", "label": entry.label} for entry in self._api_entries()]
+        online += [{"id": f"cloud:{item.key}", "label": item.label} for item in cloud_agents.AGENTS
+                   if cloud_agents.find(item) is not None]
+        self._update(roommasters={
+            "delegate": self.agent.delegate_rooms,
+            "rooms": {room_id: {**brains.get(room_id, roommasters.RoomBrain()).as_dict(),
+                                "voice": self._natural_voice_of(room_id) or "",
+                                "online_ready": not brains.get(room_id) or not brains[room_id].online
+                                                or brains[room_id].online in self.agent.online_brains}
+                      for room_id in rooms.ROOMS},
+            "voices": [name for name, (path, _mb) in piper_voice.VOICES.items() if path.startswith("kokoro:")],
+            "online": online})
+
+    def _act_roommaster(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Settings → Roommasters: one Roommaster's brain (Nova's, this PC, Auto or online), local model and voice."""
+        room_id = args.get("id")
+        if room_id not in rooms.ROOMS:
+            return {"ok": False, "error": "Unknown Roommaster."}
+        current = self._roommaster_settings()
+        brain = roommasters.RoomBrain.from_settings({**current.get(room_id, {}), **args})
+        voice = str(args.get("voice", current.get(room_id, {}).get("voice")) or "")
+        current[room_id] = {**brain.as_dict(), "voice": voice if voice in piper_voice.VOICES else ""}
+        self._save_setting("roommasters", current)
+        self._apply_roommasters()
+        return {"ok": True}
+
+    def _act_roommasters_delegate(self, args: dict[str, Any]) -> None:
+        self._save_setting("roommasters_delegate", bool(args.get("on")))
+        self._apply_roommasters()
+
+    def _act_link_end(self, _args: dict[str, Any]) -> None:
+        self.agent.end_link()  # no lock: it only drops the link, even mid-turn
+
+    def _on_room(self, event: dict[str, Any]) -> None:
+        """From the agent's turn (its thread): who answers now, what each Roommaster does, and the link on screen. The
+        voice switches right here, before the first sentence of that Roommaster's answer is queued."""
+        kind = event.get("type")
+        if kind == "room_turn":
+            self._room_voice(event.get("id"))
+        elif kind == "link_post" and event.get("say") and self.state["switches"]["speak"]:
+            helper = event.get("id")
+            self.voice.say(str(event["say"]), natural=self._natural_voice_of(helper) or "",
+                           neural=self._neural_voice_of(helper))
+        if kind in ("link_start", "link_end"):
+            link = self.agent.active_link if kind == "link_start" else None
+            self._update(link={"lead": link.lead, "helpers": list(link.helpers)} if link else None)
+        self.ui.emit(event)
 
     def _act_room(self, args: dict[str, Any]) -> dict[str, Any] | None:
         """The HUD reports which orbit room is open; its manager (rooms.py) focuses the next local turn. None = home."""
@@ -2095,6 +2197,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                              "model": self.settings.get("claude_model", cloud_brain.DEFAULT_MODEL),
                              "effort": self.settings.get("claude_effort", cloud_brain.DEFAULT_EFFORT),
                              "models": cloud_brain.MODELS, "usb": USB, **self._brains_state()})
+        self._apply_roommasters()  # a Roommaster's own online brain may be the one that just changed
 
     def _cloud_tool(self, tool: str, description: str, arguments: dict[str, Any], reason: str) -> str | None:
         """A tool that can't run on this PC, done by Claude (cloud_tools): the API key when there is one, else the plan."""
@@ -3222,6 +3325,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             splitter.feed(piece)
             self.live_reply = "".join(streamed)
             self.ui.emit({"type": "reply_delta", "text": self.live_reply})
+        self._room_voice(self.agent.active_room)
         try:
             with self.agent_lock:
                 reply = self.agent.ask(self._with_building(self._with_workplace(prompt)), approve_tool=self._confirm_action, screen=screen,

@@ -477,3 +477,111 @@ body.mapping.drawer-open .map-note { display: none; }
 .holokeys-wedge { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dim); }
 .holokeys-wedge b { font: 600 11px var(--mono); letter-spacing: 0.08em; color: var(--text, #fff); }
 .holokeys-wedge select { max-width: 130px; }
+
+/* Room stage v2 (roomstage.js): a Roommaster as a living AI — mind stream, avatar with its state, workspace, its own
+   thread — and the shared screen of a link. --room is the Roommaster's colour. */
+.room-stage.rs { grid-template: "top top top" auto "mind core work" minmax(0, 1fr) "thread thread thread" auto
+  "dock dock dock" auto / minmax(200px, 1fr) minmax(240px, 1.15fr) minmax(200px, 1fr);
+  justify-items: stretch; align-items: stretch; gap: 16px; padding: 24px 28px 76px; text-align: left; overflow: auto; }
+.rs-top { grid-area: top; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.rs-name { margin: 0; font: 650 clamp(22px, 3vw, 32px)/1.1 var(--sans); color: rgb(var(--room));
+  text-shadow: 0 0 24px rgba(var(--room), 0.55); }
+.rs-title { font: 500 12px/1.3 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.rs-badge { padding: 4px 10px; border: 1px solid rgba(var(--room), 0.4); border-radius: 999px; font: 600 11px/1.2 var(--mono);
+  color: var(--text); background: rgba(var(--room), 0.08); }
+.rs-mind, .rs-work, .rs-thread, .rs-board, .rs-panel { border: 1px solid rgba(var(--room), 0.26); border-radius: 16px;
+  padding: 12px 14px; background: linear-gradient(160deg, rgba(var(--room), 0.08), rgba(6, 9, 14, 0.6) 60%);
+  box-shadow: inset 0 0 24px rgba(var(--room), 0.05); min-height: 0; overflow: auto; }
+.rs h3 { margin: 0 0 8px; font: 600 10px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: rgb(var(--room)); }
+.rs-mind { grid-area: mind; } .rs-work { grid-area: work; } .rs-thread { grid-area: thread; max-height: 26vh; }
+.rs-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.rs-steps li { display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid rgba(var(--room), 0.5);
+  font: 400 12px/1.35 var(--sans); color: var(--muted); animation: fade-in 0.4s var(--ease); }
+.rs-steps b { font: 600 11px/1.2 var(--mono); color: var(--text); text-transform: uppercase; letter-spacing: 0.06em; }
+.rs .rs-empty { margin: 0; border: 0; font: 400 12px/1.4 var(--sans); color: var(--muted); opacity: 0.8; }
+.rs-work-grid { display: grid; gap: 10px; }
+.rs-block h4 { margin: 0 0 4px; font: 600 12px/1.2 var(--sans); color: var(--text); }
+.rs-block ul { margin: 0; padding-left: 16px; font: 400 13px/1.45 var(--sans); color: var(--muted); }
+.rs-weather p { margin: 0; font: 400 13px/1.4 var(--sans); color: var(--muted); }
+.rs-thread-lines { display: grid; gap: 6px; }
+.rs-line { margin: 0; font: 400 14px/1.45 var(--sans); color: var(--text); }
+.rs-line b { margin-right: 8px; font: 600 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.rs-line.assistant b { color: rgb(var(--room)); }
+.rs-line.live { opacity: 0.85; }
+.rs-dock { grid-area: dock; justify-self: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+/* The avatar and what it is doing: idle breathes, listening pulses, thinking orbits, speaking sends out waves. */
+.rs-core { grid-area: core; position: relative; display: grid; place-items: center; align-content: center; gap: 10px; min-height: 0; }
+.rs-core .rs-avatar { width: min(36vh, 100%); aspect-ratio: 1; filter: drop-shadow(0 0 36px rgba(var(--room), 0.45));
+  animation: rs-breathe 5s ease-in-out infinite; }
+.rs-core.small .rs-avatar { width: min(22vh, 170px); }
+.rs-core::before, .rs-core::after { content: ""; position: absolute; left: 50%; top: calc(50% - 14px); width: min(40vh, 108%);
+  aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; }
+.rs-core.small::before, .rs-core.small::after { width: min(25vh, 190px); }
+.rs-core[data-mode="listen"]::before, .rs-core[data-mode="armed"]::before { opacity: 1; border: 2px solid rgba(var(--room), 0.7);
+  animation: rs-pulse 1.1s ease-in-out infinite; }
+.rs-core[data-mode="think"]::before, .rs-core[data-mode="working"]::before { opacity: 1;
+  background: conic-gradient(from 0deg, transparent 0 70%, rgba(var(--room), 0.85) 88%, transparent 100%);
+  -webkit-mask: radial-gradient(circle, transparent 66%, #000 67%, #000 70%, transparent 71%);
+  mask: radial-gradient(circle, transparent 66%, #000 67%, #000 70%, transparent 71%); animation: rs-spin 1.2s linear infinite; }
+.rs-core[data-mode="speak"]::before, .rs-core[data-mode="speak"]::after { border: 2px solid rgba(var(--room), 0.6);
+  animation: rs-wave 1.6s ease-out infinite; }
+.rs-core[data-mode="speak"]::after { animation-delay: 0.8s; }
+.rs-core[data-mode="posted"] .rs-avatar { filter: drop-shadow(0 0 48px rgba(var(--room), 0.8)); }
+.rs-state { font: 600 11px/1 var(--mono); letter-spacing: 0.22em; color: rgb(var(--room)); min-height: 11px; }
+@keyframes rs-breathe { 50% { transform: scale(1.025); } }
+@keyframes rs-pulse { 50% { transform: translate(-50%, -50%) scale(1.06); opacity: 0.45; } }
+@keyframes rs-spin { to { transform: translate(-50%, -50%) rotate(1turn); } }
+@keyframes rs-wave { from { transform: translate(-50%, -50%) scale(0.92); opacity: 0.9; }
+  to { transform: translate(-50%, -50%) scale(1.28); opacity: 0; } }
+
+/* Brain & voice: each Roommaster's own settings, inside its room (a popover under the button). */
+.rs-tune { margin-left: auto; position: relative; font: 400 13px/1.3 var(--sans); }
+.rs-tune summary { cursor: pointer; padding: 5px 12px; border: 1px solid rgba(var(--room), 0.5); border-radius: 999px;
+  font: 600 12px/1.2 var(--sans); color: var(--text); list-style: none; }
+.rs-tune summary::-webkit-details-marker { display: none; }
+.rs-tune[open] summary { background: rgba(var(--room), 0.2); }
+.rs-tune-body { position: absolute; z-index: 3; right: 0; top: calc(100% + 8px); display: grid; gap: 8px;
+  width: min(270px, 80vw); padding: 12px; border: 1px solid rgba(var(--room), 0.45); border-radius: 14px;
+  background: rgba(6, 9, 14, 0.97); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); }
+.rs-tune-body label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.rs-tune select { width: 100%; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: rgba(10, 14, 20, 0.9); color: var(--text); font: 400 13px/1.2 var(--sans); }
+.rs-tune .rs-check { display: flex; align-items: center; gap: 8px; }
+.rs-warn { margin: 8px 0 0; color: #ffb24d; font-size: 12px; }
+
+/* A link: the Roommasters share the screen, a beam between them, the board below. */
+.room-stage.rs.rs-linked { grid-template: "top" auto "panels" minmax(0, 1fr) "board" auto / 1fr; }
+.rs-linked .rs-top { justify-content: center; }
+.rs-end { margin-left: 8px; padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06); color: var(--text); font: 600 12px/1 var(--sans); cursor: pointer; }
+.rs-end:hover { background: rgba(255, 90, 90, 0.25); }
+.rs-panels { grid-area: panels; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.rs-panel { flex: 1 1 0; max-width: 380px; max-height: 100%; display: grid; justify-items: center; gap: 6px; text-align: center;
+  padding-top: 26px; overflow: visible; }
+.rs-panel .rs-core { grid-area: auto; }
+.rs-panel .rs-steps { width: 100%; text-align: left; max-height: 18vh; overflow: auto; }
+.rs-beam { position: relative; flex: 0 0 clamp(36px, 7vw, 110px); height: 2px; overflow: visible;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); }
+.rs-beam i { position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 12px 3px rgba(255, 255, 255, 0.6); animation: rs-beam 1.8s linear infinite; }
+.rs-beam i:nth-child(2) { animation-delay: 0.6s; } .rs-beam i:nth-child(3) { animation-delay: 1.2s; animation-direction: reverse; }
+@keyframes rs-beam { from { left: 0; opacity: 0; } 20%, 80% { opacity: 1; } to { left: calc(100% - 8px); opacity: 0; } }
+.rs-board { grid-area: board; max-height: 28vh; --room: 255, 178, 77; }
+.rs-post { margin: 0 0 6px; padding-left: 10px; border-left: 3px solid rgb(var(--room)); font: 400 14px/1.45 var(--sans); }
+.rs-post b { display: block; font: 600 11px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--room)); }
+
+@media (max-width: 760px) {
+  .room-stage.rs { grid-template: "top" auto "core" auto "thread" auto "work" auto "mind" auto "dock" auto / 1fr; padding: 16px 16px 76px; }
+  .room-stage.rs > * { min-height: auto; }  /* stacked: each part takes its own height and the stage scrolls */
+  .room-stage.rs > section { max-height: none; overflow: visible; }
+  .rs-core { padding: 28px 0 8px; }
+  .rs-core .rs-avatar { width: min(30vh, 64vw); }
+  .rs-core::before, .rs-core::after { width: min(34vh, 72vw); }
+  .rs-panels { flex-direction: column; }
+  .rs-beam { flex-basis: 28px; width: 2px; height: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-core .rs-avatar, .rs-core::before, .rs-core::after, .rs-beam i { animation: none; }
+}
+.room-stage.rs .room-corner { position: fixed; }

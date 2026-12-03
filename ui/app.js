@@ -17,6 +17,7 @@ import { createWorkplace } from "./workplace.js";
 import { createGalaxy } from "./galaxy.js";
 import { createOrbits } from "./orbits.js";
 import { createAvatar, avatarId } from "./avatars.js";
+import { createRoomStage } from "./roomstage.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -180,6 +181,10 @@ const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
 // while Nova shrinks to the corner orb. The sigil is a themed placeholder until the owner's avatar design lands. A
 // section chip clicks the matching (hidden) action button, so each section does exactly what its old tab did.
 let menuRoomId = null;  // the room whose stage is open (null at home)
+// Roommasters with the living stage (roomstage.js). Dia first, for the owner's review; the others follow once approved.
+const STAGE_V2 = new Set(["today"]);
+const roomStage = createRoomStage($("#room-stage"), { act: (...args) => act(...args), getState: () => state, rooms: ROOM_BY_ID,
+  onClose: () => renderAccent() });
 function openRoomStage(room) {
   if (!room) return;
   if (menuRoomId === "vision" && room.id !== "vision") stopIrisCamera();
@@ -192,6 +197,18 @@ function openRoomStage(room) {
     chip.onclick = () => { closeRoomStage(); if (selector) $(selector)?.click(); };
     return chip;
   });
+  if (STAGE_V2.has(room.id) || roomStage.hasLink()) {
+    const corner = Object.assign(document.createElement("button"),
+      { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
+    corner.onclick = closeRoomStage;
+    roomAvatar?.stop();
+    roomAvatar = null;
+    roomStage.open(room, dock, corner);
+    stage.hidden = false;
+    renderAccent();
+    return;
+  }
+  stage.className = "room-stage";
   const sigil = Object.assign(document.createElement("canvas"), { className: "room-sigil" });
   sigil.setAttribute("aria-hidden", "true");
   const sigilWrap = Object.assign(document.createElement("div"), { className: "room-sigil-wrap" });
@@ -246,11 +263,14 @@ function closeRoomStage() {
   menuRoomId = null;
   roomAvatar?.stop();
   roomAvatar = null;
-  $("#room-stage").hidden = true;
+  roomStage.close();
+  $("#room-stage").hidden = !roomStage.hasLink();  // a link stays on screen until it ends
   renderAccent();
   syncRoom();
 }
-$("#room-stage").addEventListener("click", (event) => { if (event.target === $("#room-stage")) closeRoomStage(); });
+$("#room-stage").addEventListener("click", (event) => {
+  if (event.target === $("#room-stage") && !roomStage.isOpen()) closeRoomStage();
+});
 function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
@@ -363,7 +383,9 @@ function handle(event) {
       break;
     case "open_pane": if (event.pane === "notes") { if (workplace.isOpen()) workplace.addMap(state.notes.title, state.notes.outline); else openMap(true); } else if (openPane !== event.pane) setPane(event.pane); break;
     case "room_open": if (ROOM_BY_ID[event.id]) openRoomStage(ROOM_BY_ID[event.id]); break;
-    case "hand": roomAvatar?.setGaze(event.x); break;  // the webcam gesture reader saw your hand: Memo looks at it  // "Hey Nova, Memo" summons the room
+    case "hand": roomAvatar?.setGaze(event.x); roomStage.setGaze(event.x); break;
+    case "room_turn": case "room_step": case "link_post": case "link_end": roomStage.event(event); break;
+    case "link_start": roomStage.event(event); $("#room-stage").hidden = false; break;  // the webcam gesture reader saw your hand: Memo looks at it  // "Hey Nova, Memo" summons the room
     case "state":
       for (const [key, value] of Object.entries(event.patch)) {
         state[key] = value && typeof value === "object" && !Array.isArray(value) && state[key] && typeof state[key] === "object"
@@ -371,16 +393,16 @@ function handle(event) {
       }
       render();
       break;
-    case "chat": addChat(event.item, true); break;
+    case "chat": addChat(event.item, true); roomStage.chat(event.item); break;
     case "holokeys_input": holokeysInput(event.steps); break;
     case "advance_apps": advance.setApps(event.apps); break;
-    case "level": core.setLevel(event.level); roomAvatar?.setLevel(event.level); showLevel(event.level); break;
+    case "level": core.setLevel(event.level); roomAvatar?.setLevel(event.level); roomStage.setLevel(event.level); showLevel(event.level); break;
     case "toast": toast(event.text, event.tone, event.action); break;
     case "review": showReview(event.title, event.warning, event.text); break;
     case "creative": openCreative(event.url); break;
     case "close_creative": if (!$("#creative-layer").hidden) closeCreative(); break;
     case "audio_status": audioStatus(event.text, event.tone); break;
-    case "reply_delta": $("#reply").textContent = event.text; if (workplace.isOpen()) workplace.showReply(event.text); if (build.isOpen()) build.showReply(event.text); break;
+    case "reply_delta": $("#reply").textContent = event.text; roomStage.reply(event.text); if (workplace.isOpen()) workplace.showReply(event.text); if (build.isOpen()) build.showReply(event.text); break;
     case "workplace_command": workplace.command(event); break;
     case "building_command": build.command(event); break;
     case "bands": musicBands = event.bands; break;
@@ -504,6 +526,7 @@ function render() {
   status.className = `status-line ${voice.tone === "warn" || voice.tone === "error" || voice.tone === "ok" ? voice.tone : ""}`;
   $("#edition").textContent = state.edition === "usb" ? "USB EDITION" : "LOCAL CORE";
   renderModel();
+  roomStage.refresh();
   renderAnswering();
   renderTelegram();
   renderUpdate();
@@ -831,6 +854,7 @@ function renderCore() {
   if (voice.tone === "error" && renderCore.lastError !== voice.text) { core.flashError(); renderCore.lastError = voice.text; }
   if (state.approval) label = "WAITING FOR YOU";
   core.setMode(mode, label);
+  roomStage.setMode(mode);
   workplace.setMood(mode);
   orbits.setActive(mode === "listen" || mode === "think" || mode === "speak");  // Nova awake -> rooms brighter + bigger
 }

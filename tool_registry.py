@@ -56,6 +56,8 @@ class ToolContext:
     galaxy: Callable[[], str] | None = None
     satellite: Callable[[str, str, list[str], str, str], str] | None = None  # the satellite map (satellite_actions)
     shadowbroker: Callable[[str, dict[str, Any]], str] | None = None  # Shadowbroker's agent channel, when it runs
+    link: Callable[[str, str], str] | None = None  # bring_in: another Roommaster does its part (agent._bring_in)
+    notebook: Any = None  # roommasters.Notebook of the Roommaster answering; local turns only
 
 
 class NotHere(Exception):

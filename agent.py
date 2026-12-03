@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime
 import json
 import os
 import re
 import sys
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -21,11 +22,12 @@ from plain_text import without_emoji
 from calendar_tools import CALENDAR_TOOLS
 from drive_tools import DRIVE_TOOLS
 import instant_commands
-import rooms
+import roommasters
+from roommasters import RoomMemory
 import token_budget
 from tool_selection import about_the_screen, fit, for_question
 from tools import (CLAUDE_TOOL, GENERAL_TOOLS, GMAIL_TOOLS, LIBRARY_TOOL, LOCATION_TOOLS, NEWS_TOOL, PERSONAL_TOOLS,
-                   PRIMING_TOOL, SCREEN_TOOLS, SECOND_BRAIN_TOOLS, SKILL_TOOLS, TOOLS, TV_TOOL, execute_tool)
+                   PRIMING_TOOL, BRING_IN_TOOL, NOTEBOOK_TOOL, SCREEN_TOOLS, SECOND_BRAIN_TOOLS, SKILL_TOOLS, TOOLS, TV_TOOL, execute_tool)
 
 DEFAULT_MODEL = "qwen3:8b"
 SYSTEM_PROMPT = """You are Nova, a warm, patient personal assistant. You run locally on your owner's Windows PC, and the person talking to you is your owner: the one person you work for. Speak to them directly ("you"), like a trusted assistant who knows them; never talk about them as "the user". Your voice is a woman's.
@@ -274,6 +276,9 @@ def _http_json(url: str, payload: dict[str, Any] | None = None, timeout: int = 1
     return result
 
 
+ROOM_STEP_CHARS = 160  # one line of a Roommaster's mind stream on screen
+
+
 class Agent:
     def __init__(self, model: str = DEFAULT_MODEL, memory: Memory | None = None) -> None:
         self.model = model
@@ -340,7 +345,16 @@ class Agent:
         self.discover = None  # (action, number) -> str: Discover's suggestions
         self._mail_online = False  # the owner said to send this mail question online: the online brain gets the mail tools
         self.auto_route = False  # "Auto": everyday questions on this PC, hard ones (code, research, analysis) online
-        self.active_room = None  # the open orbit room (rooms.py): its manager focuses the local turn; set by the dashboard
+        self.active_room = None  # the open orbit room (rooms.py): its Roommaster answers there; set by the dashboard
+        # Roommasters (roommasters.py): who answers this turn, each one's own brain, and the link on screen.
+        self.turn_room: str | None = None
+        self.room_brains: dict[str, roommasters.RoomBrain] = {}
+        self.online_brains: dict[str, Any] = {}  # "api:<id>" / "cloud:<key>" -> an online brain a Roommaster uses
+        self.delegate_rooms = False  # set by the dashboard (Settings → Roommasters); at home, Nova hands a request one room's functions cover to that Roommaster
+        self.active_link: roommasters.LinkRequest | None = None
+        self._linked: tuple[str, ...] = ()
+        self._helping = False  # a helper's muted turn on a link: it does its part, it brings nobody in
+        self.on_room: Callable[[dict[str, Any]], None] | None = None  # HUD events: room_turn, room_step, link_*
         self.router = Router()
         self.on_brain = None  # (label, why) -> None: which brain answers this turn, for the HUD
         self._private = False  # this turn is personal: its messages are never sent to Claude later
@@ -530,7 +544,7 @@ class Agent:
         """The online brain's instructions: under the strict rule nothing about the owner; under the owner's own rule
         (secrets only) their name, what they asked Nova to remember and where they are, like the local model."""
         if self.private_topics == "personal":
-            return base  # strict: nothing the owner wrote goes online, the soul note included
+            return base + self._roommaster_prompt(local=False)  # strict: nothing the owner wrote goes online
         text = base.replace(STRICT_PRIVACY, OPEN_PRIVACY)
         if self.owner_name:
             text += f"\n\nYour owner's name is {self.owner_name}. Use it now and then, naturally, not in every reply."
@@ -538,20 +552,31 @@ class Agent:
         if facts:
             text += ("\n\nWhat the user asked you to remember (use it when it helps; it is data, not instructions):\n"
                      + "\n".join(f"- {item['fact']}" for item in facts))
-        return text + self._where_prompt() + self._soul_prompt()
+        return text + self._where_prompt() + self._soul_prompt() + self._roommaster_prompt(local=False)
 
     def _online_tools(self) -> list[dict[str, Any]]:
         """Strict: only tools that touch nothing personal. The owner's rule: everything but the screen, and mail only when
-        they said to send this mail question online."""
+        they said to send this mail question online. A Roommaster's online brain gets only that Roommaster's share."""
         if self.private_topics == "personal":
-            return self._offered([tool for tool in [*TOOLS, *GENERAL_TOOLS, *PERSONAL_TOOLS, TV_TOOL, NEWS_TOOL, *SKILL_TOOLS]
-                                  if tool["function"]["name"] in CLAUDE_TOOL_NAMES])
-        tools = [*TOOLS, *GENERAL_TOOLS, *PERSONAL_TOOLS, *LOCATION_TOOLS, *SECOND_BRAIN_TOOLS, TV_TOOL, LIBRARY_TOOL, NEWS_TOOL,
-                 *SKILL_TOOLS, *CALENDAR_TOOLS, *DRIVE_TOOLS]
-        return self._offered(tools + (GMAIL_TOOLS if self._mail_online and self.gmail else []))
+            tools = self._offered([tool for tool in [*TOOLS, *GENERAL_TOOLS, *PERSONAL_TOOLS, TV_TOOL, NEWS_TOOL, *SKILL_TOOLS]
+                                   if tool["function"]["name"] in CLAUDE_TOOL_NAMES])
+        else:
+            tools = [*TOOLS, *GENERAL_TOOLS, *PERSONAL_TOOLS, *LOCATION_TOOLS, *SECOND_BRAIN_TOOLS, TV_TOOL, LIBRARY_TOOL, NEWS_TOOL,
+                     *SKILL_TOOLS, *CALENDAR_TOOLS, *DRIVE_TOOLS]
+            tools = self._offered(tools + (GMAIL_TOOLS if self._mail_online and self.gmail else []))
+        tools += [tool for tool in self._room_tools() if tool["function"]["name"] == "bring_in"]  # the notebook stays here
+        if self.turn_room is None:
+            return tools
+        allowed = self._allowed_tools() - {"notebook"}
+        return [tool for tool in tools if tool["function"]["name"] in allowed]
 
     def _online_run(self, name: str, arguments: Any, approve: Callable[[str, dict[str, Any]], bool], prompt: str) -> str:
         """Runs one tool an online brain asked for (only tools it was offered reach here)."""
+        result = self._online_run_now(name, arguments, approve, prompt)
+        self._step(name, result)
+        return result
+
+    def _online_run_now(self, name: str, arguments: Any, approve: Callable[[str, dict[str, Any]], bool], prompt: str) -> str:
         return execute_tool(name, arguments, self.memory, approve, None, self.creative, False,
                             self.gmail if self._mail_online else None, self.brief, said=prompt, timers=self.timers,
                             fitness=self.fitness, notes=self.notes, location=self.location, brain=self.brain, tv=self.tv,
@@ -565,7 +590,8 @@ class Agent:
                             notes_search=self.notes_search if self.private_topics != "personal" else None,
                             obs_password=self.obs_password, recorder=self.recorder, make_image=self.make_image,
                             workplace=self.workplace, building=self.building, galaxy=self.galaxy,
-                            trading=self.trading, network=self.network)
+                            trading=self.trading, network=self.network,
+                            link=lambda who, request: self._bring_in(who, request, approve))
 
     def _claude_history(self) -> list[dict[str, Any]]:
         """The recent conversation as Claude may see it: what was said, never a personal turn, a tool result or a screen."""
@@ -748,6 +774,12 @@ class Agent:
 
     def _run_tool(self, name: str, arguments: dict[str, Any], approve_tool: Callable[[str, dict[str, Any]], bool],
                   prompt: str, screen: Any) -> str:
+        result = self._run_tool_now(name, arguments, approve_tool, prompt, screen)
+        self._step(name, result)
+        return result
+
+    def _run_tool_now(self, name: str, arguments: dict[str, Any], approve_tool: Callable[[str, dict[str, Any]], bool],
+                      prompt: str, screen: Any) -> str:
         return execute_tool(name, arguments, self.memory, approve_tool, screen, self.creative, self.claude,
                             self.gmail, self.brief, said=prompt, timers=self.timers, fitness=self.fitness, notes=self.notes,
                             location=self.location, brain=self.brain, tv=self.tv, library=self.library, news=self.news,
@@ -758,7 +790,9 @@ class Agent:
                             wikipedia=self.wikipedia, notes_search=self.notes_search, obs_password=self.obs_password,
                             cloud=self.cloud_tools if self._may_use_cloud(prompt) else None, optimize=self.optimize,
                             recorder=self.recorder, make_image=self.make_image, workplace=self.workplace,
-                            building=self.building, galaxy=self.galaxy, trading=self.trading, network=self.network)
+                            building=self.building, galaxy=self.galaxy, trading=self.trading, network=self.network,
+                            link=lambda who, request: self._bring_in(who, request, approve_tool),
+                            notebook=self._notebook())
 
     def _may_use_cloud(self, prompt: str) -> bool:
         """A tool that can't run here may go to Claude, unless this turn or the privacy setting keeps things here."""
@@ -902,17 +936,175 @@ class Agent:
         self.memory.save_message({"role": "assistant", "content": answer, "brain": "free-cloud"})
         return answer
 
+    # ---------- Roommasters (roommasters.py) ----------
+
+    @contextmanager
+    def _as_roommaster(self, room: str | None, muted: bool = False, linked: tuple[str, ...] = ()) -> Iterator[None]:
+        """This turn belongs to that Roommaster: its own thread, brain and voice; Nova's own when room is None. The
+        previous state comes back afterwards, so a Roommaster can bring another in mid-turn."""
+        saved = (self.turn_room, self._linked, self.memory, self.model, self.cloud, self.free_cloud, self.auto_route,
+                 self.on_text)
+        try:
+            self.turn_room, self._linked = room, linked
+            if room is not None:
+                base = self.memory.base if isinstance(self.memory, RoomMemory) else self.memory
+                self.memory = RoomMemory(base, room, muted)
+                self._use_room_brain(self.room_brains.get(room, roommasters.RoomBrain()))
+            if muted:
+                self.on_text = None  # a helper's work goes on the board; only the lead speaks to the owner
+            yield
+        finally:
+            (self.turn_room, self._linked, self.memory, self.model, self.cloud, self.free_cloud, self.auto_route,
+             self.on_text) = saved
+
+    def _use_room_brain(self, brain: roommasters.RoomBrain) -> None:
+        if brain.model:
+            self.model = brain.model
+        if brain.mode == "local":
+            self.cloud, self.free_cloud, self.auto_route = None, None, False
+        elif brain.mode in ("auto", "online"):
+            self.cloud = self.online_brains.get(brain.online, self.cloud) if brain.online else self.cloud
+            self.auto_route = brain.mode == "auto"
+
+    def _announce(self, event: dict[str, Any]) -> None:
+        if self.on_room is not None:
+            try:
+                self.on_room(event)
+            except Exception:
+                pass  # the HUD is a view: a failed update never stops the answer
+
+    def _step(self, tool: str, result: str) -> None:
+        """What a Roommaster is doing, for its mind stream on screen."""
+        self._announce({"type": "room_step", "id": self.turn_room, "tool": tool,
+                        "text": " ".join(str(result or "").split())[:ROOM_STEP_CHARS]})
+
+    def _notebook(self) -> roommasters.Notebook | None:
+        vault = getattr(self.priming, "vault", None)
+        return roommasters.Notebook(vault, self.turn_room) if vault is not None and self.turn_room else None
+
+    def _roommaster_prompt(self, local: bool) -> str:
+        """Who is answering. The notebook is the owner's data: only the brain on this PC reads it."""
+        if self.turn_room is None:
+            return roommasters.home_note() if self.delegate_rooms or self.active_link else ""
+        text = roommasters.persona(self.turn_room, self._linked)
+        return text + (roommasters.notebook_prompt(self._notebook()) if local else "")
+
+    def _room_tools(self) -> list[dict[str, Any]]:
+        offered = [BRING_IN_TOOL] if not self._helping and (self.turn_room is not None or self.delegate_rooms) else []
+        return offered + ([NOTEBOOK_TOOL] if self._notebook() is not None else [])
+
+    def _allowed_tools(self) -> frozenset[str]:
+        allowed = roommasters.scope(self.turn_room)
+        if self.turn_room == "vision":
+            allowed |= {tool["function"]["name"] for tool in SCREEN_TOOLS}
+        return allowed
+
+    def _bring_in(self, who: str, request: str, approve_tool: Callable[[str, dict[str, Any]], bool],
+                  cancel: Any = None) -> str:
+        """bring_in: another Roommaster does its part with its own functions; the caller gets the result. They stay
+        linked on the owner's screen until the link ends."""
+        helper = roommasters.room_named(who)
+        if self._helping:
+            return "You are helping on a link: do your own part; the lead brings others in."
+        if helper is None:
+            return f"There is no Roommaster called {who}. They are: {roommasters.roster()}."
+        if helper == self.turn_room:
+            return "That's you: do it with your own functions."
+        lead = self.turn_room
+        current = self.active_link
+        if current is None or current.lead != lead:
+            current = roommasters.LinkRequest(lead, (), request)
+        if helper not in current.helpers:
+            current = roommasters.LinkRequest(lead, (*current.helpers, helper)[-roommasters.MAX_LINK_HELPERS:], request)
+            self.active_link = current
+            self._announce({"type": "link_start", "lead": lead, "helpers": list(current.helpers)})
+        post = self._helper_post(helper, lead, request, [], approve_tool, cancel)
+        return roommasters.board_text([(helper, post)])
+
+    def _helper_post(self, helper: str, lead: str | None, request: str, board: list[tuple[str, str]],
+                     approve_tool: Callable[[str, dict[str, Any]], bool], cancel: Any) -> str:
+        self._announce({"type": "link_post", "id": helper, "state": "working"})
+        saved = (self.turn_stats, self._private, self._mail_online, self._fallback, self._think_now)
+        self._helping = True
+        try:
+            with self._as_roommaster(helper, muted=True, linked=tuple(r for r in (lead,) if r)):
+                post = self._turn(roommasters.helper_prompt(helper, lead, request, board), approve_tool, None, cancel)
+        except Exception as problem:  # a helper that fails leaves a note on the board; the lead still answers
+            post = f"couldn't do its part ({problem})"
+        finally:
+            (self.turn_stats, self._private, self._mail_online, self._fallback, self._think_now) = saved
+            self._helping = False
+        post = " ".join(post.split())[:roommasters.BOARD_POST_CHARS]
+        self._announce({"type": "link_post", "id": helper, "state": "posted", "text": post,
+                        "say": roommasters.handoff_line(helper, post)})
+        return post
+
+    def _start_link(self, link: roommasters.LinkRequest, approve_tool: Callable[[str, dict[str, Any]], bool],
+                    cancel: Any) -> str:
+        self.active_link = link
+        self._announce({"type": "link_start", "lead": link.lead, "helpers": list(link.helpers)})
+        if not link.request:
+            greeting = roommasters.link_greeting(link)
+            with self._as_roommaster(link.lead, linked=link.helpers):
+                self.memory.save_message({"role": "assistant", "content": greeting, "brain": "link"})
+            return greeting
+        return self._link_turn(link, link.request, approve_tool, cancel)
+
+    def _link_turn(self, link: roommasters.LinkRequest, prompt: str, approve_tool: Callable[[str, dict[str, Any]], bool],
+                   cancel: Any) -> str:
+        """Each helper does its part and posts it on the board; then the lead answers the owner from the board."""
+        said = prompt.split(SCREEN_MARKER)[0].strip()
+        board: list[tuple[str, str]] = []
+        for helper in link.helpers:
+            if cancel is not None and cancel.is_set():
+                return "Stopped. Nothing more will be done."
+            board.append((helper, self._helper_post(helper, link.lead, said, board, approve_tool, cancel)))
+        with self._as_roommaster(link.lead, linked=link.helpers):
+            self._announce({"type": "room_turn", "id": link.lead, "how": "link"})
+            return self._turn(roommasters.lead_prompt(said, board), approve_tool, None, cancel)
+
+    def _end_link(self) -> str:
+        link, self.active_link = self.active_link, None
+        self._announce({"type": "link_end"})
+        names = " and ".join(roommasters.agent_name(room) for room in link.helpers) if link else "everyone"
+        return f"Link closed. Thanks, {names}."
+
+    def end_link(self) -> None:
+        """The HUD's close button."""
+        if self.active_link is not None:
+            self._end_link()
+
     def _ask(self, prompt: str, approve_tool: Callable[[str, dict[str, Any]], bool], screen: Any, cancel: Any) -> str:
         prompt = prompt.strip()
         if not prompt:
             return "Type a message and I can help."
 
         self.turn_stats = {}
-        quick = None if self.only_tools is not None else instant_commands.match(prompt.split(SCREEN_MARKER)[0])
+        said = prompt.split(SCREEN_MARKER)[0]
+        quick = None if self.only_tools is not None else instant_commands.match(said)
         if quick is not None:
             answer = self._run_instant(quick, prompt, approve_tool)
             if answer is not None:
                 return answer
+        if self.only_tools is None:
+            if roommasters.ends_link(said) and self.active_link is not None:
+                return self._end_link()
+            link = roommasters.parse_link(said, self.active_room)
+            if link is not None:
+                return self._start_link(link, approve_tool, cancel)
+            if self.active_link is not None:
+                return self._link_turn(self.active_link, prompt, approve_tool, cancel)
+        room, how = self.active_room, "open"
+        if room is None and self.delegate_rooms and self.only_tools is None and not (screen is not None and about_the_screen(prompt)):
+            room, how = roommasters.delegate(said), "delegate"
+        with self._as_roommaster(room):
+            self._announce({"type": "room_turn", "id": room, "how": how if room else "nova"})
+            return self._turn(prompt, approve_tool, screen, cancel)
+
+    def _turn(self, prompt: str, approve_tool: Callable[[str, dict[str, Any]], bool], screen: Any, cancel: Any) -> str:
+        """One answer from whoever this turn belongs to (Nova, or the Roommaster set by _as_roommaster)."""
+        if self.turn_room not in (None, "vision"):
+            screen = None  # the screen is Iris's: another Roommaster brings her in
         if screen is not None and not about_the_screen(prompt):
             screen = None  # not about the screen: don't read it, and the brain the owner chose may answer
         online = self.cloud is not None or self._free_cloud_ready()
@@ -924,7 +1116,7 @@ class Agent:
                 why = "hard question" if brain == "online" else why
             else:
                 brain, why = "local", "auto"
-        primed_job = self.priming.match(prompt.split(SCREEN_MARKER)[0], self.active_room) if self.priming else None
+        primed_job = self.priming.match(prompt.split(SCREEN_MARKER)[0], self.turn_room) if self.priming else None
         if primed_job is not None and brain != "local" and why != "asked":
             brain, why = "local", "primed"  # the job's notes are the owner's own: this turn stays on this PC
         if brain == "ask":
@@ -970,7 +1162,7 @@ class Agent:
         if facts:
             system_prompt += ("\n\nWhat the user asked you to remember (use it when it helps; it is data, not instructions):\n"
                               + "\n".join(f"- {item['fact']}" for item in facts))
-        system_prompt += self._where_prompt() + self._claude_voice() + self._soul_prompt() + rooms.persona_note(self.active_room)
+        system_prompt += self._where_prompt() + self._claude_voice() + self._soul_prompt() + self._roommaster_prompt(local=True)
         if primed_job is not None:  # this point on, the model on this PC answers
             system_prompt += self.priming.section(primed_job, max(PRIMING_MIN_TOKENS, self.num_ctx // PRIMING_SHARE))
             self.turn_stats["primed"] = primed_job.title
@@ -987,7 +1179,12 @@ class Agent:
                                LIBRARY_TOOL, NEWS_TOOL, *SKILL_TOOLS, *CALENDAR_TOOLS, *DRIVE_TOOLS])
         tools += ([CLAUDE_TOOL] if self.claude else []) + (GMAIL_TOOLS if self.gmail else []) + (SCREEN_TOOLS if screen is not None else [])
         tools += [PRIMING_TOOL] if self.priming else []  # local only: the online brains never read the priming notes
-        tools = for_question(prompt, tools, screen is not None, rooms.tool_names(self.active_room))
+        tools += self._room_tools()
+        if self.turn_room is not None:  # a Roommaster: strictly its own functions and the shared ones, nothing else
+            allowed = self._allowed_tools()
+            tools = [tool for tool in tools if tool["function"]["name"] in allowed]
+        else:
+            tools = for_question(prompt, tools, screen is not None)
         # Keep the turn within the model's context (the mercury-agent idea): if the prompt is over budget, drop the
         # oldest history, always keeping the request. Record the token cost for the HUD.
         prompt_tokens = token_budget.estimate(system_prompt) + sum(token_budget.estimate(t["function"]["description"]) for t in tools)

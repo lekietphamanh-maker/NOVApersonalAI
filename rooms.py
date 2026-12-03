@@ -1,11 +1,7 @@
-"""Each orbit room is run by its own agent — a focused manager with its own name, a long name tied to its function, its
-own personality, and the tools that room keeps on hand. While a room is open the local model becomes that agent: it
-answers in character and reaches for the room's tools first, so small in-room jobs are faster and sharper. It is still
-Nova underneath, with all of Nova's knowledge; bigger or cross-room work still reaches every tool through the usual
-keyword routing, and the agents can hand off to each other.
+"""Who lives in each orbit room: its Roommaster's short name, long name tied to its function, personality, focus and
+the tools that are strictly its own (roommasters.py runs them: own thread, own brain, own voice, links).
 
-Tool names here must match real tool names (see tool_selection.CORE / GROUPS). Voices, avatars and each room's takeover
-UI are decided separately (the owner is designing those); this module is only the agent's identity and focus.
+Tool names here must match real tool names; tests check that every one exists.
 """
 from __future__ import annotations
 
@@ -29,14 +25,16 @@ ROOMS: dict[str, Room] = {
         "the day itself — the brief, tasks, reminders, timers, the calendar, the weather and the time. Answer fast and "
         "practical, in one short reply.",
         ("add_task", "reminder", "set_timer", "cancel_timer", "calendar_events", "add_event",
-         "find_free_time", "daily_brief", "news", "weather"),
+         "find_free_time", "daily_brief", "news", "weather", "list_unread_mail", "read_mail", "draft_mail",
+         "fitness_status", "media_control"),
     ),
     "brain": Room(
         "Brain", "Memo", "M.E.M.O, the Memory Engine & Mind Organizer",
         "Calm, thoughtful, a little scholarly; loves connecting ideas.",
         "the second brain — the owner's notes, the library, saved knowledge, ideas and the galaxy. Help find, link and "
         "recall what they already kept.",
-        ("second_brain", "search_my_notes", "library", "knowledge_galaxy", "mind_map", "add_to_map"),
+        ("second_brain", "search_my_notes", "library", "knowledge_galaxy", "mind_map", "add_to_map",
+         "drive_search", "drive_recent", "drive_read", "workplace", "make_document"),
     ),
     "world": Room(
         "World", "Geo", "G.E.O, the Global Earth Observer",
@@ -48,37 +46,22 @@ ROOMS: dict[str, Room] = {
         "Vision", "Iris", "I.R.I.S, Interactive Real-time Imaging Sight",
         "Quick, observant and present, describing what she sees as it happens.",
         "the camera and the screen — creative mode, and reading or acting on what is in view, in real time.",
-        ("creative_mode", "screen_record"),
+        ("creative_mode", "screen_record", "make_image", "show_on_tv", "obs", "point_at", "pin_note",
+         "read_screen_text", "guide", "click", "type_text", "press_keys", "scroll", "open_app"),
     ),
     "forge": Room(
         "Forge", "Faba", "F.A.B.A, Fabrication And Build Assistant",
         "Hands-on and inventive, happiest mid-build.",
         "making things — the electronics bench, code, scripts and small apps.",
-        ("build", "run_code", "deep_work", "reverse_engineer"),
+        ("build", "run_code", "deep_work", "reverse_engineer", "building", "vscode", "archmancer",
+         "optimize_prompt", "discover"),
     ),
     "max": Room(
         "Advance", "Max", "M.A.X, Monitoring, Assessment & eXploitation",
         "Terse, disciplined and security-minded; says only what matters.",
         "Advance mode and its Sentry tools — Shannon, BugHunter and deep scanning, for the owner's own authorized "
         "targets only.",
-        ("reverse_engineer", "run_code"),
+        ("shadowbroker", "network", "seo_check", "reverse_engineer", "run_code"),
     ),
 }
 
-
-def persona_note(room_id: str | None) -> str:
-    """The line added to the local-model system prompt while a room is open, or "" when none is. The model becomes the
-    room's agent: its name, its character, its focus."""
-    room = ROOMS.get(room_id or "")
-    if room is None:
-        return ""
-    return (f"\n\nYou are {room.title} — called {room.agent} — the agent who runs Nova's {room.label} room. "
-            f"{room.personality} Here you concentrate on {room.focus} You are still Nova underneath, with all of Nova's "
-            "knowledge, and the owner can ask for anything; when the job is bigger than this room, use whatever tool it "
-            "needs or hand off.")
-
-
-def tool_names(room_id: str | None) -> tuple[str, ...]:
-    """The tools the open room's agent always keeps on hand (empty when no room is open)."""
-    room = ROOMS.get(room_id or "")
-    return room.tools if room else ()

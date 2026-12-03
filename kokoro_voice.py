@@ -20,7 +20,9 @@ PACKAGE = "kokoro-int8-multi-lang-v1_0"
 PACKAGE_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{PACKAGE}.tar.bz2"
 DOWNLOAD_MB = 132
 # Speaker IDs in this package (from its model metadata).
-SPEAKERS = {"heart": 3, "bella": 2, "emma": 21}
+# heart/bella/emma: Nova. The rest: the Roommasters' own voices (roommasters.DEFAULT_VOICES).
+SPEAKERS = {"heart": 3, "bella": 2, "emma": 21, "nova": 7, "sky": 10, "michael": 16, "onyx": 17, "puck": 18,
+            "george": 26}
 _REQUIRED = ("model.int8.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-zh.txt", "espeak-ng-data", "dict")
 
 _engine = None
