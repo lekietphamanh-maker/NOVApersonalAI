@@ -167,6 +167,7 @@ export function createHoloTools({ objects, project, screenToWorld, view, getFocu
     object.userData.flight = null;
     object.userData.path = null;
     pointer.grab.tracker = createThrowTracker();
+    pointer.grab.tracker.add(performance.now() / 1000, object.position);  // where it started, even if no frame runs before the release
     if (record.armed && !record.recorder) {
       record.recorder = createRecorder();
       record.object = object;

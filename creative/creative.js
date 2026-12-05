@@ -350,7 +350,12 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   startGrab(mouse);
 });
 addEventListener("pointermove", (event) => { mouse.point = { x: event.clientX, y: event.clientY }; });
-addEventListener("pointerup", () => { if (mouse.pinching) { mouse.pinching = false; endGrab(mouse); } });
+addEventListener("pointerup", () => {
+  if (!mouse.pinching) return;
+  applyGrabs();  // a fling and its release can land between two frames: follow the pointer first, or a throw reads as still
+  mouse.pinching = false;
+  endGrab(mouse);
+});
 renderer.domElement.addEventListener("wheel", (event) => {
   const target = mouse.grab?.object ?? focus;
   if (target) target.scale.setScalar(THREE.MathUtils.clamp(target.scale.x * Math.exp(-event.deltaY * 0.001), 0.2, 6));

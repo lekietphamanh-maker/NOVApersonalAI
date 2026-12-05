@@ -108,13 +108,15 @@ class CreativePageTests(unittest.TestCase):
                 center = page.evaluate("""(() => { const o = window.creative.objects[0]; const v = o.position.clone();
                     v.project(window.creative.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()""")
 
-                # throw: grab with the mouse, fling right, let go
-                # (headless WebGL draws a few frames a second and each move waits for one: big steps make a fast fling)
+                # throw: grab with the mouse, then fling right and let go between two frames (a fast PC's quick flick)
                 page.mouse.move(*center)
                 page.mouse.down()
                 page.wait_for_timeout(100)
-                for step in range(1, 5):
-                    page.mouse.move(center[0] + step * 200, center[1] - step * 20)
+                page.evaluate("""([x, y]) => {
+                    for (let step = 1; step <= 4; step++)
+                        dispatchEvent(new PointerEvent("pointermove", { clientX: x + step * 200, clientY: y - step * 20 }));
+                    dispatchEvent(new PointerEvent("pointerup", { clientX: x + 800, clientY: y - 80 }));
+                }""", center)
                 page.mouse.up()
                 page.wait_for_timeout(50)
                 self.assertEqual(state()["flying"], 1, "a fast release throws it")
