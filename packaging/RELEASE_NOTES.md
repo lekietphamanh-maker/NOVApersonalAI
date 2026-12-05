@@ -1,3 +1,27 @@
+## New in v2.19.0
+
+**Roommasters: six independent AIs live in Nova**
+- Each room's agent is now its own AI: **Dia**, **Memo**, **Geo**, **Iris**, **Faba** and **Max** each have their own name, voice, brain, conversation and notebook, and strictly their own functions. They share Nova's knowledge (second brain, what you asked her to remember, priming notes). Nova is the core who connects them.
+- **Nova hands each job to the right one**: from home, "fastest route to the airport" goes to Geo, "what's on my calendar" to Dia, each answering in their own voice. Switch it off in any room's **Brain & voice**.
+- **Their own brain**: in each room, **Brain & voice** picks how that Roommaster thinks: Nova's brain, this PC only (with its own model, e.g. a coder model for Faba), **Auto** (balanced: this PC for everyday questions, online for hard ones) or its own online brain (any API key or signed-in agent). Personal and private questions still stay on your PC.
+- **Their own voice**: Dia (Sky), Memo (George), Geo (Michael), Iris (Nova), Faba (Puck), Max (Onyx), all from the natural voice you already have. Change each in Brain & voice.
+- **Their own notebook** in your vault (`rooms/<Name>.md`): "Memo, keep a note that I like short summaries." Only the model on your PC reads it.
+
+**Links: Roommasters solve it together, on one screen**
+- "**Dia, bring Geo in** and plan my morning", or "Memo and Faba, turn my notes into a script". The screen splits: both avatars with a beam between them, each one's live steps, and a shared board. The helper does its part with its own functions, posts it and says one line in its own voice; then the lead answers you.
+- A Roommaster can also bring another in by itself mid-answer when it needs functions that aren't its own.
+- The link stays until you say "**end the link**" or "that's all", or press End link.
+
+**Dia's room, redesigned (first of six, for review)**
+- Her avatar shows what she's doing: breathing when idle, pulsing while you talk, a spinning ring while she thinks, waves while she speaks. Her mind stream (left) shows each function as she runs it; her workspace (right) shows weather, what's next, tasks and headlines; your conversation with her runs along the bottom. The other rooms keep their current look until this design is approved.
+
+**AI Priming**
+- One note per recurring job in your vault's `priming/` folder names the notes that job needs. Say the job's phrase ("weekly review") and the model on your PC reads them first; that turn stays on your PC. "Make a priming note for my client calls" creates one.
+
+**Fixes**
+- The orbit rooms keep clear of the Nova orb on every window size.
+- "Turn off the camera, what's the weather?" now closes the camera and answers.
+
 ## New in v2.18.0
 
 **Rooms: Nova's home is now six orbiting agents**
