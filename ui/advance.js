@@ -163,6 +163,7 @@ export function createAdvance(root, { act, openLibrary, openSkills, ask, toast, 
   root.querySelector("#adv-widgets-edit").onclick = () => { editing = !editing; drawWidgets(); };
   root.querySelector("#adv-skills-all").onclick = () => openSkills();
   root.querySelector("#adv-library-all").onclick = () => openLibrary(null);
+  root.querySelector("#adv-exit").onclick = () => act("advance", { on: false });
   root.querySelector("#adv-app-form").onsubmit = async (event) => {
     event.preventDefault();
     const form = event.target;

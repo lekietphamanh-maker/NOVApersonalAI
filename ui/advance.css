@@ -96,3 +96,4 @@ button.adv-card:hover, button.adv-card:focus-visible { transform: none; border-c
 /* Sentry: one quiet crimson edge marks the security row, nothing louder. */
 .adv-section.sentry { border-left: 2px solid rgba(var(--accent-rgb), 0.65); padding-left: 14px; margin-left: -2px; }
 .adv-section.sentry h3 { color: var(--accent); }
+.adv-exit { margin-left: auto; flex: none; }

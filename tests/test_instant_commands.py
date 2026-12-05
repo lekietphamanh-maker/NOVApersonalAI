@@ -24,6 +24,15 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(quick.match("cancel the timer").tool, "cancel_timer")
         self.assertIsNone(quick.match("set a timer for 900 hours"))
 
+    def test_max_mode_on_and_off(self) -> None:
+        for said in ("turn off max mode", "turn max mode off", "exit max mode", "max mode off",
+                     "close the max mode", "turn off advanced mode"):
+            self.assertEqual(quick.match(said), quick.Instant("advance", {"on": False}), said)
+        for said in ("turn on max mode", "max mode", "enter max mode", "advance mode on"):
+            self.assertEqual(quick.match(said), quick.Instant("advance", {"on": True}), said)
+        self.assertEqual(quick.match("open max").tool, quick.match("open the max room").tool)
+        self.assertNotEqual(quick.match("open max").tool, "advance")
+
     def test_sound_music_time_and_apps(self) -> None:
         self.assertEqual(quick.match("turn it down a lot").arguments, {"action": "volume_down", "times": 10})
         self.assertEqual(quick.match("louder please").arguments["action"], "volume_up")

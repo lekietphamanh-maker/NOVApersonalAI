@@ -110,8 +110,8 @@ def match(prompt: str) -> Instant | None:
     if re.fullmatch(r"(?:what(?:'s| is) (?:the date|today'?s date|the date today)|what day is (?:it|today)"
                     r"|what(?:'s| is) today)", text):
         return Instant("date")
-    advance = re.fullmatch(r"(?:(?:turn|switch) (?P<a>on|off) )?(?:the )?advanced? mode(?: (?P<b>on|off))?"
-                           r"|(?P<c>open|start|enter|exit|leave|close|stop) (?:the )?advanced? mode", text)
+    advance = re.fullmatch(r"(?:(?:turn|switch) (?:(?P<a>on|off) )?)?(?:the )?(?:advanced?|max) mode(?: (?P<b>on|off))?"
+                           r"|(?P<c>open|start|enter|exit|leave|close|stop) (?:the )?(?:advanced?|max) mode", text)
     if advance:
         word = advance["a"] or advance["b"] or advance["c"] or "on"
         return Instant("advance", {"on": word in ("on", "open", "start", "enter")})
