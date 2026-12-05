@@ -21,6 +21,7 @@ from memory import Memory, default_database_path
 from plain_text import without_emoji
 from calendar_tools import CALENDAR_TOOLS
 from drive_tools import DRIVE_TOOLS
+from edge0_local import LABEL as EDGE0_LABEL, Edge0, Edge0Busy
 import instant_commands
 import roommasters
 from roommasters import RoomMemory
@@ -361,6 +362,7 @@ class Agent:
         self._fallback = ""    # why Claude couldn't answer this turn
         self._think_now = False  # the local model reasons before this answer (hard questions)
         self._can_think = True   # False once the model says it can't
+        self.edge0: Edge0 | None = None  # Edge0 on this PC answers local turns when the owner turned it on (edge0_local.py)
 
     def check_ready(self) -> None:
         """Verify the Ollama API and selected model exist; never downloads a model."""
@@ -387,6 +389,10 @@ class Agent:
     def _chat_once(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], model: str | None = None,
                    on_text: Callable[[str], None] | None = None) -> dict[str, Any]:
         sink = on_text or self.on_text
+        if model is None and self.edge0 is not None:
+            answer = self._edge0_chat(messages, tools, sink)
+            if answer is not None:
+                return answer
         if model is not None:  # an Ollama Cloud model: its settings are Ollama's
             payload = {"model": model, "messages": messages, "tools": tools, "stream": sink is not None}
             if sink is None:
@@ -416,6 +422,27 @@ class Agent:
                 self._can_think = False
                 return self._chat_once(messages, tools, on_text=on_text)
             raise
+
+    def _edge0_chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+                    sink: Callable[[str], None] | None) -> dict[str, Any] | None:
+        """Edge0's answer, or None when it can't take this call and Ollama answers instead. Once Edge0 has spoken part
+        of the answer, a failure is the turn's error: Ollama starting over would say it twice."""
+        spoken: list[str] = []
+        def speak(piece: str) -> None:
+            spoken.append(piece)
+            sink(piece)
+        try:
+            answer = self.edge0.chat(messages, tools, self._think_now, speak if sink is not None else None)
+        except Edge0Busy as exc:
+            if spoken:
+                raise OllamaError(f"Edge0 stopped mid-answer: {exc}") from exc
+            self.turn_stats["edge0_skipped"] = str(exc)
+            return None
+        self.turn_stats["engine"] = EDGE0_LABEL
+        return answer
+
+    def _local_name(self) -> str:
+        return EDGE0_LABEL if self.edge0 is not None and self.edge0.alias else self.model
 
     @staticmethod
     def _recent_window(messages: list[dict[str, Any]], turn_start: int, keep: int = KEPT_WORK_MESSAGES) -> list[dict[str, Any]]:
@@ -943,7 +970,7 @@ class Agent:
         """This turn belongs to that Roommaster: its own thread, brain and voice; Nova's own when room is None. The
         previous state comes back afterwards, so a Roommaster can bring another in mid-turn."""
         saved = (self.turn_room, self._linked, self.memory, self.model, self.cloud, self.free_cloud, self.auto_route,
-                 self.on_text)
+                 self.on_text, self.edge0)
         try:
             self.turn_room, self._linked = room, linked
             if room is not None:
@@ -955,11 +982,11 @@ class Agent:
             yield
         finally:
             (self.turn_room, self._linked, self.memory, self.model, self.cloud, self.free_cloud, self.auto_route,
-             self.on_text) = saved
+             self.on_text, self.edge0) = saved
 
     def _use_room_brain(self, brain: roommasters.RoomBrain) -> None:
         if brain.model:
-            self.model = brain.model
+            self.model, self.edge0 = brain.model, None  # the model this Roommaster was given, on Ollama
         if brain.mode == "local":
             self.cloud, self.free_cloud, self.auto_route = None, None, False
         elif brain.mode in ("auto", "online"):
@@ -1151,7 +1178,7 @@ class Agent:
                 if answer is not None:
                     return answer
             # Couldn't be reached before saying anything: the local model answers this turn.
-        self._tell_brain(self.model, why if brain == "local" else self._fallback)
+        self._tell_brain(self._local_name(), why if brain == "local" else self._fallback)
         history = fit([{key: value for key, value in message.items() if key not in ("private", "brain")}
                        for message in self.memory.recent_messages(limit=24)],
                       min(MAX_HISTORY_CHARS, LOCAL_HISTORY_CHARS * max(1, self.num_ctx // 8192)))

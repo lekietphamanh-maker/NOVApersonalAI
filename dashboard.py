@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import atexit
 import threading
 import time
 import tkinter as tk
@@ -37,6 +38,7 @@ data_folder.unify()
 import app_window
 import claude_expert
 import cloud_brain
+import edge0_local
 import daily_brief
 import gmail_tools
 import calendar_tools
@@ -566,6 +568,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self._apply_pc_sync()
         self._apply_knowledge()
         self._apply_claude()
+        self._apply_edge0()
         self._apply_free_cloud()
         self._apply_telegram()
         self._google_mcp_apply()
@@ -826,7 +829,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                "world", "claude_connectors", "google_mcp", "node_path", "route",
                "knowledge_catalog", "knowledge_download", "knowledge_remove", "notes_index", "keep_city",
                "obs_password", "lab_view", "rea_view", "rea_start", "rea_open", "rea_fit_add", "rea_pick",
-               "tune_now", "auto_tune", "cloud_fallback", "api_brain_add", "api_brain_use", "api_brain_remove",
+               "tune_now", "auto_tune", "cloud_fallback", "edge0", "api_brain_add", "api_brain_use", "api_brain_remove",
                "api_brain_models", "cloud_agent_use", "cloud_agent_install", "cloud_agent_connect", "skills_board", "shannon_view", "shannon_start", "shannon_stop", "shannon_open", "shannon_fix", "shannon_pick", "galaxy_data", "update_now", "google_pick_client",
                "rea_report_text", "shannon_report_text", "room", "iris_camera", "roommaster", "roommasters_delegate",
                "link_end"}
@@ -2259,6 +2262,46 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                         "below (until then the AI on this PC answers).", "info")
         return None
 
+    # ---------- Edge0: the 35B on this PC, in place of Ollama for local turns (edge0_local.py) ----------
+
+    def _act_edge0(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        saved = edge0_local.Settings.from_saved(self.settings.get("edge0"))
+        wanted = edge0_local.Settings.from_saved({**saved.as_dict(), **{key: args[key] for key in
+                                                  ("on", "exe", "model_dir", "device") if key in args}})
+        problem = wanted.problem() if wanted.on else ""
+        if problem:
+            return {"ok": False, "error": problem}
+        self._save_setting("edge0", wanted.as_dict())
+        self._apply_edge0()
+        return None
+
+    def _apply_edge0(self) -> None:
+        wanted = edge0_local.Settings.from_saved(self.settings.get("edge0"))
+        old = self.agent.edge0
+        if old is not None and old.settings != wanted:
+            old.stop()
+        if not wanted.on or USB:
+            self.agent.edge0 = None
+            self._update(edge0={**wanted.as_dict(), "status": "off"})
+            return
+        engine = old if old is not None and old.settings == wanted else edge0_local.Edge0(wanted)
+        self.agent.edge0 = engine  # every call checks it is up and falls back to Ollama when it isn't
+        self._update(edge0={**wanted.as_dict(), "status": "starting" if wanted.exe else "checking"})
+
+        def start() -> None:
+            try:
+                engine.start()
+            except edge0_local.Edge0Busy as exc:
+                self._update(edge0={**wanted.as_dict(), "status": f"error: {exc}"})
+                return
+            if engine.process is not None:
+                atexit.register(engine.stop)
+            ready = engine.ready()
+            self._update(edge0={**wanted.as_dict(), "alias": engine.alias,
+                                "status": "ready" if ready else f"not running at {engine.base_url}"})
+
+        threading.Thread(target=start, name="NovaEdge0", daemon=True).start()
+
     def _act_privacy(self, args: dict[str, Any]) -> None:
         private = "personal" if args.get("private") == "personal" else "secrets"
         self._save_setting("private_topics", private)
@@ -2393,6 +2436,13 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                 status = (self.state.get("free_cloud") or {}).get("status", "")
                 add(id="ollama_signin", name="Ollama sign-in", why="For Ollama Cloud, Nova's chosen brain (free account).",
                     size="", done=status == "ready", action={"name": "free_cloud_signin", "args": {}})
+        if not USB:
+            add(id="edge0", name="Edge0 35B (optional local brain)", why="A 35B model in about 3.5 GB of RAM. Build "
+                "edge0-infer (cmake --preset windows), download and convert the model with its asset tools, then set both "
+                "paths in Settings → Nova's brain. Turn on Windows Developer Mode first: the converter makes symlinks.",
+                size="42 GB free to convert, 22 GB kept", optional=True, focus="#edge0-exe",
+                url="https://github.com/Edge0-AI/Edge0/blob/main/edge0-infer/docs/getting-started.md",
+                done=(self.state.get("edge0") or {}).get("status") == "ready" or None)
         add(id="bughunter", name="BugHunter skills", why="Bug-hunting skills for Nova's Claude Code (web-app set). The "
             "full arsenal is in Advance mode.", size="about 9 MB", optional=True,
             done=self._bughunter_state()["installed"] or None, action={"name": "bughunter_install", "args": {}})

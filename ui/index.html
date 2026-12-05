@@ -827,6 +827,14 @@
       </select>
       <label class="field-label">Who answered recently</label>
       <ul id="answers" class="memory-list answers"></ul>
+      <h3>Edge0 on this PC</h3>
+      <p class="muted small" id="edge0-info"></p>
+      <label class="check"><input type="checkbox" id="edge0-on"> Edge0 35B answers the questions that stay on this PC (Ollama answers when Edge0 is busy or off)</label>
+      <input id="edge0-exe" class="field" maxlength="400" placeholder="edge0-infer.exe, so Nova starts it (optional)" autocomplete="off" spellcheck="false">
+      <input id="edge0-model" class="field" maxlength="400" placeholder="Converted model folder, the one with model.json" autocomplete="off" spellcheck="false">
+      <div class="row"><select id="edge0-device" class="field" aria-label="Edge0 runs on">
+          <option value="cpu">Processor (CPU)</option><option value="vulkan">Graphics card (Vulkan build)</option></select>
+        <button class="box" id="edge0-save" type="button">Save</button></div>
       <h3>API brain</h3>
       <p class="muted small" id="claude-info"></p>
       <ul class="memory-list brain-list" id="api-list" aria-label="Your API brains"></ul>

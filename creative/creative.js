@@ -13,6 +13,7 @@ import { LENSES, LENS_NAMES, createKissCam, createLensRenderer } from "./lenses.
 import { describeCameraError, requestCamera } from "./camera.js";
 import { createHandMusicInstrument, createZoneEngine } from "./handmusic.js";
 import { HandMusicSynth, VOICES } from "./handmusic-audio.js";
+import { createDistanceBaseline, eyeFromHead, screenHalfSize, windowFrustum } from "./window3d.js";
 
 // Holograms take Nova's color, passed as #accent=r, g, b; gold by default.
 const ACCENT_RGB = (() => {
@@ -813,10 +814,39 @@ function drawObjects(now) {
   }
 }
 
+// Window 3D (default): the screen is a window and the holograms sit behind it, seen from where your eyes are.
+// Off: the old orbit, the camera circling the holograms a little as your head moves.
+let windowView = (() => { try { return localStorage.getItem("nova-window-3d") !== "off"; } catch { return true; } })();
+const distanceBaseline = createDistanceBaseline();
+let smoothedFaceWidth = 0;
+
+function setWindowView(on) {
+  windowView = on;
+  try { localStorage.setItem("nova-window-3d", on ? "on" : "off"); } catch { /* private window: not remembered */ }
+  const button = document.getElementById("window3d");
+  button.classList.toggle("on", on);
+  button.textContent = on ? "3D: Window" : "3D: Orbit";
+  if (!on) camera.updateProjectionMatrix();  // back to the plain, centred frustum
+}
+
 function updateParallax() {
-  // Move the virtual camera with your head, so objects shift like real ones in front of you.
-  camera.position.set(head.x * 4, -head.y * 3, 8);
-  camera.lookAt(0, 0, 0);
+  if (!windowView) {
+    camera.position.set(head.x * 4, -head.y * 3, 8);
+    camera.lookAt(0, 0, 0);
+    return;
+  }
+  if (faceWidth > 0) {
+    distanceBaseline.add(faceWidth);
+    smoothedFaceWidth = smoothedFaceWidth ? smoothedFaceWidth + (faceWidth - smoothedFaceWidth) * 0.15 : faceWidth;
+  }
+  const half = screenHalfSize(camera.fov, camera.aspect);
+  const eye = eyeFromHead(head, smoothedFaceWidth, distanceBaseline.value, half);
+  const frustum = windowFrustum(eye, half, camera.near);
+  camera.position.set(eye.x, eye.y, eye.z);
+  camera.rotation.set(0, 0, 0);  // straight through the screen: the frustum leans, not the camera
+  camera.updateMatrixWorld();
+  camera.projectionMatrix.makePerspective(frustum.left, frustum.right, frustum.top, frustum.bottom, camera.near, camera.far);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
 // ---------- lenses, photo booth and kiss cam (camera ideas from github.com/tigrisli/curious-machines) ----------
@@ -1100,6 +1130,8 @@ document.querySelectorAll("[data-shape]").forEach((button) => button.addEventLis
 document.getElementById("explode").addEventListener("click", () => setExplode(focus, !(focus?.userData.explodeTarget)));
 document.getElementById("style").addEventListener("click", () => applyStyle());
 applyStyle(style);
+document.getElementById("window3d").addEventListener("click", () => setWindowView(!windowView));
+setWindowView(windowView);
 document.getElementById("clear").addEventListener("click", () => runCommand({ action: "clear" }));
 document.getElementById("toggle-help").addEventListener("click", () => { document.getElementById("help").hidden ^= true; });
 document.getElementById("exit").addEventListener("click", exitCreative);
@@ -1124,6 +1156,7 @@ addEventListener("keydown", (event) => {
   if (event.key >= "1" && event.key <= "6") addShape(shapes[Number(event.key) - 1]);
   else if (event.key.toLowerCase() === "e") setExplode(focus, !(focus?.userData.explodeTarget));
   else if (event.key.toLowerCase() === "w") applyStyle();
+  else if (event.key.toLowerCase() === "h") setWindowView(!windowView);
   else if (event.key.toLowerCase() === "c") runCommand({ action: "clear" });
   else if (event.key === " ") { event.preventDefault(); startPhoto(); }
   else if (event.key.toLowerCase() === "l") setLens(LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length]);

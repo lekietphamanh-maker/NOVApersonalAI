@@ -533,6 +533,7 @@ function render() {
   renderCapabilities();
   renderDiscover();
   renderClaude();
+  renderEdge0();
   renderFreeCloud();
   renderAccent();
   renderAdvance();
@@ -1010,6 +1011,19 @@ function renderFreeCloud() {
     : !free.on ? "Free with an Ollama account: a much larger open model on Ollama's servers. Ollama limits free use per session and per week. Choose Ollama Cloud above to use it."
     : `${free.model} answers ${when}. Status: ${free.status || "checking..."}.`
       + (free.status && free.status !== "ready" && /sign in/.test(free.status) ? " Sign in once with your Ollama account (free at ollama.com)." : "");
+}
+
+function renderEdge0() {
+  const edge0 = state.edge0 || {};
+  $("#edge0-on").checked = Boolean(edge0.on);
+  for (const [id, key] of [["#edge0-exe", "exe"], ["#edge0-model", "model_dir"], ["#edge0-device", "device"]])
+    if (document.activeElement !== $(id)) $(id).value = edge0[key] || (key === "device" ? "cpu" : "");
+  const status = edge0.status || "off";
+  $("#edge0-info").textContent = status === "off"
+    ? "Edge0 runs a 35B model in about 3.5 GB of RAM by reading its experts from disk. Build edge0-infer and convert the model (Settings → Downloads → Edge0), then turn it on here."
+    : status === "ready" ? `Ready: ${edge0.alias || "edge0"} answers on this PC; nothing leaves it.`
+    : status === "starting" ? "Starting edge0-infer: the 35B takes a minute or two to load."
+    : `Edge0: ${status}. Ollama answers until it is running.`;
 }
 
 function renderModel() {
@@ -2094,6 +2108,12 @@ $("#brain-choice").onchange = async (event) => {
   if (result.ok === false || result.cancelled) render(); // not changed: show the brain still in use
 };
 $("#private-topics").onchange = (event) => act("privacy", { private: event.target.value });
+const edge0Fields = () => ({ exe: $("#edge0-exe").value.trim(), model_dir: $("#edge0-model").value.trim(), device: $("#edge0-device").value });
+$("#edge0-on").onchange = async (event) => {
+  const result = await act("edge0", { on: event.target.checked, ...edge0Fields() });
+  if (result && result.ok === false) render();
+};
+$("#edge0-save").onclick = () => act("edge0", edge0Fields());
 $("#api-provider").onchange = providerChanged;
 $("#api-load-models").onclick = async () => {
   const result = await act("api_brain_models", { provider: $("#api-provider").value, base_url: $("#api-base").value, key: $("#api-key").value });
