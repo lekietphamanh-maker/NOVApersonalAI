@@ -2433,6 +2433,11 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                 add(id="node", name="Node.js (LTS)", why="Runs REA for reverse engineering, and the bridge Claude Desktop "
                     "uses to reach Nova's Gmail and Drive.", size="about 30 MB", optional=True, url="https://nodejs.org/en/download",
                     done=node_runtime.find(str(self.settings.get("node_path") or "")) is not None)
+            if self.settings.get("reverse_on"):
+                add(id="rae", name="RAE · site → API client", why="Rea's second engine: turns a website into a "
+                    f"ready-to-run API client. Install: {reverse_engineering.RAE_INSTALL}", size="about 60 MB",
+                    optional=True, url="https://github.com/kalil0321/reverse-api-engineer",
+                    done=reverse_engineering.find_rae() is not None)
             if brain_choice == "free":
                 status = (self.state.get("free_cloud") or {}).get("status", "")
                 add(id="ollama_signin", name="Ollama sign-in", why="For Ollama Cloud, Nova's chosen brain (free account).",
@@ -3261,6 +3266,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             "vscode": (READY, "") if (shutil.which("code") or shutil.which("code.cmd")) else (SETUP, "VS Code's code command"),
             "reverse": (OFF, "REA screen") if not self.settings.get("reverse_on") else
                        ((SETUP, reverse_problem) if reverse_problem else (READY, "")),
+            "rae": (OFF, "REA screen") if not self.settings.get("reverse_on") else
+                   ((SETUP, "Downloads → RAE") if reverse_engineering.find_rae() is None else (READY, "")),
             "shannon": (READY, "checks WSL, Docker and the key when it runs") if self.settings.get("shannon_consented")
                        else (SETUP, "SHANNON screen; needs WSL2, Docker Desktop and an API key"),
             "telegram": on(self.settings.get("telegram_on"), "SETTINGS → Telegram"),
@@ -3619,10 +3626,13 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             answer = self._act_reverse_toggle({"on": True, "consented": args.get("consented")})
             if answer:
                 return answer
-        problem = self.reverse.problem()
+        engine = "rae" if args.get("engine") == "rae" else "rea"
+        if engine == "rae" and not reverse_engineering.is_web_address(target):
+            return {"ok": False, "error": "RAE captures a website's API: give it a web address (https://…)."}
+        problem = self.reverse.problem(engine)
         if problem:
-            return {"ok": False, "error": f"Can't run Rea here: {problem}."}
-        self.reverse.start(target, " ".join(str(args.get("goal") or "").split())[:300])
+            return {"ok": False, "error": f"Can't run {engine.upper()} here: {problem}."}
+        self.reverse.start(target, " ".join(str(args.get("goal") or "").split())[:300], engine)
         return None
 
     def _act_rea_pick(self, args: dict[str, Any]) -> dict[str, Any]:

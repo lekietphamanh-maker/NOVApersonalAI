@@ -15,6 +15,7 @@ import { createHandMusicInstrument, createZoneEngine } from "./handmusic.js";
 import { HandMusicSynth, VOICES } from "./handmusic-audio.js";
 import { createDistanceBaseline, eyeFromHead, screenHalfSize, windowFrustum } from "./window3d.js";
 import { PALM_MENU, createPalmHold, handSilhouette, isOpenPalm, objectAnchor, palmAnchor, palmCenter } from "./holoar.js";
+import { createHoloTools } from "./holotools.js";
 
 // Holograms take Nova's color, passed as #accent=r, g, b; gold by default.
 const ACCENT_RGB = (() => {
@@ -49,8 +50,10 @@ scene.add(rimLight);
 const objects = []; // top-level groups the user can grab
 let focus = null;   // the object last touched; explode acts on it
 
-// Two looks: "wire" (glowing edges over faint faces with scan lines, the default) and "solid" (lit, glassy surfaces).
-const STYLES = ["wire", "solid"];
+// Three looks: "wire" (glowing edges over faint faces with scan lines, the default), "solid" (lit, glassy surfaces) and
+// "particles" (a cloud of glowing points over the surface; a fist pulls them in, an open palm lets them go).
+const STYLES = ["wire", "solid", "particles"];
+const STYLE_NAMES = { wire: "Wireframe", solid: "Solid", particles: "Particles" };
 let style = (() => { try { return STYLES.includes(localStorage.getItem("nova-holo-style")) ? localStorage.getItem("nova-holo-style") : "wire"; } catch { return "wire"; } })();
 const holoTime = { value: 0 };
 const EDGE_ANGLE = 26; // degrees: only real creases become lines, not every triangle
@@ -78,7 +81,7 @@ function wireMaterial(color = CYAN) {
 }
 
 function hologramMaterial(color = CYAN) {
-  return style === "wire" ? wireMaterial(color) : solidMaterial(color);
+  return style === "solid" ? solidMaterial(color) : wireMaterial(color);
 }
 
 function edgeMaterial() {
@@ -99,11 +102,11 @@ function hologramMesh(geometry, color) {
 
 /** Every hologram (and loaded model) in the current look; a model's own materials come back in "solid". */
 function applyStyle(next) {
-  style = STYLES.includes(next) ? next : style === "wire" ? "solid" : "wire";
+  style = STYLES.includes(next) ? next : STYLES[(STYLES.indexOf(style) + 1) % STYLES.length];
   try { localStorage.setItem("nova-holo-style", style); } catch { /* private window: the look just isn't remembered */ }
   document.getElementById("scene").classList.toggle("glow", style === "wire");
   const button = document.getElementById("style");
-  if (button) button.textContent = style === "wire" ? "Look: Wireframe" : "Look: Solid";
+  if (button) button.textContent = `Look: ${STYLE_NAMES[style]}`;
   for (const object of objects) {
     object.traverse((node) => {
       if (!node.isMesh) return;
@@ -115,8 +118,10 @@ function applyStyle(next) {
       if (lines) {
         lines.visible = style === "wire" || node.userData.holoColor !== undefined;
         lines.material = edgeMaterial();
+        if (node.userData.pickedColor) lines.material.color.set(node.userData.holoColor);  // a colour from the wheel stays
       }
     });
+    holoTools.syncLook(object);
   }
 }
 
@@ -165,6 +170,7 @@ function addObject(group, name) {
   scene.add(group);
   objects.push(group);
   focus = group;
+  holoTools.syncLook(group);
   return group;
 }
 
@@ -245,6 +251,8 @@ function screenToWorld(point, depth) {
 }
 
 const grabRadius = () => Math.max(140, view.height * 0.16);
+const holoTools = createHoloTools({ objects, project, screenToWorld, view, getFocus: () => focus, getStyle: () => style,
+  accent: ACCENT_RGB });
 const overTrash = (point) => {
   const box = trash.getBoundingClientRect();
   return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
@@ -257,6 +265,7 @@ const DOUBLE_PINCH_MS = 450;
 
 function startGrab(pointer) {
   if (orb.open && Math.hypot(pointer.point.x - orb.x, pointer.point.y - orb.y) < orb.ring + orb.size) return;
+  if (holoTools.grabSpecial(pointer)) return;  // edit mode: a corner handle or the colour wheel
   const candidates = objects.map((object) => ({ object, ...project(object.position) }));
   const hit = pickNearest(pointer.point, candidates, grabRadius());
   if (!hit) return;
@@ -278,12 +287,14 @@ function startGrab(pointer) {
   }
   pointer.grab = { object, offset: { x: pointer.point.x - hit.x, y: pointer.point.y - hit.y },
     startPalm: pointer.palm, startZ: object.position.z, startRoll: pointer.roll, startRotationZ: object.rotation.z };
+  holoTools.grabbed(pointer, object);
 }
 
 function endGrab(pointer) {
-  const object = pointer.grab?.object;
+  const grab = pointer.grab, object = grab?.object;
   pointer.grab = null;
   if (!object) return;
+  if (holoTools.released(pointer, grab, performance.now() / 1000)) return;  // a corner or the colour wheel
   const pair = object.userData.pair;
   if (pair) {
     object.userData.pair = null;
@@ -299,6 +310,7 @@ function applyGrabs() {
     const grab = pointer.grab;
     if (!grab || !objects.includes(grab.object)) continue;
     const object = grab.object;
+    if (grab.special) { holoTools.applySpecial(pointer); continue; }
     const pair = object.userData.pair;
     if (pair) {
       if (pointer !== pair.first) continue;
@@ -311,8 +323,9 @@ function applyGrabs() {
     const depth = THREE.MathUtils.clamp(grab.startZ + (pointer.palm / grab.startPalm - 1) * 5, -5, 3.5);
     object.position.copy(screenToWorld({ x: pointer.point.x - grab.offset.x, y: pointer.point.y - grab.offset.y }, depth));
     object.rotation.z = grab.startRotationZ - angleDelta(grab.startRoll, pointer.roll);
+    holoTools.moved(pointer, object, performance.now() / 1000);
   }
-  trash.classList.toggle("armed", [...pointers.values()].some((p) => p.grab && !p.grab.object.userData.pair && overTrash(p.point)));
+  trash.classList.toggle("armed", [...pointers.values()].some((p) => p.grab && !p.grab.special && !p.grab.object.userData.pair && overTrash(p.point)));
 }
 
 function swipeToSpin(pointer, dt) {
@@ -1190,6 +1203,7 @@ function drawHud(now) {
   drawCountdown(now);
   drawHandMusicZones();
   drawPalmMenu(now);
+  holoTools.draw(hudContext, now, pointers);
   hudContext.lineWidth = 2;
   for (const [key, pointer] of pointers) {
     if (key === "mouse" || !pointer.screen) continue;
@@ -1244,6 +1258,7 @@ function frame(now) {
   updatePhoto(now);
   applyGrabs();
   updateAnchor(dt);
+  holoTools.update(now / 1000, dt, pointers, trackedHands());
   updateObjects(dt);
   updateParallax();
   renderer.render(scene, camera);
@@ -1289,6 +1304,11 @@ function runCommand(command) {
   else if (command.action === "anchor") setAnchor(command.target === "off" ? null : command.target === "object" ? "object" : "palm");
   else if (command.action === "window_3d") setWindowView(command.on !== false);
   else if (command.action === "hand_occlusion") setOcclusion(command.on !== false);
+  else if (command.action === "edit") holoTools.setEdit(command.on !== false);
+  else if (command.action === "record") { if (!holoTools.state.recording) holoTools.toggleRecord(); }
+  else if (command.action === "stop_loop") holoTools.stopLoops();
+  else if (command.action === "implode") holoTools.setWell(focus, true);
+  else if (command.action === "restore") holoTools.setWell(focus, false);
   else if (command.action === "label") {
     scanLabel = { text: command.text, box: scanLabel?.box ?? snapshotBox().box, at: performance.now() };
   }
@@ -1313,6 +1333,8 @@ document.getElementById("window3d").addEventListener("click", () => setWindowVie
 setWindowView(windowView);
 document.getElementById("anchor").addEventListener("click", () => setAnchor(holoAr.anchor ? null : "palm"));
 document.getElementById("occlusion").addEventListener("click", () => setOcclusion(!holoAr.occlusion));
+document.getElementById("edit").addEventListener("click", () => holoTools.setEdit(!holoTools.state.edit));
+document.getElementById("record").addEventListener("click", () => holoTools.toggleRecord());
 document.getElementById("clear").addEventListener("click", () => runCommand({ action: "clear" }));
 document.getElementById("toggle-help").addEventListener("click", () => { document.getElementById("help").hidden ^= true; });
 document.getElementById("exit").addEventListener("click", exitCreative);
@@ -1340,6 +1362,8 @@ addEventListener("keydown", (event) => {
   else if (event.key.toLowerCase() === "h") setWindowView(!windowView);
   else if (event.key.toLowerCase() === "a") setAnchor(holoAr.anchor ? null : "palm");
   else if (event.key.toLowerCase() === "o") setOcclusion(!holoAr.occlusion);
+  else if (event.key.toLowerCase() === "g") holoTools.setEdit(!holoTools.state.edit);
+  else if (event.key.toLowerCase() === "r") holoTools.toggleRecord();
   else if (event.key.toLowerCase() === "c") runCommand({ action: "clear" });
   else if (event.key === " ") { event.preventDefault(); startPhoto(); }
   else if (event.key.toLowerCase() === "l") setLens(LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length]);
@@ -1370,7 +1394,8 @@ window.creative = { objects, addShape, runCommand, pointers, tracking: false, tr
   get shownObjects() { return shownObjects; }, get detector() { return Boolean(objectDetector); },
   get scanLabel() { return scanLabel; }, get lens() { return lens; }, get kissCamOn() { return kissCamOn; },
   get photo() { return { ...photo }; }, get faces() { return faces.length; }, setLens, startPhoto,
-  get holoAr() { return { anchor: holoAr.anchor, occlusion: holoAr.occlusion, menu: holoAr.menu.open } }, setAnchor };
+  get holoAr() { return { anchor: holoAr.anchor, occlusion: holoAr.occlusion, menu: holoAr.menu.open } }, setAnchor,
+  holoTools, get style() { return style; }, applyStyle, get focus() { return focus; }, camera };
 resize();
 addShape("reactor");
 setOcclusion(holoAr.occlusion);

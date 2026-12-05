@@ -20,6 +20,12 @@ export function isOpenPalm(landmarks) {
   return straight && distance(landmarks[HAND.THUMB_TIP], landmarks[HAND.INDEX_TIP]) / palmSize(landmarks) > 0.5;
 }
 
+/** All four fingertips curled in nearer the wrist than their middle joints: a fist (the particle look's gravity well). */
+export function isFist(landmarks) {
+  const wrist = landmarks[HAND.WRIST];
+  return FINGERS.every(([tip, joint]) => distance(wrist, landmarks[tip]) < distance(wrist, landmarks[joint]));
+}
+
 export function palmCenter(screen) {
   const sum = PALM_POINTS.reduce((total, index) => ({ x: total.x + screen[index].x, y: total.y + screen[index].y }), { x: 0, y: 0 });
   return { x: sum.x / PALM_POINTS.length, y: sum.y / PALM_POINTS.length };

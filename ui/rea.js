@@ -93,7 +93,7 @@ export function createRea(root, { act, onOpenChange }) {
     title.replaceChildren(
       h("span", { class: `rea-live${running ? " on" : ""}` }, running ? "● ANALYSING" : job ? "● REPORT" : "● READY"),
       h("b", {}, job ? job.title : "Rea"),
-      h("small", {}, job ? `${job.target}${job.started ? ` · ${when(job.started)}` : ""}` : "Type an app, file, folder or site above, or say “reverse engineer …”."));
+      h("small", {}, job ? `${job.engine === "rae" ? "RAE · " : ""}${job.target}${job.started ? ` · ${when(job.started)}` : ""}` : "Type an app, file, folder or site above, or say “reverse engineer …”."));
     metrics.replaceChildren(...[["Parts", list.length], ["Findings", findings], ["Links", job?.blueprint?.links?.length || 0],
       ["Fits", job?.fit?.length || 0], ["Steps", steps.length]].map(([label, value]) => h("div", {}, h("small", {}, label), h("b", {}, String(value)))));
     const stage = !job ? -1 : job.status === "done" ? 3 : job.status === "failed" ? -1 : steps.length < 5 ? 0 : steps.length < 15 ? 1 : 2;
@@ -422,8 +422,8 @@ export function createRea(root, { act, onOpenChange }) {
   $("#rea-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const result = await act("rea_start", { target: form.target.value, goal: form.goal.value });
-    if (result.ok !== false) form.reset();
+    const result = await act("rea_start", { target: form.target.value, goal: form.goal.value, engine: form.engine.value });
+    if (result.ok !== false) { const engine = form.engine.value; form.reset(); form.engine.value = engine; }
   });
   const pickInto = async (kind) => {  // the file window: click a file or folder, its path lands in the target box
     const result = await act("rea_pick", { kind });

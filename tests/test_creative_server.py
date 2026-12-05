@@ -161,10 +161,16 @@ class PhotoTests(unittest.TestCase):
         self.assertIn("Unknown anchor", creative_mode.run_tool(self.server, {"action": "anchor", "target": "shoulder"}))
         self.assertIn("hides the holograms", creative_mode.run_tool(self.server, {"action": "hand_occlusion"}))
         self.assertIn("Spun", creative_mode.run_tool(self.server, {"action": "spin"}))
+        self.assertIn("clouds of light", creative_mode.run_tool(self.server, {"action": "style", "style": "particles"}))
+        self.assertIn("corner handle", creative_mode.run_tool(self.server, {"action": "edit"}))
+        self.assertIn("Recording", creative_mode.run_tool(self.server, {"action": "record"}))
+        self.assertIn("knot", creative_mode.run_tool(self.server, {"action": "implode"}))
         threading.Event().wait(0.4)
         self.assertEqual([command for command in seen if command["action"] != "photo"],
                          [{"action": "lens", "lens": "ascii"}, {"action": "kiss_cam", "on": True}, {"action": "kiss_cam", "on": False},
-                          {"action": "anchor", "target": "palm"}, {"action": "hand_occlusion", "on": True}, {"action": "spin"}])
+                          {"action": "anchor", "target": "palm"}, {"action": "hand_occlusion", "on": True}, {"action": "spin"},
+                          {"action": "style", "style": "particles"}, {"action": "edit", "on": True}, {"action": "record"},
+                          {"action": "implode"}])
 
 
 class OpenWindowTests(unittest.TestCase):

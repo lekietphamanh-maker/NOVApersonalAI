@@ -157,6 +157,10 @@ CATALOG: tuple[Entry, ...] = (
           "Claude Code). After a report, Rea flags what would fit Nova — and with your yes, hands it to Nova to study.",
           ("reverse engineer notion.so and tell me how its sync works",), ("reverse_engineer",),
           "reverse", "REA screen (asks you to agree the first time)"),
+    Entry("Labs", "Rea: site → API client", "RAE, Rea's second engine: browses a website in its own headless browser, "
+          "records its traffic and writes a ready-to-run API client. Only sites you're allowed to analyse.",
+          ("capture the API of example.com and write me a client",), ("reverse_engineer",),
+          "rae", "REA screen → engine RAE; install reverse-api-engineer (Downloads)"),
     Entry("Labs", "Shannon: break into your own app", "An AI pentester that proves real holes in your app, with the fix.",
           needs="shannon", where="SHANNON screen; needs WSL2, Docker Desktop and an API key"),
     Entry("Labs", "Trading", "Paper trading only: scan the market for day-trade setups, check the news, time an entry, "

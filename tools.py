@@ -100,14 +100,16 @@ GENERAL_TOOLS: list[dict[str, Any]] = [
           "photo after a 3-2-1 countdown (describe=true when they also ask what's in it), lens: a live camera effect "
           "(normal, pixel, ascii, glitch, slitscan, echo), kiss_cam: two faces in the picture for 3 seconds and it "
           "takes a photo (on=false turns it off), hand_music: play music with the hands, pinch for notes (on=false "
-          "turns it off), style: how holograms look (wire: glowing wireframe, solid), spin: spin the selected hologram, "
+          "turns it off), style: how holograms look (wire: glowing wireframe, solid, particles: clouds of light), spin: spin the selected hologram, "
           "anchor: stand it on the user's open palm (target=palm), above an object they show (target=object) or free it "
           "(target=off), window_3d: head-tracked window view (on=false: orbit view), hand_occlusion: the user's hand "
-          "hides holograms behind it (on=false turns it off). Photos stay on this PC.",
+          "hides holograms behind it (on=false turns it off), edit: reshape the selected hologram from its corners and "
+          "recolour it (on=false finishes), record: the next move the user makes with a hologram loops, stop_loop: stop "
+          "looping, implode / restore: pull the particle look's points into a knot or let them go. Photos stay on this PC.",
           {"action": {"type": "string", "enum": ["open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens",
                                                   "kiss_cam", "hand_music", "style", "spin", "anchor", "window_3d",
-                                                  "hand_occlusion"]},
-           "style": {"type": "string", "enum": ["wire", "solid"]},
+                                                  "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore"]},
+           "style": {"type": "string", "enum": ["wire", "solid", "particles"]},
            "target": {"type": "string", "enum": ["palm", "object", "off"]},
            "shape": {"type": "string", "enum": ["reactor", "cube", "sphere", "torus", "cone", "cylinder"]},
            "lens": {"type": "string", "enum": ["normal", "pixel", "ascii", "glitch", "slitscan", "echo"]},
@@ -259,10 +261,12 @@ SEND_FILE_TOOL = _tool(
     "Downloads, Pictures, Videos or Music (newest match first). Use it when they ask you to send them a file.",
     {"name": {"type": "string", "description": "Words from the file's name, e.g. report or budget 2026."}}, ["name"])
 REVERSE_TOOL = _tool(
-    "reverse_engineer", "Reverse engineer an app, a site, a file or a project the owner is allowed to analyse, with REA "
-    "through Claude Code, in the background: how it is built and how a part of it works. The report goes to outputs/ "
-    "and the Library. target: a path on this PC, an installed app's name or folder, or a web address. goal: what they "
-    "want to know.", {"target": _TEXT, "goal": _TEXT}, ["target"])
+    "reverse_engineer", "Reverse engineer an app, a site, a file or a project the owner is allowed to analyse, in the "
+    "background: how it is built and how a part of it works. The report goes to outputs/ and the Library. target: a "
+    "path on this PC, an installed app's name or folder, or a web address. goal: what they want to know. engine: rea "
+    "(default; REA through Claude Code, for anything) or rae (a website only: captures its API and writes a client for "
+    "it; use when they ask for a site's API or an API client).",
+    {"target": _TEXT, "goal": _TEXT, "engine": {"type": "string", "enum": ["rea", "rae"]}}, ["target"])
 DISCOVER_TOOL = _tool(
     "discover", "GitHub projects the owner might like, picked from their interests and their own GitHub. list: the "
     "current suggestions, numbered. add: study suggestion number n (read-only) and propose how Nova could use it; "
@@ -840,10 +844,13 @@ def _run_reverse(_name: str, arguments: dict[str, Any], context: ToolContext) ->
     if context.reverse is None:
         return "Reverse engineering is off: the owner can turn it on in Settings (it needs Claude Code and Node.js)."
     target = _words(arguments["target"], 300)
-    if not context.approve("reverse_engineer", {"summary": f"Reverse engineer with REA (Claude Code): {target}"}):
+    engine = "rae" if arguments.get("engine") == "rae" else "rea"
+    summary = (f"Capture the API of {target} with RAE (headless browser)" if engine == "rae"
+               else f"Reverse engineer with REA (Claude Code): {target}")
+    if not context.approve("reverse_engineer", {"summary": summary}):
         return "The owner declined; nothing was started."
-    answer = context.reverse(target, _words(arguments.get("goal"), 500))
-    if answer.startswith("Can't reverse engineer here:") and re.match(r"https?://", target):
+    answer = context.reverse(target, _words(arguments.get("goal"), 500), engine)
+    if engine == "rea" and answer.startswith("Can't reverse engineer here:") and re.match(r"https?://", target):
         raise NotHere(answer.removeprefix("Can't reverse engineer here: ").split(". Say")[0])  # a public site: Claude reads it
     return answer
 

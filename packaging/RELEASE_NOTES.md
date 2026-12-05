@@ -14,6 +14,17 @@
 - **Palm menu**: hold your palm open and still for a moment and a menu opens around it: Anchor, Spin, Apart, Add, 3D. Point and hold to pick.
 - Opening **Holo AR** from Iris's room starts with all of it on, plus the head-tracked window view.
 
+**Holograms you can throw, melt into light, reshape and animate** (creative mode)
+- **Throw**: grab a hologram, fling it and let go. It flies, falls and bounces off the edges of the screen until it settles. Touch one with a fingertip and it lights up with a ripple.
+- **Particles** style (**W** cycles wire → solid → particles, or "make it particles"): the hologram becomes a cloud of thousands of points that follows its shape as it moves. Make a fist near it and the cloud swirls into a knot; open your palm and it comes back. "Implode" / "restore" by voice.
+- **Edit** (**G** or "edit it"): eight corner handles appear; drag one to stretch or bend the whole hologram, make a fist with your left hand to turn it, and tap the colour wheel on the left to recolour it.
+- **Record path** (**R** or "record it"): move the hologram around, press R again, and it loops that move on its own. "Stop the loop" to stop.
+
+**Rea's second engine: RAE, a site into an API client**
+- Pick **RAE · API client** in Rea's form (or say "capture the API of example.com and write me a client"). RAE (reverse-api-engineer, MIT) browses the site in a headless browser of its own (never your signed-in Chrome), records the traffic and writes a ready-to-run API client.
+- The report lists the endpoints and includes the client; the client and the recording stay in the job's folder, and the report goes to outputs/ and the Library like REA's. Same switch and consent as REA, and only sites you're allowed to analyse.
+- Install it once from **Downloads → RAE** (`uv tool install reverse-api-engineer==0.17.0`), then run it once to sign in. With its default Claude engine it runs on your Claude plan: Nova removes API keys from its environment, as it does for REA.
+
 **Edge0 on this PC**
 - Settings → Nova's brain → **Edge0** answers local turns instead of Ollama: a 35B model in about 3.5 GB of RAM. Ollama answers while Edge0 is busy or off. Nova can start it herself from its folder; Downloads lists it.
 

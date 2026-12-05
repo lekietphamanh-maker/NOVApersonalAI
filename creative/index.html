@@ -112,10 +112,12 @@
   <span class="gap"></span>
   <label class="button">Load 3D<input id="file" type="file" accept=".glb,.gltf,.obj,.stl" hidden></label>
   <button id="explode" title="Or pinch the hologram twice quickly (E)">Explode</button>
-  <button id="style" title="Wireframe glow or solid (W)">Look: Wireframe</button>
+  <button id="style" title="Wireframe glow, solid, or a cloud of particles a fist pulls in (W)">Look: Wireframe</button>
   <button id="window3d" class="on" title="Window: the screen is a window and the holograms move with your head like real ones. Orbit: the camera circles them (H)">3D: Window</button>
   <button id="anchor" title="Stand the hologram on your open palm (A). Say &quot;anchor it to the cup&quot; for an object you show">Anchor: Off</button>
   <button id="occlusion" class="on" title="Your hand hides holograms behind it (O)">Hand in front</button>
+  <button id="edit" title="Reshape the hologram from its corners, pick its colour, turn it with a fist (G)">Edit</button>
+  <button id="record" title="Record: grab a hologram and move it; let go and it repeats the path (R)">Record path</button>
   <button id="clear">Clear</button>
   <button id="objects" class="on" title="Name and track objects you show the camera">Objects</button>
   <span class="gap"></span>
@@ -155,6 +157,13 @@
   <b>Hold an open palm still</b>: a menu rings it (anchor, spin, apart, add, 3D); touch an item with your other hand.<br>
   Your hand <b>hides holograms behind it</b> (O turns that off).<br>
   <b>Pinch twice quickly</b> on an object to take it apart into its pieces; again to put it back.<br>
+  <b>Throw</b>: pinch a hologram, fling it and let go; it flies, falls and bounces off the edges. Touch one with a
+  fingertip and it lights up.<br>
+  <b>Look: Particles</b> (W): holograms become clouds of light. <b>Make a fist</b> and the nearest one collapses into
+  a knot; <b>open your hand</b> and it comes back.<br>
+  <b>Edit</b> (G): pinch a corner handle to reshape the hologram, pinch the colour wheel on the left to recolour it,
+  make a fist and move it to turn it.<br>
+  <b>Record path</b> (R): grab a hologram and move it; let go and it repeats the move on a loop. Grab it to stop.<br>
   <b>Move your head</b>: with <b>3D: Window</b> (H) the screen is a window and the holograms sit behind it; lean in,
   step aside or look from below and they move like real things. Sit as usual for the first seconds: Nova learns your distance.<br>
   <b>Touch the orb</b> in the bottom-left corner with a fingertip: volume, previous / play-pause / next and exit open around it.
@@ -171,7 +180,7 @@
   <b>Kiss cam</b> (K): two faces in the picture for 3 seconds and it counts down to a photo.<br>
   <b>Show an object</b> to the camera: Nova names it (80 everyday kinds) and follows it. Ask “Hey Nova, what am I holding?”<br>
   Drop an object on <b>DELETE</b> to remove it. Drag a .glb/.obj/.stl file onto the window to load it.<br>
-  No webcam? Drag objects with the mouse and use the wheel to resize. Keys: 1–6 shapes, E explode, C clear, Space photo, L lens, K kiss cam, H window 3D, A anchor, O hand in front.<br>
+  No webcam? Drag objects with the mouse and use the wheel to resize. Keys: 1–6 shapes, E explode, C clear, Space photo, L lens, K kiss cam, H window 3D, A anchor, O hand in front, W look, G edit, R record path.<br>
   The camera picture never leaves this computer.
 </div>
 <div id="trash">DELETE</div>

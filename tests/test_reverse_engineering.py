@@ -139,9 +139,124 @@ class RunTests(unittest.TestCase):
         self.assertIn("off", execute_tool("reverse_engineer", {"target": "x"}, None, lambda *_: True))
         started: list = []
         declined = execute_tool("reverse_engineer", {"target": "C:/Apps/Thing"}, None, lambda *_: False,
-                                reverse=lambda target, goal: started.append(target))
+                                reverse=lambda target, goal, engine: started.append(target))
         self.assertIn("declined", declined)
         self.assertEqual(started, [])
+
+
+class RaeTests(unittest.TestCase):
+    """RAE, Rea's second engine: a website's API captured in its own headless browser and turned into a client."""
+
+    def client(self, folder: Path) -> Path:
+        script = folder / "api_client.py"
+        script.write_text("import requests\nBASE = 'https://shop.example.com/api'\n"
+                          "def items():\n    return requests.get('https://shop.example.com/api/items').json()\n",
+                          encoding="utf-8")
+        return script
+
+    def test_steps_come_from_the_json_stream(self) -> None:
+        self.assertEqual(rea.rae_progress_line({"event": "tool_start", "name": "mcp__playwright__browser_navigate",
+                                                "input": {"url": "https://shop.example.com"}}),
+                         "navigate: https://shop.example.com")
+        self.assertEqual(rea.rae_progress_line({"event": "progress", "message": "analysis_started"}), "analysis started")
+        self.assertEqual(rea.rae_progress_line({"event": "tool_end", "name": "x"}), "")
+
+    def test_it_runs_headless_on_the_plan_and_reads_the_result(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        script = self.client(folder)
+        stream = "\n".join(json.dumps(event) for event in (
+            {"event": "tool_start", "name": "browser_click", "input": {"element": "Load more"}},
+            {"event": "result", "schema_version": 1, "status": "ok", "run_id": "r1", "script_path": str(script),
+             "har_path": None, "mode": "chrome-mcp", "usage": {"total_cost_usd": 0.42}}))
+        calls, steps = [], []
+
+        def runner(arguments, **options):
+            calls.append((arguments, options))
+            return subprocess.CompletedProcess(arguments, 0, stream, "")
+        import os
+        os.environ["ANTHROPIC_API_KEY"] = "sk-test"
+        self.addCleanup(os.environ.pop, "ANTHROPIC_API_KEY", None)
+        answer = rea.run_rae("https://shop.example.com", "the catalogue", folder, "reverse-api-engineer", runner, steps.append)
+        arguments, options = calls[0]
+        self.assertIn("--headless", arguments)  # its own browser, never the owner's signed-in Chrome
+        self.assertEqual(arguments[arguments.index("--url") + 1], "https://shop.example.com")
+        self.assertEqual(arguments[arguments.index("--output-dir") + 1], str(folder))
+        self.assertNotIn("ANTHROPIC_API_KEY", options["env"])  # on the owner's plan, like REA
+        self.assertEqual(answer["run_id"], "r1")
+        report = rea.rae_report("https://shop.example.com", "the catalogue", answer)
+        self.assertIn("- https://shop.example.com/api/items", report)
+        self.assertIn("def items():", report)
+        self.assertIn("about $0.42", report)
+        plan = rea.rae_blueprint(answer, report)
+        self.assertEqual([part["id"] for part in plan["parts"]], ["site", "api", "client"])  # no HAR in this mode
+        self.assertIn("https://shop.example.com/api/items", plan["parts"][1]["findings"])
+
+    def test_a_failed_run_says_why(self) -> None:
+        failed = json.dumps({"event": "result", "status": "error", "error": "login wall", "script_path": None})
+        with self.assertRaisesRegex(RuntimeError, "login wall"):
+            rea.run_rae("https://x.example.com", "", Path(tempfile.mkdtemp()), "rae",
+                        lambda arguments, **options: subprocess.CompletedProcess(arguments, 1, failed, ""))
+
+    def test_only_web_addresses_and_missing_pieces_are_said_first(self) -> None:
+        job = rea.ReverseEngineering(save=None, library=None, done=None, workspace=Path("."), command=lambda: "claude",
+                                     node=lambda: (24, 22, 1), rae=lambda: None)
+        self.assertIn("needs a web address", job.start("C:/Apps/Thing", engine="rae"))
+        self.assertIn("uv tool install reverse-api-engineer==", job.start("https://shop.example.com", engine="rae"))
+        job.rae, job.node = (lambda: "reverse-api-engineer"), (lambda: (16, 0, 0))
+        self.assertIn("Node.js 18", job.problem("rae"))
+        self.assertTrue(rea.is_web_address("https://shop.example.com/x"))
+        self.assertFalse(rea.is_web_address("shop"))
+
+    def test_a_job_files_the_client_in_outputs_and_the_library(self) -> None:
+        saved, filed, told, events = [], [], [], []
+        done = threading.Event()
+        workspace = Path(tempfile.mkdtemp())
+        job = rea.ReverseEngineering(save=lambda title, text: saved.append(text) or Path("outputs/2026 RAE.md"),
+                                     library=lambda title, note: filed.append((title, note)),
+                                     done=lambda title, result, ok: told.append(ok), workspace=workspace,
+                                     command=lambda: None, node=lambda: (24, 22, 1), rae=lambda: "reverse-api-engineer",
+                                     notify=lambda event, data: events.append(data) or (
+                                         event == "rea_job" and data["job"]["status"] != "running" and done.set()))
+        script = self.client(workspace)
+        original = rea.run_rae
+
+        def fake(url, goal, folder, command, progress):
+            progress("navigate: " + url)
+            return {"status": "ok", "run_id": "r2", "script_path": str(script), "har_path": str(workspace / "x.har")}
+        rea.run_rae = fake
+        try:
+            answer = job.start("https://shop.example.com", "", engine="rae")
+            done.wait(5)
+        finally:
+            rea.run_rae = original
+        self.assertIn("RAE", answer)
+        self.assertEqual(told, [True])
+        self.assertIn("def items():", saved[0])
+        finished = events[-1]["job"]
+        self.assertEqual((finished["engine"], finished["counts"]), ("rae", {"parts": 4}))  # site, HAR, API, client
+
+    def test_reas_form_picks_the_engine(self) -> None:
+        import sys
+        import types
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            sys.modules["tkinter"] = types.SimpleNamespace(Tk=object, TclError=Exception)
+        import dashboard
+        started: list = []
+        reverse = types.SimpleNamespace(problem=lambda engine: "", start=lambda *args: started.append(args))
+        app = types.SimpleNamespace(settings={"reverse_on": True}, reverse=reverse)
+        start = dashboard.AlfredApp._act_rea_start
+        self.assertIn("web address", start(app, {"target": "C:/Apps/Thing", "engine": "rae"})["error"])
+        self.assertIsNone(start(app, {"target": "https://shop.example.com", "goal": "items", "engine": "rae"}))
+        self.assertIsNone(start(app, {"target": "C:/Apps/Thing"}))
+        self.assertEqual(started, [("https://shop.example.com", "items", "rae"), ("C:/Apps/Thing", "", "rea")])
+
+    def test_the_tool_passes_the_engine(self) -> None:
+        started: list = []
+        execute_tool("reverse_engineer", {"target": "https://shop.example.com", "engine": "rae"}, None, lambda *_: True,
+                     reverse=lambda target, goal, engine: started.append(engine) or "Started.")
+        self.assertEqual(started, ["rae"])
 
 
 if __name__ == "__main__":

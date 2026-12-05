@@ -20,7 +20,7 @@ import app_window
 PREFERRED_PORT = 8765
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
 ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style",
-           "spin", "anchor", "window_3d", "hand_occlusion")
+           "spin", "anchor", "window_3d", "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore")
 # Iris's holo AR: where the selected hologram stands.
 ANCHORS = {"palm": "It now stands on your open palm and follows your hand; pinch it to take it off.",
            "object": "It now floats above the object you're showing the camera.",
@@ -34,8 +34,10 @@ SWITCHES = {
     "window_3d": ("Window 3D is on: the screen is a window and the holograms move with your head.",
                   "Window 3D is off: the camera circles the holograms."),
     "hand_occlusion": ("Your hand now hides the holograms behind it.", "Holograms now show over your hand."),
+    "edit": ("Edit is on: pinch a corner handle to reshape the hologram, pinch the colour wheel to recolour it, make a "
+             "fist and move it to turn it.", "Edit is off; the new shape stays."),
 }
-STYLES = {"wire": "glowing wireframe", "solid": "solid glass"}
+STYLES = {"wire": "glowing wireframe", "solid": "solid glass", "particles": "clouds of light (a fist pulls one in)"}
 CONTROLS = ("volume_up", "volume_down", "play_pause", "next", "previous", "exit")
 SNAPSHOT_BYTES = 1_500_000  # one cropped JPEG of the object (the page sends at most 384 x 384)
 PHOTO_BYTES = 12_000_000    # one photo as a data URL (the page sends at most 1600 px wide)
@@ -363,7 +365,11 @@ def run_tool(server: CreativeServer, arguments: object) -> str:
         return ANCHORS[target]
     server.send({"action": action})
     return {"explode": "Exploded the selected object into its parts.", "assemble": "Put the selected object back together.",
-            "clear": "Cleared all objects.", "spin": "Spun the selected hologram."}[action]
+            "clear": "Cleared all objects.", "spin": "Spun the selected hologram.",
+            "record": "Recording: grab a hologram and move it; when you let go it repeats the move on a loop.",
+            "stop_loop": "Stopped the loop; the holograms stay where they are.",
+            "implode": "Pulled the hologram's particles into a knot (in the particle look).",
+            "restore": "Let the particles go back into shape."}[action]
 
 
 def _take_photo(server: CreativeServer, describe: bool) -> str:

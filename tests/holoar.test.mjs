@@ -2,7 +2,7 @@
 // the palm menu opens only after the palm is held still and closes after it goes, and the hand silhouette covers it.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PALM_MENU, createPalmHold, handSilhouette, isOpenPalm, objectAnchor, palmAnchor, palmCenter } from "../creative/holoar.js";
+import { PALM_MENU, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter } from "../creative/holoar.js";
 
 /** An upright hand (y grows downward): wrist at the bottom, knuckles above it, fingertips `reach` above the knuckles. */
 function hand(reach, thumbGap = 0.15) {
@@ -23,6 +23,12 @@ test("an open hand is a palm; a fist and a pinch are not", () => {
   assert.equal(isOpenPalm(hand(0.25)), true);
   assert.equal(isOpenPalm(hand(-0.05)), false);       // fingers curled back into the palm
   assert.equal(isOpenPalm(hand(0.25, 0.01)), false);  // thumb on the index tip: a pinch
+});
+
+test("a fist is a fist; an open hand and a pinch are not", () => {
+  assert.equal(isFist(hand(-0.05)), true);
+  assert.equal(isFist(hand(0.25)), false);
+  assert.equal(isFist(hand(0.25, 0.01)), false);
 });
 
 test("a palm-anchored hologram floats above the palm, toward the fingers, sized by the hand", () => {

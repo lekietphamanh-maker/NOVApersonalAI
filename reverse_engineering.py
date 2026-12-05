@@ -10,12 +10,18 @@ allowed to analyse. The switch in Settings is off until they read that and turn 
 
 When a job finishes, rea_fit scores the report against what Nova can do and stores any fits with the job (and as
 fit.json beside the blueprint), so the Rea screen can show what would make Nova better.
+
+The second engine, RAE (reverse-api-engineer, github.com/kalil0321/reverse-api-engineer, MIT), is for a web address:
+its agent browses the site in a headless browser of its own (never the owner's Chrome), records the traffic and writes
+a ready-to-run API client. Same switch, same consent, same Library and outputs; the client and the recording stay in
+the job's folder.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -110,8 +116,8 @@ def target_name(target: str) -> str:
 
 
 def _live(arguments: list[str], *, input: str, progress: Callable[[str], None], timeout: float,
-          **options) -> subprocess.CompletedProcess:
-    """Runs Claude Code and hands each step to progress() as it happens (not only when it has finished)."""
+          step_of: Callable[[dict], str] = progress_line, **options) -> subprocess.CompletedProcess:
+    """Runs an engine and hands each step (step_of a JSON line) to progress() as it happens, not only at the end."""
     options.pop("capture_output", None)
     process = subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
     errors: list[str] = []
@@ -130,7 +136,8 @@ def _live(arguments: list[str], *, input: str, progress: Callable[[str], None], 
         for line in process.stdout:
             lines.append(line)
             try:
-                step = progress_line(json.loads(line))
+                event = json.loads(line)
+                step = step_of(event) if isinstance(event, dict) else ""
             except ValueError:
                 step = ""
             if step:
@@ -186,6 +193,113 @@ def run(target: str, goal: str, folder: Path, command: str,
     return report
 
 
+# ---------- RAE: a website's API, captured and turned into a client ----------
+RAE_PACKAGE = "reverse-api-engineer==0.17.0"  # pinned like REA
+RAE_INSTALL = f"uv tool install {RAE_PACKAGE}  (or: pip install {RAE_PACKAGE})"
+RAE_NODE_MAJOR = 18  # its browser is Playwright MCP, run with npx
+CLIENT_LINES = 120  # how much of the client goes into the report; the whole file stays in the job folder
+ENGINES = ("rea", "rae")
+
+
+def find_rae() -> str | None:
+    return shutil.which("reverse-api-engineer")
+
+
+def is_web_address(target: str) -> bool:
+    return re.match(r"https?://[^\s/]+\.[^\s]+", target.strip(), re.IGNORECASE) is not None
+
+
+def rae_progress_line(event: dict) -> str:
+    """One line for the live feed from RAE's --json-stream: the browser or file tool it's using, or its stage."""
+    kind = event.get("event")
+    if kind == "tool_start":
+        name = str(event.get("name", "")).removeprefix("mcp__playwright__").removeprefix("browser_")
+        detail = next((str(value) for value in (event.get("input") or {}).values() if isinstance(value, str)), "") \
+            if isinstance(event.get("input"), dict) else ""
+        return f"{name}: {' '.join(detail.split())[:90]}" if detail else name
+    if kind == "progress":
+        return str(event.get("message", "")).replace("_", " ")
+    return ""
+
+
+def run_rae(url: str, goal: str, folder: Path, command: str,
+            runner: Callable[..., subprocess.CompletedProcess] | None = None,
+            progress: Callable[[str], None] = lambda line: None) -> dict:
+    """RAE's result ({run_id, script_path, har_path, mode, ...}), or RuntimeError saying what went wrong."""
+    folder.mkdir(parents=True, exist_ok=True)
+    flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    on_the_plan = {name: value for name, value in os.environ.items() if name not in API_KEY_VARIABLES}
+    prompt = (f"Capture the API behind this site and write a client for it. {goal or 'Cover its main data calls.'} "
+              "Read-only: don't sign up, buy, post or change anything, and don't get past logins or CAPTCHAs.")
+    if runner is None:
+        runner = lambda arguments, **options: _live(arguments, progress=progress, step_of=rae_progress_line, **options)  # noqa: E731
+    try:
+        # --headless: RAE starts its own browser (with chrome-mcp too), so it never drives the owner's signed-in Chrome.
+        result = runner([command, "agent", "--prompt", prompt, "--url", url, "--json-stream", "--headless",
+                         "--output-dir", str(folder)], input="", capture_output=True, text=True, encoding="utf-8",
+                        errors="replace", cwd=str(folder), env=on_the_plan, timeout=TIMEOUT_SECONDS, **flags)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("capturing the API took more than 45 minutes") from exc
+    except OSError as exc:
+        raise RuntimeError(f"reverse-api-engineer couldn't start ({exc})") from exc
+    answer: dict = {}
+    for line in (result.stdout or "").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and (event.get("event") == "result" or "schema_version" in event):
+            answer = event
+    if answer.get("status") == "ok" and answer.get("script_path"):
+        return answer
+    problem = answer.get("error") or ((result.stderr or "").strip().splitlines()[-1:] or ["no answer"])[0]
+    raise RuntimeError(f"RAE stopped: {str(problem)[:200]}")
+
+
+def rae_report(url: str, goal: str, answer: dict) -> str:
+    """The report for outputs/ and the Library: where the client is, the endpoints it calls, and the client itself."""
+    script = Path(str(answer["script_path"]))
+    try:
+        code = script.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        code = ""
+    endpoints = sorted(set(re.findall(r"https?://[^\s'\"`)]+", code)))[:30]
+    lines = code.splitlines()
+    cost = (answer.get("usage") or {}).get("total_cost_usd")
+    return "\n".join([
+        f"API client for {url}, written by RAE from the site's own traffic.",
+        f"Client: {script}",
+        f"Recording: {answer.get('har_path') or 'none (this browser mode keeps no HAR)'}",
+        f"Asked: {goal or 'its main data calls'}",
+        "",
+        "## Endpoints the client calls",
+        *([f"- {endpoint}" for endpoint in endpoints] or ["- (built from the base address in the code below)"]),
+        "",
+        f"## The client{f' (first {CLIENT_LINES} of {len(lines)} lines)' if len(lines) > CLIENT_LINES else ''}",
+        f"```{script.suffix.lstrip('.') or 'text'}",
+        *lines[:CLIENT_LINES],
+        "```",
+        *([f"\nRun {answer.get('run_id')}" + (f", about ${cost:.2f} of plan usage." if isinstance(cost, (int, float)) else ".")]
+          if answer.get("run_id") else []),
+    ])
+
+
+def rae_blueprint(answer: dict, report: str) -> dict:
+    """A small blueprint for Rea's orbit view: the site, the captured traffic and the client, with the endpoints."""
+    endpoints = [line[2:] for line in report.splitlines() if line.startswith("- http")]
+    parts = [{"id": "site", "name": "The site", "kind": "external", "summary": "Browsed headless by RAE's agent.",
+              "findings": []},
+             {"id": "api", "name": "Its API", "kind": "network", "summary": f"{len(endpoints)} endpoints in the client.",
+              "findings": endpoints[:8]},
+             {"id": "client", "name": "API client", "kind": "logic", "summary": Path(str(answer["script_path"])).name,
+              "findings": [str(answer["script_path"])]}]
+    if answer.get("har_path"):
+        parts.insert(1, {"id": "har", "name": "Recording", "kind": "data", "summary": "The traffic, as a HAR file.",
+                         "findings": [str(answer["har_path"])]})
+    links = [{"from": "site", "to": "api", "label": "calls"}, {"from": "api", "to": "client", "label": "wrapped by"}]
+    return {"parts": parts, "links": links}
+
+
 class ReverseEngineering:
     """save(title, text) -> Path keeps the report (outputs/); library(title, note) files it in the Library;
     done(title, result, ok) tells the owner. jobs keeps each job for Rea's screen, and notify(event, data) tells the
@@ -196,15 +310,23 @@ class ReverseEngineering:
                  done: Callable[[str, str, bool], None], workspace: Path,
                  command: Callable[[], str | None] = find_claude,
                  node: Callable[[], tuple[int, int, int] | None] = node_version,
-                 jobs: JobLog | None = None, notify: Callable[[str, dict], None] = lambda event, data: None) -> None:
+                 jobs: JobLog | None = None, notify: Callable[[str, dict], None] = lambda event, data: None,
+                 rae: Callable[[], str | None] = find_rae) -> None:
         self.save, self.library, self.done, self.workspace = save, library, done, Path(workspace)
-        self.command, self.node = command, node
+        self.command, self.node, self.rae = command, node, rae
         self.jobs = jobs or JobLog(self.workspace / "jobs.json")
         self.notify = notify
         self.running: list[str] = []
 
-    def problem(self) -> str:
-        """Why it can't run on this PC right now ("" when it can)."""
+    def problem(self, engine: str = "rea") -> str:
+        """Why that engine can't run on this PC right now ("" when it can)."""
+        if engine == "rae":
+            if self.rae() is None:
+                return f"RAE (reverse-api-engineer) isn't installed: {RAE_INSTALL}, then run it once to sign in"
+            found = self.node()
+            if found is None or found[0] < RAE_NODE_MAJOR:
+                return f"RAE's browser needs Node.js {RAE_NODE_MAJOR} or newer (the LTS from nodejs.org)"
+            return ""
         if self.command() is None:
             return "Claude Code isn't installed on this PC (claude.com/product/claude-code)"
         found = self.node()
@@ -215,29 +337,46 @@ class ReverseEngineering:
             return f"Node.js {'.'.join(map(str, found))} is too old for REA: it needs 22.23 or newer (the LTS from nodejs.org)"
         return ""
 
-    def start(self, target: str, goal: str = "") -> str:
-        problem = self.problem()
+    def start(self, target: str, goal: str = "", engine: str = "rea") -> str:
+        engine = engine if engine in ENGINES else "rea"
+        if engine == "rae" and not is_web_address(target):
+            return "RAE needs a web address (https://…): it captures a site's API. Use REA for apps, files and folders."
+        problem = self.problem(engine)
         if problem:
             return f"Can't reverse engineer here: {problem}. Say that in one sentence."
         name = target_name(target)
         title = f"Reverse engineering {name}"
         folder = self.workspace / f"{datetime.now():%Y-%m-%d %H%M} {re.sub(r'[^A-Za-z0-9._ -]', '_', name)}"
         self.running.append(title)
-        job = self.jobs.add("rea", title=name, target=str(target)[:300], goal=str(goal)[:300])
+        job = self.jobs.add("rea", title=name, target=str(target)[:300], goal=str(goal)[:300], engine=engine)
         self.notify("rea_job", {"job": job})
-        threading.Thread(target=self._work, args=(job["id"], title, name, str(target), str(goal), folder, self.command()),
+        command = self.rae() if engine == "rae" else self.command()
+        threading.Thread(target=self._work, args=(job["id"], title, name, str(target), str(goal), folder, command, engine),
                          name="NovaReverseEngineering", daemon=True).start()
+        if engine == "rae":
+            return (f"Started capturing {name}'s API with RAE in the background (its own headless browser). The API "
+                    "client and the report go to outputs/ and the Library under Reverse engineering. Tell the owner in "
+                    "one sentence.")
         return (f"Started reverse engineering {name} with REA in the background (Claude Code on the owner's plan). "
                 "The report goes to outputs/ and the Library under Reverse engineering. Tell the owner in one sentence.")
 
-    def _work(self, job_id: str, title: str, name: str, target: str, goal: str, folder: Path, command: str) -> None:
+    def _report(self, engine: str, target: str, goal: str, folder: Path, command: str,
+                step: Callable[[str], None]) -> tuple[str, dict]:
+        if engine == "rae":
+            answer = run_rae(target, goal, folder, command, progress=step)
+            report = rae_report(target, goal, answer)
+            return report, rae_blueprint(answer, report)
+        return blueprint(run(target, goal, folder, command, progress=step))
+
+    def _work(self, job_id: str, title: str, name: str, target: str, goal: str, folder: Path, command: str,
+              engine: str = "rea") -> None:
         steps: list[str] = []
 
         def step(line: str) -> None:
             steps.append(line)
             self.notify("rea_step", {"id": job_id, "line": line})
         try:
-            report, plan = blueprint(run(target, goal, folder, command, progress=step))
+            report, plan = self._report(engine, target, goal, folder, command, step)
             try:  # scoring must never fail the job: no fits is a fine answer
                 fit = rea_fit.score_report(report, plan, target=name)
             except Exception:

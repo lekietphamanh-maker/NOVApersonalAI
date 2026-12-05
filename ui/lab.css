@@ -134,6 +134,7 @@
 .rea-card p { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.45; }
 .rea-card .box, .rea-card .lab-tag { align-self: flex-start; }
 .rea-bottom { position: absolute; left: 16px; right: 352px; bottom: 12px; display: grid; gap: 8px; pointer-events: none; }
+#rea-form select.field { flex: 0 0 158px; width: 158px; }
 .rea-stages { display: flex; gap: 34px; justify-content: center; }
 .rea-stages span { position: relative; padding-bottom: 6px; color: var(--muted); font: 600 10.5px/1 var(--mono);
   letter-spacing: 0.24em; text-transform: uppercase; }

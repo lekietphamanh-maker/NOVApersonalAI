@@ -304,6 +304,10 @@
       <button class="box small" id="rea-pick-file" type="button" title="Pick a file in the file window">Browse file…</button>
       <button class="box small" id="rea-pick-folder" type="button" title="Pick a folder in the file window">Browse folder…</button>
       <input class="field" name="goal" placeholder="What to find out (optional)" maxlength="300" aria-label="What to find out">
+      <select class="field" name="engine" aria-label="Engine" title="REA: how anything is built. RAE: a website's API, as a ready-to-run client.">
+        <option value="rea">REA · blueprint</option>
+        <option value="rae">RAE · API client</option>
+      </select>
       <button class="box small on" type="submit">Analyse</button>
     </form>
     <button class="box small" id="rea-close" type="button" title="Esc">Close</button>
