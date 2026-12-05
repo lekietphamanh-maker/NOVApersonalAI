@@ -223,3 +223,21 @@ class ToolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SatelliteTests(unittest.TestCase):
+    """The satellites the voice opens are the ones the HUD draws: same ids in rooms.py and ui/app.js."""
+
+    def test_every_satellite_is_in_the_hud(self) -> None:
+        import re
+        from pathlib import Path
+        hud = Path(__file__).resolve().parent.parent.joinpath("ui", "app.js").read_text(encoding="utf-8")
+        start = hud.index("const ROOMS = [")
+        rooms_js = hud[start:hud.index("const ROOM_BY_ID", start)]
+        hud_ids = set(re.findall(r'\{ id: "([a-z]+)", label:', rooms_js))
+        for room, satellites in rooms.SATELLITES.items():
+            self.assertIn(room, rooms.ROOMS)
+            for satellite, words in satellites.items():
+                self.assertIn(satellite, hud_ids, f"{room}/{satellite} isn't drawn in the HUD")
+                self.assertTrue(words and all(word == word.lower() for word in words))
+

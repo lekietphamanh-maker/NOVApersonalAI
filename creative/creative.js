@@ -14,6 +14,7 @@ import { describeCameraError, requestCamera } from "./camera.js";
 import { createHandMusicInstrument, createZoneEngine } from "./handmusic.js";
 import { HandMusicSynth, VOICES } from "./handmusic-audio.js";
 import { createDistanceBaseline, eyeFromHead, screenHalfSize, windowFrustum } from "./window3d.js";
+import { PALM_MENU, createPalmHold, handSilhouette, isOpenPalm, objectAnchor, palmAnchor, palmCenter } from "./holoar.js";
 
 // Holograms take Nova's color, passed as #accent=r, g, b; gold by default.
 const ACCENT_RGB = (() => {
@@ -331,7 +332,7 @@ const mouse = { point: { x: 0, y: 0 }, pinching: false, palm: 1, roll: 0, grab: 
 pointers.set("mouse", mouse);
 renderer.domElement.addEventListener("pointerdown", (event) => {
   mouse.point = { x: event.clientX, y: event.clientY };
-  if (clickOrb(mouse.point)) return;
+  if (clickOrb(mouse.point) || clickPalmMenu(mouse.point)) return;
   mouse.pinching = true;
   startGrab(mouse);
 });
@@ -849,6 +850,176 @@ function updateParallax() {
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
+// ---------- Iris's holo AR: holograms standing on your palm or an object, your hand in front of them, the palm menu ----------
+const occluder = document.getElementById("occlude");
+const occluderContext = occluder.getContext("2d");
+const ANCHOR_DEPTH = 0.6;  // anchored holograms sit just behind the screen plane, where your hand appears to be
+const ADD_ORDER = ["cube", "sphere", "torus", "cone", "cylinder", "reactor"];
+const holoAr = { anchor: null, hand: null, object: null, menu: { open: false, center: null, items: [], hover: null,
+  dwell: 0, charge: null, flash: null, flashAt: 0 },
+  occlusion: (() => { try { return localStorage.getItem("nova-hand-occlusion") !== "off"; } catch { return true; } })() };
+const palmHold = createPalmHold();
+const menuDwell = createDwell({ hold: 0.5 });
+
+/** "palm", "object" or null: the focused hologram stands on your open palm, above an object you show, or is free. */
+function setAnchor(mode) {
+  holoAr.anchor = mode && focus ? mode : null;
+  holoAr.object = holoAr.anchor ? focus : null;
+  holoAr.hand = null;
+  if (holoAr.object) holoAr.object.userData.spin = 0;
+  const button = document.getElementById("anchor");
+  button.classList.toggle("on", Boolean(holoAr.anchor));
+  button.textContent = `Anchor: ${holoAr.anchor === "palm" ? "Palm" : holoAr.anchor === "object" ? "Object" : "Off"}`;
+}
+
+function setOcclusion(on) {
+  holoAr.occlusion = on;
+  try { localStorage.setItem("nova-hand-occlusion", on ? "on" : "off"); } catch { /* private window */ }
+  document.getElementById("occlusion").classList.toggle("on", on);
+  if (!on) occluderContext.clearRect(0, 0, view.width, view.height);
+}
+
+const trackedHands = () => [...pointers.entries()].filter(([key, pointer]) => key !== "mouse" && pointer.screen);
+
+function anchorTarget() {
+  if (holoAr.anchor === "palm") {
+    const hands = trackedHands();
+    const hand = hands.find(([key]) => key === holoAr.hand) ?? hands.find(([, pointer]) => isOpenPalm(pointer.landmarks)) ?? hands[0];
+    if (!hand) return null;
+    holoAr.hand = hand[0];
+    return palmAnchor(hand[1].screen);
+  }
+  const shown = shownObjects.find((item) => item.label !== "person") ?? null;
+  return shown ? objectAnchor(shown.box) : null;
+}
+
+function updateAnchor(dt) {
+  const object = holoAr.object;
+  if (!holoAr.anchor) return;
+  if (!object || !objects.includes(object)) { setAnchor(null); return; }
+  if ([...pointers.values()].some((pointer) => pointer.grab?.object === object)) { setAnchor(null); return; }  // pinched off
+  const target = anchorTarget();
+  if (!target) return;
+  const ease = (rate) => Math.min(1, dt * rate);
+  object.position.lerp(screenToWorld(target, ANCHOR_DEPTH), ease(14));
+  const size = THREE.MathUtils.clamp(target.size / (view.height * 0.11), 0.25, 3);
+  object.scale.setScalar(object.scale.x + (size - object.scale.x) * ease(8));
+  object.rotation.z += (-target.tilt - object.rotation.z) * ease(8);  // screen angles run clockwise, three.js the other way
+  object.rotation.y += dt * 0.8;                                      // it turns slowly while it stands there
+}
+
+/** Paint each hand's silhouette, then fill it with the camera picture: the hand now sits over the holograms. The hand
+ * holding an anchored hologram, and a hand that is pinching one, are left out (the hologram is in front of those). */
+function drawOcclusion() {
+  occluderContext.clearRect(0, 0, view.width, view.height);
+  if (!holoAr.occlusion || !objects.length) return;
+  const hands = trackedHands().filter(([key, pointer]) => !pointer.grab && !(holoAr.anchor === "palm" && key === holoAr.hand));
+  const usingLens = lens !== "normal";
+  if (!hands.length || (!usingLens && video.readyState < 2)) return;
+  const context = occluderContext;
+  context.save();
+  context.lineCap = context.lineJoin = "round";
+  context.strokeStyle = context.fillStyle = "#fff";
+  for (const [, pointer] of hands) {
+    const { bones, palm, width } = handSilhouette(pointer.screen);
+    context.lineWidth = width;
+    context.beginPath();
+    for (const [from, to] of bones) { context.moveTo(from.x, from.y); context.lineTo(to.x, to.y); }
+    context.stroke();
+    context.beginPath();
+    palm.forEach((point, index) => (index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y)));
+    context.closePath();
+    context.fill();
+  }
+  context.globalCompositeOperation = "source-in";
+  if (usingLens) context.drawImage(lensCanvas, 0, 0, view.width, view.height);
+  else {  // the camera picture exactly as #camera shows it: cover-fitted, centred and mirrored
+    const scale = Math.max(view.width / video.videoWidth, view.height / video.videoHeight);
+    const width = video.videoWidth * scale, height = video.videoHeight * scale;
+    context.translate(view.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(video, (view.width - width) / 2, (view.height - height) / 2, width, height);
+  }
+  context.restore();
+}
+
+function updatePalmMenu(now) {
+  const menu = holoAr.menu, t = now / 1000;
+  const hands = trackedHands().filter(([, pointer]) => pointer.landmarks);
+  const open = hands.find(([key, pointer]) => !pointer.pinching && !pointer.grab && isOpenPalm(pointer.landmarks)
+    && !(holoAr.anchor === "palm" && key === holoAr.hand));  // the palm holding a hologram doesn't open the menu
+  const state = palmHold.update(open ? palmCenter(open[1].screen) : null, t);
+  menu.open = state.open;
+  menu.center = state.center;
+  menu.charge = !state.open && open && state.progress > 0.15 ? { center: palmCenter(open[1].screen), progress: state.progress } : null;
+  menu.items = [];
+  menu.hover = null;
+  if (!menu.open || !open) { menu.dwell = menuDwell.update(null, t).progress; return; }
+  const palm = open[1].screen;
+  const radius = Math.max(95, Math.hypot(palm[0].x - palm[9].x, palm[0].y - palm[9].y) * 1.8);
+  const spots = ringPositions(menu.center, radius, PALM_MENU.length);
+  menu.items = PALM_MENU.map((item, index) => ({ ...item, ...spots[index] }));
+  const tips = hands.filter(([key]) => key !== open[0]).map(([, pointer]) => pointer.screen[8]);
+  menu.hover = menu.items.find((item) => tips.some((tip) => Math.hypot(tip.x - item.x, tip.y - item.y) < 40))?.id ?? null;
+  const { fire, progress } = menuDwell.update(menu.hover, t);
+  menu.dwell = progress;
+  if (fire) firePalmMenu(fire, now);
+}
+
+function firePalmMenu(id, now) {
+  holoAr.menu.flash = id;
+  holoAr.menu.flashAt = now;
+  if (id === "anchor") setAnchor(holoAr.anchor ? null : "palm");
+  else if (id === "spin" && focus) focus.userData.spin = 6;
+  else if (id === "explode") setExplode(focus, !focus?.userData.explodeTarget);
+  else if (id === "add") addShape(ADD_ORDER[objects.length % ADD_ORDER.length]);
+  else if (id === "window") setWindowView(!windowView);
+}
+
+function clickPalmMenu(point) {
+  const item = holoAr.menu.items.find((candidate) => Math.hypot(point.x - candidate.x, point.y - candidate.y) < 40);
+  if (item) firePalmMenu(item.id, performance.now());
+  return Boolean(item);
+}
+
+function drawPalmMenu(now) {
+  const menu = holoAr.menu, context = hudContext;
+  context.lineWidth = 3;
+  if (menu.charge) {  // the menu filling up while you hold the palm still
+    context.strokeStyle = `rgba(${ACCENT_RGB}, 0.85)`;
+    context.beginPath();
+    context.arc(menu.charge.center.x, menu.charge.center.y, 48, -Math.PI / 2, -Math.PI / 2 + menu.charge.progress * Math.PI * 2);
+    context.stroke();
+  }
+  if (holoAr.anchor === "palm" && holoAr.hand && pointers.get(holoAr.hand)?.screen) {  // the pad the hologram stands on
+    const pad = palmCenter(pointers.get(holoAr.hand).screen);
+    context.strokeStyle = `rgba(${ACCENT_RGB}, ${0.5 + 0.3 * Math.sin(now / 200)})`;
+    context.beginPath(); context.ellipse(pad.x, pad.y, 46, 16, 0, 0, Math.PI * 2); context.stroke();
+  }
+  if (!menu.open) return;
+  context.strokeStyle = `rgba(${ACCENT_RGB}, 0.35)`;
+  context.lineWidth = 1;
+  const ring = menu.items[0] ? Math.hypot(menu.items[0].x - menu.center.x, menu.items[0].y - menu.center.y) : 0;
+  context.beginPath(); context.arc(menu.center.x, menu.center.y, ring, 0, Math.PI * 2); context.stroke();
+  context.font = "600 10px JetBrains Mono, Consolas, monospace";
+  context.textAlign = "center";
+  for (const item of menu.items) {
+    const hot = menu.hover === item.id, flashed = menu.flash === item.id && now - menu.flashAt < 500;
+    const active = (item.id === "anchor" && holoAr.anchor) || (item.id === "window" && windowView);
+    context.fillStyle = flashed ? `rgba(${ACCENT_RGB}, 0.95)` : hot ? `rgba(${ACCENT_RGB}, 0.45)` : "rgba(0, 0, 0, 0.6)";
+    context.strokeStyle = `rgba(${ACCENT_RGB}, ${active ? 1 : 0.7})`;
+    context.lineWidth = active ? 3 : 1.5;
+    context.beginPath(); context.arc(item.x, item.y, 30, 0, Math.PI * 2); context.fill(); context.stroke();
+    if (hot) {
+      context.lineWidth = 3;
+      context.beginPath(); context.arc(item.x, item.y, 36, -Math.PI / 2, -Math.PI / 2 + menu.dwell * Math.PI * 2); context.stroke();
+    }
+    context.fillStyle = flashed ? "#05080a" : "#e9eef2";
+    context.fillText(item.label, item.x, item.y + 3);
+  }
+  context.textAlign = "start";
+}
+
 // ---------- lenses, photo booth and kiss cam (camera ideas from github.com/tigrisli/curious-machines) ----------
 const lensRenderer = createLensRenderer(lensCanvas, ACCENT_RGB);
 lensRenderer.setName(new URLSearchParams(location.hash.slice(1)).get("name") ?? "");
@@ -1018,6 +1189,7 @@ function drawHud(now) {
   drawKissCam(now);
   drawCountdown(now);
   drawHandMusicZones();
+  drawPalmMenu(now);
   hudContext.lineWidth = 2;
   for (const [key, pointer] of pointers) {
     if (key === "mouse" || !pointer.screen) continue;
@@ -1071,10 +1243,13 @@ function frame(now) {
   updateKissCam(now);
   updatePhoto(now);
   applyGrabs();
+  updateAnchor(dt);
   updateObjects(dt);
   updateParallax();
   renderer.render(scene, camera);
+  drawOcclusion();
   updateOrb(now, dt);
+  updatePalmMenu(now);
   drawHud(now);
   if (objectDetector) reportSeen(now);
   if (frameCount % 15 === 0 && window.creative.tracking) {
@@ -1088,8 +1263,8 @@ function resize() {
   view.width = innerWidth;
   view.height = innerHeight;
   renderer.setSize(view.width, view.height);
-  hud.width = view.width;
-  hud.height = view.height;
+  hud.width = occluder.width = view.width;
+  hud.height = occluder.height = view.height;
   camera.aspect = view.width / view.height;
   camera.updateProjectionMatrix();
   lensRenderer.resize(view.width, view.height);
@@ -1110,6 +1285,10 @@ function runCommand(command) {
   else if (command.action === "kiss_cam") setKissCam(command.on !== false);
   else if (command.action === "hand_music") setHandMusic(command.on !== false);
   else if (command.action === "style") applyStyle(command.style);
+  else if (command.action === "spin" && focus) focus.userData.spin = 6;
+  else if (command.action === "anchor") setAnchor(command.target === "off" ? null : command.target === "object" ? "object" : "palm");
+  else if (command.action === "window_3d") setWindowView(command.on !== false);
+  else if (command.action === "hand_occlusion") setOcclusion(command.on !== false);
   else if (command.action === "label") {
     scanLabel = { text: command.text, box: scanLabel?.box ?? snapshotBox().box, at: performance.now() };
   }
@@ -1132,6 +1311,8 @@ document.getElementById("style").addEventListener("click", () => applyStyle());
 applyStyle(style);
 document.getElementById("window3d").addEventListener("click", () => setWindowView(!windowView));
 setWindowView(windowView);
+document.getElementById("anchor").addEventListener("click", () => setAnchor(holoAr.anchor ? null : "palm"));
+document.getElementById("occlusion").addEventListener("click", () => setOcclusion(!holoAr.occlusion));
 document.getElementById("clear").addEventListener("click", () => runCommand({ action: "clear" }));
 document.getElementById("toggle-help").addEventListener("click", () => { document.getElementById("help").hidden ^= true; });
 document.getElementById("exit").addEventListener("click", exitCreative);
@@ -1157,6 +1338,8 @@ addEventListener("keydown", (event) => {
   else if (event.key.toLowerCase() === "e") setExplode(focus, !(focus?.userData.explodeTarget));
   else if (event.key.toLowerCase() === "w") applyStyle();
   else if (event.key.toLowerCase() === "h") setWindowView(!windowView);
+  else if (event.key.toLowerCase() === "a") setAnchor(holoAr.anchor ? null : "palm");
+  else if (event.key.toLowerCase() === "o") setOcclusion(!holoAr.occlusion);
   else if (event.key.toLowerCase() === "c") runCommand({ action: "clear" });
   else if (event.key === " ") { event.preventDefault(); startPhoto(); }
   else if (event.key.toLowerCase() === "l") setLens(LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length]);
@@ -1186,9 +1369,19 @@ addEventListener("resize", resize);
 window.creative = { objects, addShape, runCommand, pointers, tracking: false, trackingError: null, orb, fireControl,
   get shownObjects() { return shownObjects; }, get detector() { return Boolean(objectDetector); },
   get scanLabel() { return scanLabel; }, get lens() { return lens; }, get kissCamOn() { return kissCamOn; },
-  get photo() { return { ...photo }; }, get faces() { return faces.length; }, setLens, startPhoto };
+  get photo() { return { ...photo }; }, get faces() { return faces.length; }, setLens, startPhoto,
+  get holoAr() { return { anchor: holoAr.anchor, occlusion: holoAr.occlusion, menu: holoAr.menu.open } }, setAnchor };
 resize();
 addShape("reactor");
+setOcclusion(holoAr.occlusion);
+if (new URLSearchParams(location.hash.slice(1)).get("holo") === "1") {  // opened from Iris's Holo AR satellite
+  setWindowView(true);
+  setOcclusion(true);
+  setAnchor("palm");
+  const tip = document.getElementById("holo-tip");
+  tip.hidden = false;
+  setTimeout(() => tip.classList.add("gone"), 9000);
+}
 requestAnimationFrame(frame);
 pollCommands();
 startTracking();

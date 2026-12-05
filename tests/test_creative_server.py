@@ -157,9 +157,14 @@ class PhotoTests(unittest.TestCase):
         self.assertIn("Unknown lens", creative_mode.run_tool(self.server, {"action": "lens", "lens": "sepia"}))
         self.assertIn("Kiss cam is on", creative_mode.run_tool(self.server, {"action": "kiss_cam"}))
         self.assertIn("Kiss cam is off", creative_mode.run_tool(self.server, {"action": "kiss_cam", "on": False}))
+        self.assertIn("open palm", creative_mode.run_tool(self.server, {"action": "anchor", "target": "palm"}))
+        self.assertIn("Unknown anchor", creative_mode.run_tool(self.server, {"action": "anchor", "target": "shoulder"}))
+        self.assertIn("hides the holograms", creative_mode.run_tool(self.server, {"action": "hand_occlusion"}))
+        self.assertIn("Spun", creative_mode.run_tool(self.server, {"action": "spin"}))
         threading.Event().wait(0.4)
         self.assertEqual([command for command in seen if command["action"] != "photo"],
-                         [{"action": "lens", "lens": "ascii"}, {"action": "kiss_cam", "on": True}, {"action": "kiss_cam", "on": False}])
+                         [{"action": "lens", "lens": "ascii"}, {"action": "kiss_cam", "on": True}, {"action": "kiss_cam", "on": False},
+                          {"action": "anchor", "target": "palm"}, {"action": "hand_occlusion", "on": True}, {"action": "spin"}])
 
 
 class OpenWindowTests(unittest.TestCase):

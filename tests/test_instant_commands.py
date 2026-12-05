@@ -72,6 +72,23 @@ class RoomCommandTests(unittest.TestCase):
         quick = instant_commands.match(text)
         return quick.arguments["id"] if quick and quick.tool == "open_room" else None
 
+    def _satellite(self, text: str) -> tuple[str, str] | None:
+        import instant_commands
+        quick = instant_commands.match(text)
+        return (quick.arguments["id"], quick.arguments.get("satellite", "")) if quick and quick.tool == "open_room" else None
+
+    def test_agent_and_satellite_open_that_function(self) -> None:
+        self.assertEqual(self._satellite("Geo, globe"), ("world", "globe"))
+        self.assertEqual(self._satellite("hey geo open the route"), ("world", "route"))
+        self.assertEqual(self._satellite("Geo, God's Eye"), ("world", "godseye"))
+        self.assertEqual(self._satellite("Memo show me the library"), ("brain", "library"))
+        self.assertEqual(self._satellite("Iris holo"), ("vision", "holo"))
+        self.assertEqual(self._satellite("Max sentry"), ("max", "sentry"))
+
+    def test_unknown_satellite_is_not_an_instant_command(self) -> None:
+        self.assertIsNone(self._satellite("Geo, what's the tallest mountain"))
+        self.assertIsNone(self._satellite("Memo globe"))  # the globe is Geo's
+
     def test_bare_name_opens_the_room(self) -> None:
         self.assertEqual(self._id("Memo"), "brain")
         self.assertEqual(self._id("Geo"), "world")

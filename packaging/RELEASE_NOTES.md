@@ -1,3 +1,25 @@
+## New in v2.20.0
+
+**Living rooms: every Roommaster lives in its own world**
+- Each room is now a whole scene around its Roommaster, drawn from your reference pictures: **Dia** in her neural web with a nerve wired to each function, **Memo**'s stardust humanoid standing over glowing wave mountains inside a ring frame, **Geo** as the gold globe in a HUD dial that spins faster while she thinks, **Iris**'s eye inside a scan grid and reticle, **Faba**'s purple-and-gold orb with ribbons flowing across the room, **Max**'s beating heart under a radar sweep.
+- **Functions orbit the avatar as satellites.** Tap one and it flies into the avatar and opens; the avatar shrinks to a corner and stays with you while you use it, and the room comes back when you close it (or tap the avatar). A satellite holds still under your pointer so it's easy to tap.
+- **Say it**: "Geo, god's eye", "Geo, route", "Memo, galaxy", "Dia, my tasks", "Iris, holo".
+- When a Roommaster runs a function, its satellite lights up, and the function list on the right shows it LIVE with the step in its mind stream.
+- Geo: Globe, Route, God's Eye, News, Weather. Memo: Galaxy, Library, Workplace, Notes, Drive, Skills. Dia: Brief, Tasks, Calendar, Timers, Mail, Weather, History. Iris: Holo AR, Camera, Screen, Record, TV. Faba: Build, REA, VS Code, Trading, Discover. Max: Network and the Max mode switch; with Max mode on, **Sentry** orbits Max (orange orb) with the Max board.
+- Network moved from Geo to Max.
+
+**Iris's Holo AR**
+- **Your hand in front**: holograms behind your hand are hidden by it, so they feel like they're in the room. Turn it off with **O** or "hand in front off".
+- **Anchors**: a hologram can stand on your open palm and follow it, tilting as your hand tilts, or sit above an object you show the camera. **A** or "Iris, put it on my hand" / "on the object" / "let it go". Grab it to take it off.
+- **Palm menu**: hold your palm open and still for a moment and a menu opens around it: Anchor, Spin, Apart, Add, 3D. Point and hold to pick.
+- Opening **Holo AR** from Iris's room starts with all of it on, plus the head-tracked window view.
+
+**Edge0 on this PC**
+- Settings → Nova's brain → **Edge0** answers local turns instead of Ollama: a 35B model in about 3.5 GB of RAM. Ollama answers while Edge0 is busy or off. Nova can start it herself from its folder; Downloads lists it.
+
+**Creative mode: 3D Window**
+- **H** turns the screen into a window: the camera follows your head, so holograms move like real things as you lean or step aside.
+
 ## New in v2.19.1
 
 **Fix: Max mode can be turned off again**

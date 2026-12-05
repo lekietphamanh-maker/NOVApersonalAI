@@ -983,13 +983,14 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self._room_voice(self.agent.active_room)  # the open agent speaks in its own voice
         return None
 
-    def _open_room(self, room_id: str) -> str:
-        """Summon a room's agent by voice ("Hey Nova, Memo"): open its stage in the HUD and focus the local turn on it."""
+    def _open_room(self, room_id: str, satellite: str = "") -> str:
+        """Summon a room's agent by voice ("Hey Nova, Memo"; "Geo, globe" opens that satellite too): open its room in
+        the HUD and focus the local turn on it."""
         if room_id not in rooms.ROOMS and room_id != "max":
             return ""
         self.agent.active_room = room_id if room_id in rooms.ROOMS else None
         self._room_voice(self.agent.active_room)
-        self.ui.emit({"type": "room_open", "id": room_id})
+        self.ui.emit({"type": "room_open", "id": room_id, "satellite": satellite})
         return ""
 
     def _act_send(self, args: dict[str, Any]) -> dict[str, Any] | None:

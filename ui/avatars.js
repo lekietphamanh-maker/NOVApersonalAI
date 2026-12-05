@@ -106,10 +106,12 @@ function memoScene() {
   };
 }
 
-// Geo — the globe itself: a wireframe sphere whose lat/long lines ripple when she talks. The dock zooms it to the real map.
+// Geo — the globe itself, gold like the map's gold globe: a wireframe sphere whose lat/long lines ripple when she talks,
+// glowing into her room's colour. The dock zooms it to the real map.
+const GEO_GOLD = "255, 196, 90";
 function geo(context, size, rgb, t, level) {
   const cx = size / 2, cy = size / 2, r = size * 0.4;
-  context.strokeStyle = `rgba(${rgb}, 0.6)`; context.lineWidth = 1;
+  context.strokeStyle = `rgba(${GEO_GOLD}, 0.7)`; context.lineWidth = 1;
   for (let lat = -4; lat <= 4; lat++) {
     const a = (lat / 5) * Math.PI / 2, ry = Math.cos(a), yy = cy + r * Math.sin(a);
     const wob = 1 + 0.04 * Math.sin(t * 4 + lat) * (1 + level * 4);
@@ -123,21 +125,72 @@ function geo(context, size, rgb, t, level) {
   }
   context.globalAlpha = 1;
   const glow = context.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * (1 + level));
-  glow.addColorStop(0, `rgba(${rgb}, ${0.25 + level * 0.3})`); glow.addColorStop(1, `rgba(${rgb}, 0)`);
+  glow.addColorStop(0, `rgba(${GEO_GOLD}, ${0.22 + level * 0.3})`); glow.addColorStop(0.6, `rgba(${rgb}, ${0.12 + level * 0.2})`);
+  glow.addColorStop(1, `rgba(${rgb}, 0)`);
   context.fillStyle = glow; context.beginPath(); context.arc(cx, cy, r * (1 + level), 0, TAU); context.fill();
 }
 
-// Faba — a swirling orb: concentric arcs and a core that breathes with the voice.
-function orb(context, size, rgb, t, level) {
-  const cx = size / 2, cy = size / 2, r = size * 0.4;
-  for (let i = 0; i < 5; i++) {
-    const rr = r * (0.3 + i * 0.16), spin = t * (0.4 + i * 0.2) * (i % 2 ? -1 : 1);
-    context.strokeStyle = `rgba(${rgb}, ${0.5 - i * 0.07 + level * 0.3})`; context.lineWidth = 2;
-    context.beginPath(); context.arc(cx, cy, rr, spin, spin + 2.4 + level); context.stroke();
-  }
-  const core = context.createRadialGradient(cx, cy, 1, cx, cy, r * (0.5 + level * 0.5));
-  core.addColorStop(0, "rgba(255, 255, 255, 0.9)"); core.addColorStop(0.3, `rgba(${rgb}, 0.8)`); core.addColorStop(1, `rgba(${rgb}, 0)`);
-  context.fillStyle = core; context.beginPath(); context.arc(cx, cy, r * (0.5 + level * 0.5), 0, TAU); context.fill();
+// Faba — the glowing orb from the owner's reference: a bright ring, a sparkling core inside it and loose ribbons that
+// swirl round it; everything brightens and swells with the voice.
+function fabaScene() {
+  const random = rnd(21);
+  const sparks = Array.from({ length: 90 }, () => ({ a: random() * TAU, r: Math.sqrt(random()) * 0.17, speed: 0.2 + random() * 0.6 }));
+  const ribbons = Array.from({ length: 6 }, (_, index) => ({ tilt: index * 0.55, rx: 0.3 + random() * 0.12, ry: 0.1 + random() * 0.12,
+    speed: (index % 2 ? -1 : 1) * (0.15 + random() * 0.2), wobble: random() * TAU }));
+  return (context, size, rgb, t, level) => {
+    const cx = size / 2, cy = size / 2, swell = 1 + level * 0.25;
+    context.lineWidth = 1.2;
+    for (const ribbon of ribbons) {  // the ribbons, each a loose loop that keeps turning
+      context.save(); context.translate(cx, cy); context.rotate(ribbon.tilt + t * ribbon.speed);
+      for (let strand = 0; strand < 3; strand++) {
+        context.strokeStyle = strand === 1 ? `rgba(255, 255, 255, ${0.18 + level * 0.3})` : `rgba(${rgb}, ${0.22 + level * 0.3})`;
+        context.beginPath();
+        for (let step = 0; step <= 64; step++) {
+          const a = (step / 64) * TAU, wave = 1 + 0.08 * Math.sin(a * 3 + t * 1.3 + ribbon.wobble + strand);
+          const x = Math.cos(a) * ribbon.rx * size * wave * swell, y = Math.sin(a) * (ribbon.ry + strand * 0.01) * size * wave * swell;
+          if (step === 0) context.moveTo(x, y); else context.lineTo(x, y);
+        }
+        context.stroke();
+      }
+      context.restore();
+    }
+    const ringR = size * 0.2 * swell;  // the bright ring
+    const halo = context.createRadialGradient(cx, cy, ringR * 0.7, cx, cy, ringR * 1.5);
+    halo.addColorStop(0, `rgba(${rgb}, 0)`); halo.addColorStop(0.45, `rgba(${rgb}, ${0.55 + level * 0.35})`); halo.addColorStop(1, `rgba(${rgb}, 0)`);
+    context.fillStyle = halo; context.beginPath(); context.arc(cx, cy, ringR * 1.5, 0, TAU); context.fill();
+    context.strokeStyle = `rgba(255, 245, 235, ${0.75 + level * 0.25})`; context.lineWidth = 3;
+    context.beginPath(); context.arc(cx, cy, ringR, 0, TAU); context.stroke();
+    for (const spark of sparks) {  // the core: a cloud of sparks turning inside the ring
+      const a = spark.a + t * spark.speed;
+      context.fillStyle = `rgba(255, 255, 255, ${0.4 + 0.5 * Math.sin(t * 3 + spark.a * 7) ** 2})`;
+      context.fillRect(cx + Math.cos(a) * spark.r * size * swell - 0.8, cy + Math.sin(a) * spark.r * size * swell - 0.8, 1.6, 1.6);
+    }
+  };
+}
+
+// Sentry — the orange orb that only shows in Max mode: a dotted sphere of linked points turning round a hot core.
+function sentryScene() {
+  const points = Array.from({ length: 160 }, (_, i) => {  // evenly spread over the sphere
+    const y = 1 - (2 * (i + 0.5)) / 160, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    return [Math.cos(a) * r, y, Math.sin(a) * r];
+  });
+  return (context, size, rgb, t, level) => {
+    const cx = size / 2, cy = size / 2, R = size * 0.38, spin = t * 0.3, c = Math.cos(spin), s = Math.sin(spin);
+    const glow = context.createRadialGradient(cx, cy, 1, cx, cy, R * (0.6 + level * 0.3));
+    glow.addColorStop(0, "rgba(255, 235, 200, 0.95)"); glow.addColorStop(0.35, `rgba(${rgb}, 0.75)`); glow.addColorStop(1, `rgba(${rgb}, 0)`);
+    context.fillStyle = glow; context.beginPath(); context.arc(cx, cy, R * (0.6 + level * 0.3), 0, TAU); context.fill();
+    const projected = points.map(([x, y, z]) => [cx + (x * c + z * s) * R, cy + y * R, (-x * s + z * c + 1) / 2]);
+    context.lineWidth = 0.6;
+    for (let i = 0; i < projected.length - 1; i++) {
+      const a = projected[i], b = projected[i + 1];
+      context.strokeStyle = `rgba(${rgb}, ${0.08 + 0.2 * a[2]})`;
+      context.beginPath(); context.moveTo(a[0], a[1]); context.lineTo(b[0], b[1]); context.stroke();
+    }
+    for (const [x, y, depth] of projected) {
+      context.fillStyle = `rgba(${rgb}, ${0.25 + 0.7 * depth})`;
+      context.beginPath(); context.arc(x, y, 0.7 + 1.5 * depth, 0, TAU); context.fill();
+    }
+  };
 }
 
 // A heartbeat: a strong "lub" and a softer "dub", about 66 beats a minute. 0..~1. Exported for the tests.
@@ -244,7 +297,8 @@ const HAND_FRESH_MS = 1500;  // a hand seen this recently steers Memo; otherwise
 
 export function createAvatar(id, canvas, rgb) {
   const { context, resize } = setup(canvas);
-  const scene = id === "memo" ? memoScene() : id === "max" ? maxScene() : null;
+  const scenes = { memo: memoScene, max: maxScene, forge: fabaScene, sentry: sentryScene, nova: fabaScene };
+  const scene = scenes[id]?.() || null;
   let running = true, level = 0, pointerGaze = 0.5, handGaze = 0.5, handAt = 0;
   const start = performance.now();
   const onMove = (event) => { pointerGaze = Math.min(1, Math.max(0, event.clientX / window.innerWidth)); };
@@ -265,7 +319,6 @@ export function createAvatar(id, canvas, rgb) {
     else if (id === "dia") dia(context, size, rgb, t, level);
     else if (id === "world") geo(context, size, rgb, t, level);
     else if (id === "vision") iris(context, size, rgb, t, level, hasVideo());
-    else orb(context, size, rgb, t, level);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -277,7 +330,7 @@ export function createAvatar(id, canvas, rgb) {
   };
 }
 
-// The avatar id for a room — "today" uses the Dia neuron renderer; the rest match their room id.
+// The avatar id for a room — "today" is Dia's neuron renderer, "brain" is Memo; the rest match their room id.
 export function avatarId(roomId) {
-  return roomId === "today" ? "dia" : roomId;
+  return { today: "dia", brain: "memo" }[roomId] || roomId;
 }

@@ -19,13 +19,21 @@ import app_window
 # A fixed port keeps the page's origin stable, so the browser remembers the camera permission.
 PREFERRED_PORT = 8765
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
-ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style")
+ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style",
+           "spin", "anchor", "window_3d", "hand_occlusion")
+# Iris's holo AR: where the selected hologram stands.
+ANCHORS = {"palm": "It now stands on your open palm and follows your hand; pinch it to take it off.",
+           "object": "It now floats above the object you're showing the camera.",
+           "off": "It's free again; it stays where it is."}
 # On/off modes of the page, and what Nova tells the owner when each turns on or off.
 SWITCHES = {
     "kiss_cam": ("Kiss cam is on: when two faces stay in the picture for 3 seconds, it counts down and takes a photo.",
                  "Kiss cam is off."),
     "hand_music": ("Hand music is on: pinch thumb and index to play a note, move a fingertip into a glowing circle to "
                    "ring it, raise the hand for louder, open it for brighter.", "Hand music is off."),
+    "window_3d": ("Window 3D is on: the screen is a window and the holograms move with your head.",
+                  "Window 3D is off: the camera circles the holograms."),
+    "hand_occlusion": ("Your hand now hides the holograms behind it.", "Holograms now show over your hand."),
 }
 STYLES = {"wire": "glowing wireframe", "solid": "solid glass"}
 CONTROLS = ("volume_up", "volume_down", "play_pause", "next", "previous", "exit")
@@ -345,9 +353,17 @@ def run_tool(server: CreativeServer, arguments: object) -> str:
             server.open_window()
         server.send({"action": "style", "style": look})
         return f"Holograms now look like {STYLES[look]}."
+    if action == "anchor":
+        target = arguments.get("target") or "palm"
+        if target not in ANCHORS:
+            return f"Unknown anchor; choose one of {', '.join(ANCHORS)}."
+        if not server.active:
+            server.open_window()
+        server.send({"action": "anchor", "target": target})
+        return ANCHORS[target]
     server.send({"action": action})
     return {"explode": "Exploded the selected object into its parts.", "assemble": "Put the selected object back together.",
-            "clear": "Cleared all objects."}[action]
+            "clear": "Cleared all objects.", "spin": "Spun the selected hologram."}[action]
 
 
 def _take_photo(server: CreativeServer, describe: bool) -> str:

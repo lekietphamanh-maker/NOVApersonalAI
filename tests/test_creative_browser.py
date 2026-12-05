@@ -50,6 +50,38 @@ class CreativePageTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_iris_holo_ar_opens_with_the_hand_in_front_and_the_hologram_on_the_palm(self) -> None:
+        from playwright.sync_api import sync_playwright
+
+        server = creative_mode.CreativeServer()
+        self.addCleanup(server.stop)
+        url = server.start()
+        path = os.environ.get("NOVA_BROWSER") or (None if sys.platform == "win32" else "/opt/pw-browsers/chromium")
+        with sync_playwright() as playwright:
+            options = {"headless": True, "args": GL_ARGS + CAMERA_ARGS}
+            browser = (playwright.chromium.launch(executable_path=path, **options) if path
+                       else playwright.chromium.launch(channel="msedge", **options))
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 720})
+                errors: list[str] = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_default_timeout(60000)
+                page.route("**/vendor/models/**", lambda route: route.abort())
+                page.goto(url + "#holo=1")
+                page.wait_for_function("window.creative && window.creative.holoAr")
+                self.assertEqual(page.evaluate("[window.creative.holoAr.anchor, window.creative.holoAr.occlusion]"), ["palm", True])
+                self.assertTrue(page.locator("#holo-tip").is_visible())
+                self.assertEqual(page.text_content("#anchor"), "Anchor: Palm")
+                server.send({"action": "anchor", "target": "object"})
+                page.wait_for_function("window.creative.holoAr.anchor === 'object'")
+                server.send({"action": "hand_occlusion", "on": False})
+                page.wait_for_function("window.creative.holoAr.occlusion === false")
+                server.send({"action": "anchor", "target": "off"})
+                page.wait_for_function("window.creative.holoAr.anchor === null")
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
 
 if __name__ == "__main__":
     unittest.main()

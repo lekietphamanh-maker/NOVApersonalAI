@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable
 
+from rooms import SATELLITES
+
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
            "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40,
            "forty five": 45, "forty-five": 45, "sixty": 60, "ninety": 90}
@@ -143,7 +145,26 @@ _ROOM = re.compile(r"(?:(?:open|show|go to|take me to|switch to|enter|call|bring
                    r"(?P<name>" + "|".join(sorted(ROOM_NAMES, key=len, reverse=True)) + r")(?:\s+(?:room|agent|mode))?")
 
 
+# "Geo, globe", "hey Geo open the route", "Memo show me the library": the Roommaster's room opens on that satellite.
+_SATELLITE = re.compile(r"(?:hey\s+)?(?P<name>" + "|".join(sorted(ROOM_NAMES, key=len, reverse=True)) + r")[,:]?\s+"
+                        r"(?:(?:open|show(?: me)?|go to|bring up|take me to)\s+)?(?:the\s+|my\s+)?(?P<what>[a-z' ]+?)")
+
+
+def _satellite(text: str) -> Instant | None:
+    match = _SATELLITE.fullmatch(text)
+    if not match:
+        return None
+    room_id = ROOM_NAMES[match["name"]]
+    for satellite, words in SATELLITES.get(room_id, {}).items():
+        if match["what"].strip() in words:
+            return Instant("open_room", {"id": room_id, "satellite": satellite}, f"Opening {words[0]}.")
+    return None
+
+
 def _room(text: str) -> Instant | None:
+    satellite = _satellite(text)
+    if satellite is not None:
+        return satellite
     match = _ROOM.fullmatch(text)
     if not match:
         return None

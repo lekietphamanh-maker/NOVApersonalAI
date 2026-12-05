@@ -65,3 +65,26 @@ ROOMS: dict[str, Room] = {
     ),
 }
 
+
+# Each room's satellites: the functions that orbit its Roommaster in the HUD (ui/app.js ROOMS, same ids), with the
+# words that name each one by voice ("Geo, globe", "Memo, open the library"). The first word is the label Nova says.
+SATELLITES: dict[str, dict[str, tuple[str, ...]]] = {
+    "today": {"brief": ("brief", "daily brief", "the brief"), "tasks": ("tasks", "task list", "to do list", "todo"),
+              "calendar": ("calendar", "schedule", "agenda"), "timers": ("timers", "reminders", "timer"),
+              "mail": ("mail", "email", "emails", "inbox", "gmail"), "weather": ("weather", "forecast"),
+              "history": ("history",)},
+    "brain": {"galaxy": ("galaxy", "knowledge galaxy", "star map"), "library": ("library",),
+              "workplace": ("workplace", "workspace", "board"), "notes": ("notes", "idea map", "mind map"),
+              "drive": ("drive", "google drive"), "skills": ("skills",)},
+    "world": {"globe": ("globe", "gold globe", "earth", "world"), "route": ("route", "route map", "directions"),
+              "godseye": ("god's eye", "gods eye", "god eye", "god view", "god's view", "satellite", "satellite map", "map"),
+              "news": ("local news", "news"), "weather": ("weather", "forecast")},
+    "vision": {"holo": ("holo", "hologram", "holograms", "holo ar", "ar"), "camera": ("camera", "webcam", "creative mode"),
+               "screen": ("screen", "screen assist"), "record": ("record", "recording", "screen recording"),
+               "tv": ("tv", "television")},
+    "forge": {"build": ("build bench", "bench", "build", "building"), "rea": ("rea", "reverse engineer"),
+              "code": ("code", "vs code", "coding"), "trading": ("trading",), "discover": ("discover", "new repos")},
+    "max": {"sentry": ("sentry", "shannon"), "board": ("max board", "board"), "network": ("network",),
+            "power": ("power",)},
+}
+

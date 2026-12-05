@@ -100,10 +100,15 @@ GENERAL_TOOLS: list[dict[str, Any]] = [
           "photo after a 3-2-1 countdown (describe=true when they also ask what's in it), lens: a live camera effect "
           "(normal, pixel, ascii, glitch, slitscan, echo), kiss_cam: two faces in the picture for 3 seconds and it "
           "takes a photo (on=false turns it off), hand_music: play music with the hands, pinch for notes (on=false "
-          "turns it off), style: how holograms look (wire: glowing wireframe, solid). Photos stay on this PC.",
+          "turns it off), style: how holograms look (wire: glowing wireframe, solid), spin: spin the selected hologram, "
+          "anchor: stand it on the user's open palm (target=palm), above an object they show (target=object) or free it "
+          "(target=off), window_3d: head-tracked window view (on=false: orbit view), hand_occlusion: the user's hand "
+          "hides holograms behind it (on=false turns it off). Photos stay on this PC.",
           {"action": {"type": "string", "enum": ["open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens",
-                                                  "kiss_cam", "hand_music", "style"]},
+                                                  "kiss_cam", "hand_music", "style", "spin", "anchor", "window_3d",
+                                                  "hand_occlusion"]},
            "style": {"type": "string", "enum": ["wire", "solid"]},
+           "target": {"type": "string", "enum": ["palm", "object", "off"]},
            "shape": {"type": "string", "enum": ["reactor", "cube", "sphere", "torus", "cone", "cylinder"]},
            "lens": {"type": "string", "enum": ["normal", "pixel", "ascii", "glitch", "slitscan", "echo"]},
            "on": {"type": "boolean"}, "describe": {"type": "boolean"}}, ["action"]),

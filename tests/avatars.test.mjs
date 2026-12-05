@@ -28,6 +28,12 @@ test("Memo's humanoid has head, neck and shoulders inside the frame", () => {
   for (const [x, y] of points) assert.ok(x > 0 && x < 1 && y > 0 && y < 1);
 });
 
+test("each room gets its own avatar: Dia's neurons for today, Memo for brain", () => {
+  assert.equal(avatarId("today"), "dia");
+  assert.equal(avatarId("brain"), "memo");
+  assert.equal(avatarId("world"), "world");
+});
+
 test("Max's heart beats twice per cycle and rests between", () => {
   assert.ok(heartbeat(0.02 / 1.1) > 0.9, "lub");
   assert.ok(heartbeat(0.2 / 1.1) > 0.5, "dub");
@@ -35,7 +41,7 @@ test("Max's heart beats twice per cycle and rests between", () => {
 });
 
 test("every avatar draws a frame, takes the voice level and the hand's gaze", () => {
-  for (const room of ["today", "brain", "world", "vision", "forge", "max"]) {
+  for (const room of ["today", "brain", "world", "vision", "forge", "max", "sentry", "nova"]) {
     const avatar = createAvatar(avatarId(room), stubCanvas(), "255, 0, 0");
     avatar.setLevel(0.7);
     avatar.setGaze(0.9);

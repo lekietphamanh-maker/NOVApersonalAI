@@ -16,8 +16,7 @@ import { createAdvance } from "./advance.js";
 import { createWorkplace } from "./workplace.js";
 import { createGalaxy } from "./galaxy.js";
 import { createOrbits } from "./orbits.js";
-import { createAvatar, avatarId } from "./avatars.js";
-import { createRoomStage } from "./roomstage.js";
+import { createRoomWorld } from "./roomworld.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -146,103 +145,109 @@ const advance = createAdvance($("#advance-board"), { act: (...args) => act(...ar
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });
 
 // Rooms orbit the Nova core on the home view; the orb is untouched. `theme` is a named HUD accent (see hud.css).
-// The toolbar is gone, so entering a room opens its grouped menu — `sections` are [label, the hidden toolbar button
-// to click]. Each section still runs exactly what its old tab did.
+// Each room is a Roommaster's living room (roomworld.js): its avatar in the middle and its functions as satellites
+// orbiting it. A satellite either opens a view (`open`, the same thing its old tab did), runs at once and keeps the
+// room up (`stay`), or asks the Roommaster a question (`ask`). `tools` are the agent tools that make it flare.
+// Satellite ids match rooms.py SATELLITES, which the voice command "Geo, globe" uses.
+const pane = (name) => () => $(`[data-pane=${name}]`)?.click();
+const press = (selector) => () => $(selector)?.click();
+let holoNext = false;      // the next creative page opens with Iris's holo AR on
+let lastMaxMode = false;   // Max mode as last drawn: Sentry joins or leaves Max's orbit when it changes
 const ROOMS = [
   { id: "today", name: "Dia", label: "Today", rgb: "255, 178, 77", theme: "gold",
     title: "D.I.A · Daily Information Aide", tagline: "Your brief, tasks and time.",
-    sections: [["Brief", "[data-pane=brief]"], ["Tasks", "[data-pane=tasks]"], ["History", "[data-pane=history]"]] },
+    satellites: [
+      { id: "brief", label: "Brief", open: pane("brief"), tools: ["daily_brief", "news"], hint: "today's brief" },
+      { id: "tasks", label: "Tasks", open: pane("tasks"), tools: ["add_task"], hint: "your tasks" },
+      { id: "calendar", label: "Calendar", ask: "What's on my calendar today?", tools: ["calendar_events", "add_event", "find_free_time"] },
+      { id: "timers", label: "Timers", ask: "What timers and reminders do I have?", tools: ["set_timer", "cancel_timer", "reminder"] },
+      { id: "mail", label: "Mail", ask: "Any new emails?", tools: ["list_unread_mail", "read_mail", "draft_mail"] },
+      { id: "weather", label: "Weather", ask: "What's the weather today?", tools: ["weather"] },
+      { id: "history", label: "History", open: pane("history"), tools: [], hint: "what you asked before" }] },
   { id: "brain", name: "Memo", label: "Brain", rgb: "155, 123, 255", theme: "violet",
     title: "M.E.M.O · Memory Engine, Mind Organizer", tagline: "Your second brain, notes and knowledge.",
-    sections: [["Galaxy", "[data-act=galaxy]"], ["Library", "[data-act=library]"], ["Workplace", "[data-act=workplace]"],
-               ["Notes", "[data-act=map]"], ["Skills", "[data-act=skills]"]] },
+    satellites: [
+      { id: "galaxy", label: "Galaxy", open: press("[data-act=galaxy]"), tools: ["knowledge_galaxy", "second_brain", "search_my_notes"] },
+      { id: "library", label: "Library", open: press("[data-act=library]"), tools: ["library"] },
+      { id: "workplace", label: "Workplace", open: press("[data-act=workplace]"), tools: ["workplace", "make_document"] },
+      { id: "notes", label: "Notes", open: press("[data-act=map]"), tools: ["mind_map", "add_to_map"] },
+      { id: "drive", label: "Drive", ask: "What did I change in my Drive lately?", tools: ["drive_search", "drive_recent", "drive_read"] },
+      { id: "skills", label: "Skills", open: press("[data-act=skills]"), tools: [] }] },
   { id: "world", name: "Geo", label: "World", rgb: "73, 182, 255", theme: "cyan",
     title: "G.E.O · Global Earth Observer", tagline: "Maps, places and the world around you.",
-    sections: [["Map", "[data-act=satellite]"], ["Network", "[data-act=network]"]] },
+    satellites: [
+      { id: "globe", label: "Globe", open: () => mapMode("globe"), tools: ["world"], hint: "the live globe" },
+      { id: "route", label: "Route", open: () => mapMode("route"), tools: ["route"], hint: "the route map" },
+      { id: "godseye", label: "God's Eye", open: () => mapMode("satellite"), tools: ["satellite_map", "set_location"], hint: "the satellite map" },
+      { id: "news", label: "Local news", ask: "What's the local news?", tools: ["local_news", "news"] },
+      { id: "weather", label: "Weather", ask: "What's the weather here?", tools: ["weather"] }] },
   { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint",
     title: "I.R.I.S · Interactive Real-time Imaging Sight", tagline: "Your camera and screen, in real time.",
-    sections: [["Camera", "[data-act=camera]"], ["Screen", "[data-act=screen]"]] },
+    satellites: [
+      { id: "holo", label: "Holo AR", open: () => { holoNext = true; $("[data-act=camera]")?.click(); }, tools: [],
+        hint: "holograms in your hand, head-tracked 3D" },
+      { id: "camera", label: "Camera", open: press("[data-act=camera]"), tools: ["creative_mode", "make_image"] },
+      { id: "screen", label: "Screen", open: press("[data-act=screen]"),
+        tools: ["read_screen_text", "point_at", "pin_note", "guide", "click", "type_text", "press_keys", "scroll", "open_app"] },
+      { id: "record", label: "Record", ask: "Record my screen.", tools: ["screen_record", "obs"] },
+      { id: "tv", label: "TV", ask: "What can you show on my TV?", tools: ["show_on_tv"] }] },
   { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange",
     title: "F.A.B.A · Fabrication And Build Assistant", tagline: "Building, code and circuits.",
-    sections: [["Build", "[data-act=build]"], ["Rea", "[data-act=rea]"], ["Trading", "[data-act=trading]"]] },
+    satellites: [
+      { id: "build", label: "Build bench", open: press("[data-act=build]"), tools: ["build", "building"] },
+      { id: "rea", label: "Rea", open: press("[data-act=rea]"), tools: ["reverse_engineer"] },
+      { id: "code", label: "Code", ask: "Open VS Code.", tools: ["run_code", "vscode", "deep_work", "archmancer", "optimize_prompt"] },
+      { id: "trading", label: "Trading", open: press("[data-act=trading]"), tools: [] },
+      { id: "discover", label: "Discover", ask: "Discover new repos for me.", tools: ["discover"] }] },
   { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
     title: "M.A.X · Monitoring, Assessment & eXploitation", tagline: "Max mode, with Sentry security inside it.",
-    // Max is always a room. Sentry only exists while Max mode is on (the crimson board, where its tools also live).
-    sections: () => (state.settings || {}).advance
-      ? [["Sentry · Shannon", "[data-act=shannon]"], ["Max board", null], ["Turn off Max mode", "[data-act=advance]"]]
-      : [["Turn on Max mode", "[data-act=advance]"]] },
+    // Max is always a room. Sentry (the orange orb) only exists while Max mode is on, with the crimson board.
+    satellites: () => (state.settings || {}).advance
+      ? [{ id: "sentry", label: "Sentry", avatar: "sentry", rgb: "255, 140, 40", open: press("[data-act=shannon]"),
+           tools: ["shadowbroker", "seo_check", "reverse_engineer"], hint: "Shannon, BugHunter and deep scanning" },
+         { id: "board", label: "Max board", open: () => {}, tools: [], hint: "the crimson board" },
+         { id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] },
+         { id: "power", label: "Max mode off", stay: true, open: press("[data-act=advance]"), tools: [] }]
+      : [{ id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] },
+         { id: "power", label: "Max mode on", stay: true, open: press("[data-act=advance]"), tools: [] }] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
   onEnter: (id) => openRoomStage(ROOM_BY_ID[id]),
   reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
 
-// Entering a room takes over the screen: the room's agent (sigil + name + personality) and its sections as a dock,
-// while Nova shrinks to the corner orb. The sigil is a themed placeholder until the owner's avatar design lands. A
-// section chip clicks the matching (hidden) action button, so each section does exactly what its old tab did.
-let menuRoomId = null;  // the room whose stage is open (null at home)
-// Roommasters with the living stage (roomstage.js). Dia first, for the owner's review; the others follow once approved.
-const STAGE_V2 = new Set(["today"]);
-const roomStage = createRoomStage($("#room-stage"), { act: (...args) => act(...args), getState: () => state, rooms: ROOM_BY_ID,
-  onClose: () => renderAccent() });
-function openRoomStage(room) {
+let menuRoomId = null;  // the room that is open (null at home); it stays open, docked in a corner, while a view is up
+const roomStage = createRoomWorld($("#room-stage"), { act: (...args) => act(...args), getState: () => state, rooms: ROOM_BY_ID,
+  ask: (text) => { if (state.busy) toast("Still working on the last request. Esc stops it.", "warn"); else act("send", { text }); },
+  onClose: () => renderAccent(),
+  isCovered: () => viewCovered(),
+  closeViews: () => { for (let tries = 0; tries < 8 && viewCovered() && closeTopView(); tries++); },
+  onVision: (video) => { if (video) startIrisCamera(video); else stopIrisCamera(); } });
+function satellitesOf(room) { return typeof room.satellites === "function" ? room.satellites() : room.satellites; }
+function openRoomStage(room, satelliteId = "") {
   if (!room) return;
   if (menuRoomId === "vision" && room.id !== "vision") stopIrisCamera();
   menuRoomId = room.id;
   const stage = $("#room-stage");
-  stage.style.setProperty("--room", room.rgb);
-  const sections = typeof room.sections === "function" ? room.sections() : room.sections;
-  const dock = sections.map(([label, selector]) => {  // a null selector just closes the stage (what's under it shows)
-    const chip = Object.assign(document.createElement("button"), { type: "button", className: "room-chip", textContent: label });
-    chip.onclick = () => { closeRoomStage(); if (selector) $(selector)?.click(); };
-    return chip;
-  });
-  if (STAGE_V2.has(room.id) || roomStage.hasLink()) {
-    const corner = Object.assign(document.createElement("button"),
-      { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
-    corner.onclick = closeRoomStage;
-    roomAvatar?.stop();
-    roomAvatar = null;
-    roomStage.open(room, dock, corner);
-    stage.hidden = false;
-    renderAccent();
-    return;
-  }
-  stage.className = "room-stage";
-  const sigil = Object.assign(document.createElement("canvas"), { className: "room-sigil" });
-  sigil.setAttribute("aria-hidden", "true");
-  const sigilWrap = Object.assign(document.createElement("div"), { className: "room-sigil-wrap" });
-  sigilWrap.append(sigil);
-  if (room.id === "vision") {  // Iris's pupil is the live webcam
-    const pupil = Object.assign(document.createElement("video"), { className: "iris-pupil", muted: true, autoplay: true, playsInline: true });
-    sigilWrap.prepend(pupil);
-    startIrisCamera(pupil);
-  }
-  const head = document.createElement("div");
-  head.className = "room-head";
-  head.append(
-    Object.assign(document.createElement("h2"), { className: "room-agent", textContent: room.title }),
-    Object.assign(document.createElement("p"), { className: "room-tagline", textContent: room.tagline }));
-  const back = Object.assign(document.createElement("button"),
+  const corner = Object.assign(document.createElement("button"),
     { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
-  back.onclick = closeRoomStage;
-  stage.replaceChildren(sigilWrap, head, Object.assign(document.createElement("div"), { className: "room-dock" }), back);
-  $(".room-dock", stage).append(...dock);
+  corner.onclick = closeRoomStage;
+  roomStage.open(room, satellitesOf(room), corner);
   stage.hidden = false;
-  roomAvatar?.stop();
-  roomAvatar = createAvatar(avatarId(room.id), sigil, room.rgb);  // the agent's own avatar, drawn on the sigil canvas
   renderAccent();
+  syncRoom();
+  if (satelliteId && !roomStage.openSatellite(satelliteId)) toast(`${room.name} has no "${satelliteId}" here right now.`, "warn");
 }
-let roomAvatar = null;
 // Iris borrows the webcam from the gesture reader (like creative mode) and gives it back when her room closes.
-let irisStream = null;
+let irisStream = null, irisBorrowed = false;
 async function startIrisCamera(video) {
   if (!navigator.mediaDevices?.getUserMedia) return;
+  irisBorrowed = true;
   act("iris_camera", { on: true });
   for (let attempt = 0; attempt < 6 && menuRoomId === "vision"; attempt++) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
-      if (menuRoomId !== "vision") { stream.getTracks().forEach((track) => track.stop()); return; }
+      if (menuRoomId !== "vision" || !video.isConnected) { stream.getTracks().forEach((track) => track.stop()); return; }
       irisStream = stream;
       video.srcObject = stream;
       await video.play().catch(() => {});
@@ -255,15 +260,14 @@ async function startIrisCamera(video) {
 function stopIrisCamera() {
   irisStream?.getTracks().forEach((track) => track.stop());
   irisStream = null;
-  act("iris_camera", { on: false });
+  if (irisBorrowed) act("iris_camera", { on: false });
+  irisBorrowed = false;
 }
 function closeRoomStage() {
   if (menuRoomId === null) return;
-  if (menuRoomId === "vision") stopIrisCamera();
   menuRoomId = null;
-  roomAvatar?.stop();
-  roomAvatar = null;
   roomStage.close();
+  stopIrisCamera();
   $("#room-stage").hidden = !roomStage.hasLink();  // a link stays on screen until it ends
   renderAccent();
   syncRoom();
@@ -271,6 +275,27 @@ function closeRoomStage() {
 $("#room-stage").addEventListener("click", (event) => {
   if (event.target === $("#room-stage") && !roomStage.isOpen()) closeRoomStage();
 });
+// A full-screen view or the drawer is up (what a docked room waits on before it comes back).
+function viewCovered() {
+  const views = [library, world, routeView, satellite, advance, ...Object.values(labs)];
+  return mapOpen || openPane !== null || !$("#creative-layer").hidden || views.some((view) => view?.isOpen?.());
+}
+// Closes the topmost view, the same order Esc uses. False when nothing was open.
+function closeTopView() {
+  if (!$("#creative-layer").hidden) closeCreative();
+  else if (openPane) setPane(openPane);
+  else if (satellite.isOpen()) satellite.close();
+  else if (world.isOpen()) world.close();
+  else if (routeView.isOpen()) routeView.close();
+  else if (library.isOpen()) library.close();
+  else if (mapOpen) openMap(false);
+  else {
+    const lab = Object.values(labs).find((view) => view.isOpen());
+    if (!lab) return false;
+    lab.close();
+  }
+  return true;
+}
 function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
@@ -382,8 +407,8 @@ function handle(event) {
       } else if (library.isOpen()) act("library_view", { open: true }); // Nova restarted: the Library is still here
       break;
     case "open_pane": if (event.pane === "notes") { if (workplace.isOpen()) workplace.addMap(state.notes.title, state.notes.outline); else openMap(true); } else if (openPane !== event.pane) setPane(event.pane); break;
-    case "room_open": if (ROOM_BY_ID[event.id]) openRoomStage(ROOM_BY_ID[event.id]); break;
-    case "hand": roomAvatar?.setGaze(event.x); roomStage.setGaze(event.x); break;
+    case "room_open": if (ROOM_BY_ID[event.id]) openRoomStage(ROOM_BY_ID[event.id], event.satellite || ""); break;
+    case "hand": roomStage.setGaze(event.x); break;
     case "room_turn": case "room_step": case "link_post": case "link_end": roomStage.event(event); break;
     case "link_start": roomStage.event(event); $("#room-stage").hidden = false; break;  // the webcam gesture reader saw your hand: Memo looks at it  // "Hey Nova, Memo" summons the room
     case "state":
@@ -396,7 +421,7 @@ function handle(event) {
     case "chat": addChat(event.item, true); roomStage.chat(event.item); break;
     case "holokeys_input": holokeysInput(event.steps); break;
     case "advance_apps": advance.setApps(event.apps); break;
-    case "level": core.setLevel(event.level); roomAvatar?.setLevel(event.level); roomStage.setLevel(event.level); showLevel(event.level); break;
+    case "level": core.setLevel(event.level); roomStage.setLevel(event.level); showLevel(event.level); break;
     case "toast": toast(event.text, event.tone, event.action); break;
     case "review": showReview(event.title, event.warning, event.text); break;
     case "creative": openCreative(event.url); break;
@@ -527,6 +552,9 @@ function render() {
   $("#edition").textContent = state.edition === "usb" ? "USB EDITION" : "LOCAL CORE";
   renderModel();
   roomStage.refresh();
+  const maxMode = Boolean((state.settings || {}).advance);
+  if (maxMode !== lastMaxMode && menuRoomId === "max" && !roomStage.isDocked()) openRoomStage(ROOM_BY_ID.max);
+  lastMaxMode = maxMode;
   renderAnswering();
   renderTelegram();
   renderUpdate();
@@ -1835,7 +1863,9 @@ function toast(text, tone = "info", action = null) {
 function openCreative(url) {
   const accent = ACCENTS[(state.settings || {}).accent] || ACCENTS.gold;
   const name = (state.settings || {}).owner_name || ""; // the ASCII lens writes you with your name's letters
-  $("#creative-frame").src = `${url}#accent=${encodeURIComponent(accent)}&name=${encodeURIComponent(name)}`;
+  const holo = holoNext ? "&holo=1" : "";  // Iris's Holo AR satellite: holograms in your hand, head-tracked 3D
+  holoNext = false;
+  $("#creative-frame").src = `${url}#accent=${encodeURIComponent(accent)}&name=${encodeURIComponent(name)}${holo}`;
   $("#creative-layer").hidden = false;
 }
 
@@ -2280,6 +2310,7 @@ document.addEventListener("keydown", (event) => {
   if (network.isOpen() && openPane === null && !typing && network.handleKey(event)) { event.preventDefault(); return; }
   if (mapOpen && !typing && mindmap.handleKey(event)) { event.preventDefault(); return; }
   if (event.key === "Escape") {
+    if (menuRoomId && roomStage.isDocked() && closeTopView()) return;  // the view goes; the room comes back
     if (menuRoomId) closeRoomStage();
     else if (!$("#creative-layer").hidden) closeCreative();
     else if (openPane) setPane(openPane);
