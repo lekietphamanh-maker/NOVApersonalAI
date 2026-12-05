@@ -1,3 +1,9 @@
+## New in v2.19.1
+
+**Fix: Max mode can be turned off again**
+- The Max board now has a **Turn off Max mode** button in its Sentry header. Before, the only off switch was inside the Max room, which the board hid.
+- Voice works with the new name: "turn off Max mode", "exit Max mode", "Max mode off" (and "turn on Max mode"). "Open Max" still just opens the Max room.
+
 ## New in v2.19.0
 
 **Roommasters: six independent AIs live in Nova**
