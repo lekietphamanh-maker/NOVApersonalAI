@@ -67,6 +67,9 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("vscode",), r"vs ?code|visual studio|code editor|open (the |my )?(project|code|repo)"),
     (("route",), r"route|directions?|way (to|from)|get (to|from)|fastest|quickest|drive to|ride to|walk to|"
                  r"how far|from .+ to|đường|chỉ đường"),
+    (("analyze_build_video", "start_build_project"),
+     r"https?://|youtu|instagram|\breel\b|tiktok|vimeo|\bbuild\b|building|mechanism|mechanical|diy|3d model|"
+     r"how (it'?s |to )?(made|built)"),
 )
 _GROUPS = tuple((names, re.compile(rf"(?<!\w)({words})(?!\w)", re.IGNORECASE)) for names, words in GROUPS)
 

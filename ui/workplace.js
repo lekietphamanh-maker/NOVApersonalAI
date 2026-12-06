@@ -5,6 +5,7 @@ import { h, screen } from "./lab.js";
 import { createCore } from "./core.js";
 import { createProjector } from "./holo.js";
 import { parseOutline } from "./mindmap-tree.js";
+import { createModelViewer } from "./model-viewer.js";
 
 const MAX_PICTURE = 1600;           // px: pictures are shrunk before they go on the board
 const MAX_FILE_BYTES = 15_000_000;
@@ -12,8 +13,8 @@ const TEXT_FILES = /\.(txt|md|csv|json|py|js|ts|html|css|log|xml|ya?ml)$/i;
 const READ_ON_PC = /\.(pdf|docx)$/i;  // Nova reads these on the PC
 const INK = ["#f2f4f7", "#ffb040", "#3be4ff", "#ff3b5c"];
 const SYNC_MS = 700;
-const LABEL = { note: "Note", sketch: "Sketch", picture: "Picture", file: "File", nova: "Nova", map: "Idea map" };
-const SIZE = { note: [260, 200], sketch: [340, 260], picture: [320, 240], file: [320, 260], nova: [280, 170], map: [380, 300] };
+const LABEL = { note: "Note", sketch: "Sketch", picture: "Picture", file: "File", nova: "Nova", map: "Idea map", model: "3D model" };
+const SIZE = { note: [260, 200], sketch: [340, 260], picture: [320, 240], file: [320, 260], nova: [280, 170], map: [380, 300], model: [340, 300] };
 const HOLO_BLUE = "90, 190, 255";
 const highlights = typeof Highlight === "function" && globalThis.CSS?.highlights ? CSS.highlights : null;
 
@@ -129,6 +130,7 @@ export function createWorkplace(root, { act, toast, onOpenChange, onOpenMap = ()
       return text;
     }
     if (item.kind === "map") return mapCard(item);
+    if (item.kind === "model") return modelCard(item);
     if (item.kind === "picture") return h("div", { class: "wp-picture" }, h("img", { src: item.image, alt: item.name || "Picture", draggable: "false" }));
     if (item.kind === "file") {
       const text = h("pre", { class: "wp-text wp-file" });
@@ -149,6 +151,19 @@ export function createWorkplace(root, { act, toast, onOpenChange, onOpenMap = ()
         node.children.length ? h("small", {}, node.children.slice(0, 4).map((child) => child.label).join(" · ")) : null)))
         : h("p", { class: "muted small" }, "No ideas yet. Open it and start typing."),
       h("button", { type: "button", class: "box small wp-open-map", onclick: open }, "Open map"));
+  }
+  // A 3D build model Nova laid out from a video: its spec (primitives) rides in item.text; model-viewer.js draws it.
+  function modelCard(item) {
+    const canvas = h("canvas", { class: "wp-model-canvas" });
+    const holder = h("div", { class: "wp-model" }, canvas);
+    let spec = null;
+    try { spec = JSON.parse(item.text || "{}"); } catch { spec = null; }
+    if (spec && Array.isArray(spec.parts) && spec.parts.length) {
+      requestAnimationFrame(() => { if (canvas.isConnected) createModelViewer(canvas, spec); });  // size is known once laid out
+    } else {
+      holder.append(h("p", { class: "muted small" }, "This model couldn't be read."));
+    }
+    return holder;
   }
   const sameTitle = (one, other) => String(one || "").trim().toLowerCase() === String(other || "").trim().toLowerCase();
   function addMap(title, outline) {
@@ -314,6 +329,13 @@ export function createWorkplace(root, { act, toast, onOpenChange, onOpenMap = ()
   function command(event) {
     if (event.command === "open") { if (!view$.isOpen()) view$.open(); return; }
     if (event.command === "close") { if (view$.isOpen()) requestClose(); return; }
+    if (event.command === "add_build") {  // a build video Nova read: its 3D model and an anatomy note beside it
+      if (!view$.isOpen()) view$.open();
+      const model = add("model", { name: event.title || "Build", text: event.spec || "" });
+      if (event.anatomy) add("nova", { text: event.anatomy }, model);
+      point(model, "");
+      return;
+    }
     if (!view$.isOpen()) return;
     const item = items.find((candidate) => candidate.id === event.item || candidate.id === event.near);
     if (event.command === "add_note") point(add("nova", { text: event.text }, item || null), "");

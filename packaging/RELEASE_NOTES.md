@@ -1,3 +1,13 @@
+## New in v2.24.0
+
+**Paste a build video, get a 3D model and a project**
+- Share a link to a build, machine or DIY video (YouTube, Instagram, TikTok, Vimeo...) and Nova reads it: a rough **3D model** of the thing and an **anatomy** of its parts (what each is and does) go on the **Workplace**, drawn with real geometry you can drag to spin.
+- She then offers to **start a project** for it and asks the few things she needs to scope it — what it's for, your budget, how you want to build it, how much you've built before, any deadline — and saves it as an idea to build in your **Library** once you say yes.
+- Reading is local first (the vision model on your PC); Claude or an API brain that sees pictures is used only if you've set one up and your privacy setting allows it. Only the link, and the video's thumbnail if an online brain reads it, leave the PC — nothing about you.
+
+**Voice: movie and music from your speakers no longer sets her off**
+- Nova cancels the sound coming out of your speakers — a film, a video, music, a game — before the mic reaches her, so a line from a movie can't be heard as "Hey Nova" or as a command. On Windows this taps the system audio mix as a cancellation reference; it's used frame by frame and **never saved or sent anywhere**. On other systems she simply runs as before.
+
 ## New in v2.23.0
 
 **Voice: she stops hearing the speaker, and you can hold her by talking**

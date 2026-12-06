@@ -128,6 +128,12 @@ CATALOG: tuple[Entry, ...] = (
                                                                           "highlight what matters in these notes",
                                                                           "what's in this picture?"),
           ("workplace",), where="WORKPLACE in the top bar"),
+    Entry("Make", "Build from a video", "Paste a link to a build, machine or DIY video (YouTube, Instagram, TikTok, "
+          "Vimeo...). Nova reads it, puts a rough 3D model of the thing and an anatomy of its parts on the Workplace, "
+          "then offers to start a project and asks what she needs to scope it (budget, how to build, what for). "
+          "Reading is local first; only the link, and the thumbnail if an online brain reads it, leave the PC.",
+          ("make a project from this build video", "https://youtu.be/...", "what's in this build?"),
+          ("analyze_build_video", "start_build_project"), where="paste the link to Nova"),
     Entry("Make", "Building mode", "A 3D electronics bench on a screen of its own: place a board (Arduino, ESP32, Pico, Blue Pill, "
           "Raspberry Pi 4) and parts, wire them pin to pin and press Run. Describe what you want and Nova builds it: she picks the "
           "board and parts, wires them, the bench checks the wiring (short circuits, 5 V into a 3.3 V pin), and the parts list "

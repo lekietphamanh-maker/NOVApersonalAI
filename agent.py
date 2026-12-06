@@ -303,6 +303,7 @@ class Agent:
         self.network: Callable[[str, dict[str, Any]], str] | None = None  # home network (network.NetworkPanel.answer)
         self.advance: Callable[[bool], str] | None = None              # Advance mode on/off (the HUD's red board)
         self.workplace: Callable[[str, dict[str, Any]], str] | None = None  # the open Workplace board
+        self.build_video: Callable[..., str] | None = None  # paste a build video → 3D model + anatomy + project
         self.galaxy: Callable[[], str] | None = None
         self.make_image: Callable[[str], str] | None = None            # api_brains.make_image on an OpenAI API brain
         self.keep_alive = "30m"
@@ -625,7 +626,7 @@ class Agent:
                             wikipedia=self.wikipedia,
                             notes_search=self.notes_search if self.private_topics != "personal" else None,
                             obs_password=self.obs_password, make_image=self.make_image,
-                            workplace=self.workplace, building=self.building, galaxy=self.galaxy,
+                            workplace=self.workplace, build_video=self.build_video, building=self.building, galaxy=self.galaxy,
                             trading=self.trading, network=self.network,
                             link=lambda who, request: self._bring_in(who, request, approve))
 
@@ -829,7 +830,7 @@ class Agent:
                             satellite=self.satellite, shadowbroker=self.shadowbroker,
                             wikipedia=self.wikipedia, notes_search=self.notes_search, obs_password=self.obs_password,
                             cloud=self.cloud_tools if self._may_use_cloud(prompt) else None, optimize=self.optimize,
-                            make_image=self.make_image, workplace=self.workplace,
+                            make_image=self.make_image, workplace=self.workplace, build_video=self.build_video,
                             building=self.building, galaxy=self.galaxy, trading=self.trading, network=self.network,
                             link=lambda who, request: self._bring_in(who, request, approve_tool),
                             notebook=self._notebook())

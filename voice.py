@@ -22,6 +22,7 @@ from typing import Any, Callable, Iterator
 import echo_filter
 import neural_voice
 import piper_voice
+import speaker_tap
 import whisper_engine
 
 SAMPLE_RATE = 16_000
@@ -722,6 +723,10 @@ class VoiceController:
         self._muted = False  # after a cut-off, the rest of that answer stays unsaid
         self._barge_in_callback: Callable[[], None] | None = None
         self.echo = echo_filter.EchoSuppressor()  # her natural voice, taken out of what the "Hey Nova" listener hears
+        # While listening, tap the speaker mix (a movie, music) into the same filter, so non-Nova sound from the
+        # speaker is cancelled too, not just her own voice. Windows only; a no-op elsewhere. Owner can turn it off.
+        self.cancel_speaker_audio = True
+        self._speaker_tap = speaker_tap.SpeakerTap(self.echo.play)
         self._sounds_like_wake: bool | None = False  # the sentence playing now could pass for "Hey Nova" (None: checking)
         self._own_voice_check: object | None = None
         self._carry_over: list[bytes] = []  # what you said over Nova when you cut her off, for the request
@@ -861,11 +866,14 @@ class VoiceController:
         self._stop.clear()
         self._wake_callback, self._command_callback, self._error_callback = on_wake, on_command, on_error
         self._notice_callback, self._sleep_callback = on_notice, on_sleep
+        if self.cancel_speaker_audio and not self._speaker_tap.start() and self._speaker_tap.reason:
+            self._notify(self._speaker_tap.reason)  # say once why speaker sound isn't being cancelled
         self._thread = threading.Thread(target=self._wake_loop, name="AlfredWakeWord", daemon=True)
         self._thread.start()
 
     def stop_wake(self) -> None:
         self._stop.set()
+        self._speaker_tap.stop()
         if self._thread and self._thread.is_alive() and self._thread is not threading.current_thread():
             self._thread.join(timeout=2)
 
@@ -1087,7 +1095,8 @@ class VoiceController:
     def _her_audio_starts(self, pcm: bytes, sample_rate: int, started_at: float | None = None) -> None:
         """Nova's natural voice starts playing this: the echo filter gets a copy, and it is checked (in the
         background, so playback isn't delayed) for sounding like "Hey Nova" to her own ears."""
-        self.echo.play(pcm, sample_rate, started_at)
+        if not self._speaker_tap.active:
+            self.echo.play(pcm, sample_rate, started_at)  # the tap already feeds the whole speaker mix when it runs
         model = self._model
         if model is None:  # the wake word isn't listening: nothing can cut her off anyway
             self._sounds_like_wake = False

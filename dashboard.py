@@ -110,6 +110,7 @@ from advance_mode import AdvanceMode
 import setup_actions
 from setup_actions import SetupActions
 from workplace_actions import WorkplaceActions
+from build_video_actions import BuildVideoActions
 from footprint_actions import FootprintActions
 from geo_actions import GeoActions
 from satellite_actions import SatelliteActions
@@ -285,8 +286,8 @@ def _qr_data_url(url: str) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, SatelliteActions, BugHunterActions, ObsidianActions,
-               GeoActions, FootprintActions):
+class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, BuildingActions, SatelliteActions,
+               BugHunterActions, ObsidianActions, GeoActions, FootprintActions):
     def __init__(self, root: tk.Tk, startup: dict[str, Any] | None = None) -> None:
         startup = startup or {}
         self.root = root
@@ -376,6 +377,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.tiles = satellite_tiles.TileStore(_data_dir() / "satellite")
         self.pack_stops: dict[str, threading.Event] = {}
         self.agent.open_workplace = self._open_workplace
+        self._last_build = None  # the most recent build_video analysis, for start_build_project
+        self.agent.build_video = self._build_video_tool
         self.building_bench = building.BuildingBench(_data_dir() / "builds", lambda event: self.ui.emit(event))
         self.agent.open_building = self._open_building
         self.trading_desk = trading.TradingDesk()

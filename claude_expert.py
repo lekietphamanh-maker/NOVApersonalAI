@@ -65,6 +65,23 @@ def forget_key() -> None:
     key_path().unlink(missing_ok=True)
 
 
+def ask_vision(prompt: str, frames_b64: list[str], system: str = "") -> str:
+    """One vision question to Claude: a few JPEG frames (base64) plus the prompt, plain-text reply. Used for reading a
+    build video's thumbnails. Raises on failure so the caller can fall back to the local vision model."""
+    import anthropic
+
+    images = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": frame}}
+              for frame in frames_b64[:4] if frame]
+    client = anthropic.Anthropic(api_key=_stored_key() or None, timeout=240.0)
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=2000,
+        system=system or SYSTEM,
+        messages=[{"role": "user", "content": [*images, {"type": "text", "text": prompt}]}],
+    )
+    return "\n".join(block.text for block in response.content if block.type == "text").strip()
+
+
 def ask(question: str) -> str:
     import anthropic
 

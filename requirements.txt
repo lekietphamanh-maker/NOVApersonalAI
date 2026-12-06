@@ -36,6 +36,8 @@ winrt-Windows.Devices.Geolocation==4!10.0.28000.2957 ; sys_platform == "win32"
 winrt-Windows.Devices.Radios==4!10.0.28000.2957 ; sys_platform == "win32"
 sherpa-onnx==2.0.1
 pypdf==6.17.0
+# Paste a build video (build_video.py): yt-dlp pulls the title, description and a thumbnail (no full download, no ffmpeg).
+yt-dlp==2025.11.12
 # The news desk (news_intel) reads RSS and Atom feeds; HTTP goes through httpx2, which anthropic already brings.
 feedparser==6.0.14
 # Nova's own browser, out of sight (web_tasks.py): drives the Edge already on the PC; no browser download.
