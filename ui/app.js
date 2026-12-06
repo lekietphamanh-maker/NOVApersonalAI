@@ -1879,7 +1879,7 @@ function toast(text, tone = "info", action = null) {
 // ---------- creative mode ----------
 
 function openCreative(url) {
-  const accent = ACCENTS[(state.settings || {}).accent] || ACCENTS.gold;
+  const accent = ACCENTS.mint;  // creative mode is Iris's screen; it always wears her mint, not the owner's accent
   const name = (state.settings || {}).owner_name || ""; // the ASCII lens writes you with your name's letters
   const holo = holoNext ? "&holo=1" : "";  // Iris's Holo AR satellite: holograms in your hand, head-tracked 3D
   holoNext = false;

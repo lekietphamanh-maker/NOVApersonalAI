@@ -216,15 +216,19 @@ export function createRoomWorld(root, { act, getState, rooms, ask, onClose, isCo
     return true;
   }
 
+  // Docked, the avatar has its own rail down the left edge and the full-screen views move over to make room for it.
+  function setDocked(on) {
+    docked = on;
+    root.classList.toggle("rw-docked", on);
+    document.documentElement.classList.toggle("room-docked", on);
+  }
   function dock() {
-    docked = true; dockedAt = performance.now();
-    root.classList.add("rw-docked");
+    setDocked(true); dockedAt = performance.now();
     if (room?.id === "vision") onVision?.(null);
   }
   function undock() {
     if (!docked) return;
-    docked = false;
-    root.classList.remove("rw-docked");
+    setDocked(false);
     if (room?.id === "vision") onVision?.(root.querySelector(".iris-pupil"));
     refreshStatus();
   }
@@ -376,12 +380,12 @@ export function createRoomWorld(root, { act, getState, rooms, ask, onClose, isCo
   return {
     open(roomInfo, roomSatellites, backButton) {
       room = roomInfo; satellites = roomSatellites.map((sat) => ({ ...sat })); back = backButton; held.clear();
-      docked = false; launch = null;
+      setDocked(false); launch = null;
       if (!link) renderRoom();
     },
     close() {
       if (room?.id === "vision") onVision?.(null);
-      room = null; docked = false; launch = null; stopAvatars();
+      room = null; setDocked(false); launch = null; stopAvatars();
       if (link) renderLink(); else { running = false; root.removeAttribute("data-room"); }
     },
     openSatellite,

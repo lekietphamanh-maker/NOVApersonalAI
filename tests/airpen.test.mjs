@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MORPHS, bounds, createSteadyCount, raisedFingers, recognize, resample } from "../creative/airpen.js";
+import { bounds, createSteadyCount, diagnose, makeTemplate, matchTemplate, raisedFingers, recognize, resample } from "../creative/airpen.js";
 
 // A hand-drawn stroke: a wobble on every point, so nothing matches a template exactly.
 let seed = 7;
@@ -14,21 +14,43 @@ const circle = (cx, cy, r, start = 0, way = 1, sx = 1) => Array.from({ length: 6
 });
 
 test("a circle, a square and a triangle are their sigils however they are drawn", () => {
-  assert.equal(recognize(shaky(circle(300, 200, 90)))?.shape, "sphere");
-  assert.equal(recognize(shaky(circle(300, 200, 60, 2, -1)))?.shape, "sphere", "the other way round, from another point");
-  assert.equal(recognize(shaky(circle(300, 200, 90, 0, 1, 1.25)))?.shape, "sphere", "a slightly wide circle is still one");
+  assert.equal(recognize(shaky(circle(300, 200, 90)))?.name, "circle");
+  assert.equal(recognize(shaky(circle(300, 200, 60, 2, -1)))?.name, "circle", "the other way round, from another point");
+  assert.equal(recognize(shaky(circle(300, 200, 90, 0, 1, 1.25)))?.name, "circle", "a slightly wide circle is still one");
   const square = [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }, { x: 100, y: 300 }, { x: 100, y: 100 }];
-  assert.equal(recognize(shaky(along(square)))?.shape, "cube");
-  assert.equal(recognize(shaky(along([...square].reverse())))?.shape, "cube", "anticlockwise");
-  assert.equal(recognize(shaky(along([square[2], square[3], square[0], square[1], square[2]])))?.shape, "cube", "from another corner");
+  assert.equal(recognize(shaky(along(square)))?.name, "square");
+  assert.equal(recognize(shaky(along([...square].reverse())))?.name, "square", "anticlockwise");
+  assert.equal(recognize(shaky(along([square[2], square[3], square[0], square[1], square[2]])))?.name, "square", "from another corner");
   const rounded = [{ x: 100, y: 130 }, { x: 110, y: 100 }, { x: 290, y: 100 }, { x: 300, y: 130 }, { x: 300, y: 280 },
     { x: 290, y: 300 }, { x: 110, y: 300 }, { x: 100, y: 280 }, { x: 100, y: 130 }];
-  assert.equal(recognize(shaky(along(rounded, 10), 3))?.shape, "cube", "a hand-drawn square has round corners");
+  assert.equal(recognize(shaky(along(rounded, 10), 3))?.name, "square", "a hand-drawn square has round corners");
   const wide = [{ x: 100, y: 100 }, { x: 400, y: 100 }, { x: 400, y: 250 }, { x: 100, y: 250 }, { x: 100, y: 100 }];
-  assert.equal(recognize(along(wide))?.shape, "cube", "a rectangle is a box too");
+  assert.equal(recognize(along(wide))?.name, "square", "a rectangle is a box too");
   const triangle = [{ x: 200, y: 80 }, { x: 320, y: 290 }, { x: 80, y: 290 }, { x: 200, y: 80 }];
-  assert.equal(recognize(shaky(along(triangle)))?.shape, "cone");
-  assert.equal(recognize(shaky(along([triangle[1], triangle[2], triangle[0], triangle[1]])))?.shape, "cone");
+  assert.equal(recognize(shaky(along(triangle)))?.name, "triangle");
+  assert.equal(recognize(shaky(along([triangle[1], triangle[2], triangle[0], triangle[1]])))?.name, "triangle");
+});
+
+test("a near miss gives a hint while a true sigil glows, and plain writing gives neither", () => {
+  const good = diagnose(along([{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }, { x: 100, y: 300 }, { x: 100, y: 100 }]));
+  assert.equal(good.ok, true);
+  assert.equal(good.hint, null, "a clean sigil needs no hint");
+  // a square almost all the way round, stopping short of the start: a closed-shape attempt, not quite closed
+  const open = diagnose(along([{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }, { x: 100, y: 300 }, { x: 100, y: 180 }]));
+  assert.equal(open.ok, false);
+  assert.match(open.hint, /close the loop/i, "an unclosed attempt is told to close it");
+  assert.equal(diagnose(along([{ x: 0, y: 0 }, { x: 300, y: 10 }])).hint, null, "a plain line is just writing, no hint");
+});
+
+test("a recorded mark casts however it is later drawn, and a different mark does not match it", () => {
+  const triangle = [{ x: 200, y: 80 }, { x: 320, y: 290 }, { x: 80, y: 290 }, { x: 200, y: 80 }];
+  const templates = [{ name: "tri", action: { shape: "cone" }, points: makeTemplate(along(triangle)) }];
+  const again = matchTemplate(shaky(along([triangle[1], triangle[2], triangle[0], triangle[1]])), templates);
+  assert.equal(again?.name, "tri");
+  assert.equal(again?.action.shape, "cone");
+  const circleStroke = circle(300, 200, 90);
+  assert.equal(matchTemplate(circleStroke, templates), null, "a circle is not the recorded triangle");
+  assert.equal(matchTemplate(circleStroke, []), null, "no templates, no match");
 });
 
 test("writing is not a sigil: open strokes, lines, tiny marks and scribbles stay ink", () => {
@@ -38,7 +60,7 @@ test("writing is not a sigil: open strokes, lines, tiny marks and scribbles stay
   const zigzag = along([{ x: 0, y: 0 }, { x: 60, y: 120 }, { x: 120, y: 0 }, { x: 180, y: 120 }, { x: 240, y: 0 }, { x: 10, y: 20 }]);
   assert.equal(recognize(zigzag), null, "a scribble that happens to close");
   const upsideDown = [{ x: 200, y: 290 }, { x: 320, y: 80 }, { x: 80, y: 80 }, { x: 200, y: 290 }];
-  assert.notEqual(recognize(along(upsideDown))?.shape, "cone", "the triangle's point is at the top");
+  assert.notEqual(recognize(along(upsideDown))?.name, "triangle", "the triangle's point is at the top");
 });
 
 test("strokes are resampled evenly and boxed", () => {
@@ -73,7 +95,6 @@ test("raised fingers are counted, thumb included", () => {
   assert.equal(raisedFingers(hand([1, 2, 3])), 3);
   assert.equal(raisedFingers(hand([1, 2, 3, 4])), 4);
   assert.equal(raisedFingers(hand([0, 1, 2, 3, 4])), 5);
-  assert.deepEqual(Object.keys(MORPHS).map(Number), [1, 2, 3, 4], "0 is the fist and 5 the palm menu: they morph nothing");
 });
 
 test("a count changes only once it holds, so passing through 2 on the way to 4 does nothing", () => {

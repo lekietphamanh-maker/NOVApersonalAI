@@ -4589,7 +4589,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         elif event_type == "creative_control":
             if payload == "exit":
                 self.ui.emit({"type": "close_creative"})  # inside Nova's window
-                app_window.close_window(app_window.find_window("Nova · Creative Mode"))  # its own Edge window
+                app_window.close_window(app_window.find_window("Nova · Iris"))  # its own Edge window
             else:
                 self._run_gesture(payload)
         elif event_type == "creative_opened":

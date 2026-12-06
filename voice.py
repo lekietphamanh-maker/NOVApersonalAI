@@ -343,7 +343,16 @@ WAKE_WORDS = ("nova", *AGENT_ROOMS)  # the words that can follow "hey" to wake N
 WAKE_GRAMMAR = json.dumps(["hey nova", *(f"hey {name}" for name in AGENT_ROOMS), *AGENT_ROOMS,
                            "hey", "hi", "hello", "okay", "nova", "no", "know", "over", "now", "[unk]"])
 WAKE_CONFIDENCE = 0.5
-BARGE_IN_CONFIDENCE = 0.8  # cutting Nova off by voice: her own echo must not pass for the name
+BARGE_IN_CONFIDENCE = 0.8  # cutting Nova off by voice: her own echo must not pass for the name or a hold word
+# Talking over her with one of these holds her at once, no name needed: "stop", "wait", "hold on"...
+INTERRUPT_WORDS = frozenset({"stop", "wait", "hold", "pause", "enough", "quiet", "shush"})
+# The mic level (after her own voice is taken out) must clear this for a hold word to count, so a stray
+# grammar word out of near-silence, or her faint residual echo, can't stop her.
+INTERRUPT_LEVEL = 0.12
+# While she talks the barge-in listener hears "hey <name>" or a hold word; everything else maps to noise.
+BARGE_GRAMMAR = json.dumps(["hey nova", *(f"hey {name}" for name in AGENT_ROOMS), *AGENT_ROOMS,
+                            "hey", "hi", "hello", "okay", "nova", "no", "know", "over", "now",
+                            *sorted(INTERRUPT_WORDS), "[unk]"])
 FOLLOW_UP_SECONDS = 60.0  # after "Hey Nova" or an answer, keep listening without the name this long
 # Right after Nova stops talking, her last words (speaker latency, room echo) still reach the mic.
 ECHO_TAIL_SECONDS = 0.8
@@ -360,6 +369,15 @@ def wake_end(words: list[dict], confidence: float = WAKE_CONFIDENCE) -> float | 
         if (first.get("word") == "hey" and second.get("word") in WAKE_WORDS
                 and min(first.get("conf", 0), second.get("conf", 0)) >= confidence):
             return float(second.get("end", 0))
+    return None
+
+
+def wants_to_interrupt(words: list[dict], confidence: float = BARGE_IN_CONFIDENCE) -> str | None:
+    """Which hold word cut Nova off ("stop", "wait"...), from the barge-in recognizer's words; None if none was
+    said clearly enough. Lets you hold her the moment you talk over her, with no name needed."""
+    for word in words:
+        if word.get("word") in INTERRUPT_WORDS and word.get("conf", 0) >= confidence:
+            return str(word["word"])
     return None
 
 
@@ -441,6 +459,19 @@ def strip_wake(text: str) -> str:
 def wants_to_end(text: str) -> bool:
     """'thanks', 'bye Nova', 'that's all': close the listening window."""
     return bool(_GOODBYE.match(text.strip()))
+
+
+_HOLD_FILLER = frozenset({"on", "up", "it", "a", "the", "please", "just", "now", "there", "ok", "okay"})
+
+
+def only_interruption(text: str) -> bool:
+    """Was this just telling Nova to hold ("stop", "wait", "hold on"), with no request after it? Then she stays
+    held and keeps listening, rather than treating the hold word as a command. Small filler words ("on", "up",
+    "please") don't make it a request, but needs at least one real hold word."""
+    words = re.findall(r"[a-z']+", text.lower())
+    if not any(word in INTERRUPT_WORDS for word in words):
+        return False
+    return all(word in INTERRUPT_WORDS or word in _HOLD_FILLER for word in words)
 
 
 def follow_up_heard(words: list[dict]) -> bool:
@@ -861,12 +892,14 @@ class VoiceController:
                         if self._watch_for_barge_in(sd, KaldiRecognizer, model) or listening_until:
                             listening_until = time.monotonic() + FOLLOW_UP_SECONDS  # what you say next needs no name
                         continue
-                    audio_queue: queue.Queue[bytes] = queue.Queue(maxsize=48)
+                    # Each piece carries when it was captured (monotonic), so the echo filter can line it up with
+                    # what Nova played and take her voice out; None marks audio already cleaned (the carry-over).
+                    audio_queue: queue.Queue[tuple[bytes, float | None]] = queue.Queue(maxsize=48)
                     def callback(indata, frames, time_info, status):
                         if not self._nova_talking():
                             self._emit_level(_normalized_audio_level(indata))
                             try:
-                                audio_queue.put_nowait(bytes(indata))
+                                audio_queue.put_nowait((bytes(indata), time.monotonic()))
                             except queue.Full:
                                 pass
                         else:
@@ -884,17 +917,22 @@ class VoiceController:
                     # request said in the same breath is heard whole. The cut-off already beeped for that name.
                     carried, self._carry_over = self._carry_over, []
                     for piece in carried:
-                        audio_queue.put_nowait(piece)
+                        audio_queue.put_nowait((piece, None))  # already echo-cleaned by the barge-in listener
                     quiet_wake_until = time.monotonic() + 3.0 if carried else 0.0
+                    self.echo.new_stream()  # a fresh mic stream: line her echo up from here on, not from before
                     with _open_input(sd, self.input_key, callback):
                         while not self._stop.is_set() and not self._nova_talking():
                             if listening_until and time.monotonic() > listening_until:
                                 listening_until = 0.0
                                 self._went_to_sleep()
                             try:
-                                chunk = audio_queue.get(timeout=0.25)
+                                chunk, captured_at = audio_queue.get(timeout=0.25)
                             except queue.Empty:
                                 continue
+                            if captured_at is not None:
+                                chunk = self.echo.clean(chunk, captured_at)  # take her own voice off the speaker
+                                if not chunk:
+                                    continue
                             utterance = (utterance + [chunk])[-48:]  # about 12 seconds
                             # Always fed (its clock must match), also in the follow-up window: "Hey Nova" there
                             # just marks where the request starts. Only a finished result counts: half-way guesses
@@ -938,6 +976,9 @@ class VoiceController:
                     if not command:  # Whisper heard only the name
                         listening_until = time.monotonic() + FOLLOW_UP_SECONDS
                         continue
+                    if only_interruption(command):  # she was only told to hold; stay held, keep listening
+                        listening_until = time.monotonic() + FOLLOW_UP_SECONDS
+                        continue
                     if listening_until and not woke and wants_to_end(command):
                         listening_until = 0.0
                         self._went_to_sleep()
@@ -950,7 +991,8 @@ class VoiceController:
             if not self._stop.is_set() and self._error_callback:
                 self._error_callback(str(exc))
 
-    def _rest_of_request(self, recognizer, audio_queue: "queue.Queue[bytes]", utterance: list[bytes]) -> str:
+    def _rest_of_request(self, recognizer, audio_queue: "queue.Queue[tuple[bytes, float | None]]",
+                         utterance: list[bytes]) -> str:
         """Vosk ends a sentence after about half a second of quiet; the owner's pause setting (Settings, 2 s by default)
         says how long a quiet moment may last mid-request. Keeps listening on the same stream until that much quiet (or
         12 s more at most), adds the audio to `utterance` for Whisper, and returns the words said after the pause."""
@@ -960,9 +1002,13 @@ class VoiceController:
         deadline = quiet_since + 12
         while time.monotonic() - quiet_since < quiet_needed and time.monotonic() < deadline and not self._stop.is_set():
             try:
-                chunk = audio_queue.get(timeout=0.25)
+                chunk, captured_at = audio_queue.get(timeout=0.25)
             except queue.Empty:
                 continue
+            if captured_at is not None:
+                chunk = self.echo.clean(chunk, captured_at)  # take her own voice off the speaker
+                if not chunk:
+                    continue
             utterance.append(chunk)
             if recognizer.AcceptWaveform(chunk):
                 text = str(json.loads(recognizer.Result()).get("text", "")).strip()
@@ -974,12 +1020,25 @@ class VoiceController:
         del utterance[:-64]  # about 16 seconds: what Whisper re-hears
         return " ".join(more)
 
+    def _cut_off(self, carry: list[bytes]) -> None:
+        """Stop Nova mid-sentence (drop the rest of the answer) and hand what was said over her to the request
+        listener, so a request in the same breath isn't lost. Wakes the orb and beeps."""
+        self._carry_over = carry
+        self._interrupted = self._muted = True
+        self.stop_speaking()
+        self._quiet_until = 0.0
+        if self._barge_in_callback:
+            self._barge_in_callback()
+        self._woke()
+
     def _watch_for_barge_in(self, sd, KaldiRecognizer, model) -> bool:
-        """While Nova talks, the mic listens only for "Hey Nova", so you can cut her off. Her natural voice is taken
-        out of what it hears first (echo_filter). Her own voice can't do it: it takes both words, held for half a
-        second or re-checked on the last 1.5 s and 80% sure (name_end_in), and never while her sentence says
-        "Nova" or sounds like it (sounds_like_wake). Returns True when you cut her off (she has stopped, the rest of
-        that answer is dropped, and what you said over her goes on to the request listener)."""
+        """While Nova talks, the mic listens for "Hey Nova" or a hold word ("stop", "wait"...), so you can cut her
+        off by name or just by talking over her. Her natural voice is taken out of what it hears first (echo_filter).
+        Her own voice can't do it: the name takes both words, held for half a second or re-checked on the last 1.5 s
+        and 80% sure (name_end_in); a hold word takes 80% confidence, clear of her own voice, and a mic level over
+        INTERRUPT_LEVEL; and the name is ignored while her sentence says "Nova" or sounds like it (sounds_like_wake).
+        Returns True when you cut her off (she has stopped, the rest is dropped, what you said goes to the request
+        listener)."""
         audio_queue: queue.Queue[tuple[bytes, float]] = queue.Queue(maxsize=48)
 
         def callback(indata, frames, time_info, status):
@@ -988,7 +1047,7 @@ class VoiceController:
             except queue.Full:
                 pass
         self._emit_level(0.0)  # the orb follows your voice, not hers
-        recognizer = KaldiRecognizer(model, SAMPLE_RATE, WAKE_GRAMMAR)
+        recognizer = KaldiRecognizer(model, SAMPLE_RATE, BARGE_GRAMMAR)
         recognizer.SetWords(True)
         held = 0
         recent: list[bytes] = []  # the last ~1.5 s heard, handed to the request listener on a cut-off
@@ -1004,23 +1063,24 @@ class VoiceController:
                     continue
                 recent = (recent + [chunk])[-6:]
                 if recognizer.AcceptWaveform(chunk):
-                    finished = wake_end(json.loads(recognizer.Result()).get("result", [])) is not None
+                    result_words = json.loads(recognizer.Result()).get("result", [])
+                    finished = wake_end(result_words) is not None
+                    hold_word = wants_to_interrupt(result_words)
                     held = 0
                 else:
-                    finished = False
+                    finished, hold_word = False, None
                     held = held + 1 if "hey nova" in json.loads(recognizer.PartialResult()).get("partial", "") else 0
+                # Talking over her with a hold word she isn't herself saying, loud and clear: hold at once, no name.
+                if (hold_word and hold_word not in self._now_saying.lower()
+                        and _normalized_audio_level(chunk) >= INTERRUPT_LEVEL):
+                    self._cut_off(recent)
+                    return True
                 if "nova" in self._now_saying.lower() or self._sounds_like_wake is not False:
-                    continue  # her sentence says the name or sounds like it: only Esc cuts this one off
+                    continue  # her sentence says the name or sounds like it: only Esc (or a hold word) cuts this off
                 name_end = name_end_in(model, recent) if len(recent) >= 3 else None
                 if finished or held >= 2 or name_end is not None:
                     # What you said after the name goes on to the request listener (from the name on if unsure).
-                    self._carry_over = recent if name_end is None else _audio_after(recent, name_end)
-                    self._interrupted = self._muted = True
-                    self.stop_speaking()
-                    self._quiet_until = 0.0
-                    if self._barge_in_callback:
-                        self._barge_in_callback()
-                    self._woke()
+                    self._cut_off(recent if name_end is None else _audio_after(recent, name_end))
                     return True
         return False
 

@@ -21,7 +21,7 @@ PREFERRED_PORT = 8765
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
 ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style",
            "spin", "anchor", "window_3d", "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore", "pen",
-           "erase", "cast")
+           "erase", "cast", "undo")
 # Iris's holo AR: where the selected hologram stands.
 ANCHORS = {"palm": "It now stands on your open palm and follows your hand; pinch it to take it off.",
            "object": "It now floats above the object you're showing the camera.",
@@ -306,7 +306,7 @@ class CreativeServer:
         url = self.start()
         self.before_open()
         if not self.open_in_app(url):
-            app_window.open_window(url, creative_profile_dir(), title="Nova · Creative Mode")
+            app_window.open_window(url, creative_profile_dir(), title="Nova · Iris")
         return url
 
     def stop(self) -> None:
@@ -369,6 +369,7 @@ def run_tool(server: CreativeServer, arguments: object) -> str:
     server.send({"action": action})
     return {"explode": "Exploded the selected object into its parts.", "assemble": "Put the selected object back together.",
             "clear": "Cleared all objects and anything written.", "spin": "Spun the selected hologram.",
+            "undo": "Undid the last change.",
             "erase": "Wiped what was written on the screen.",
             "cast": "Cast the shape just drawn into a hologram, if it was a circle, square or triangle.",
             "record": "Recording: grab a hologram and move it; when you let go it repeats the move on a loop.",

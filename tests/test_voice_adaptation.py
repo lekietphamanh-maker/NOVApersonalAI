@@ -283,9 +283,10 @@ class PauseTests(unittest.TestCase):
             def PartialResult(self) -> str:  # noqa: N802
                 return json.dumps({"partial": self.partial})
 
-        audio: queue.Queue[bytes] = queue.Queue()
+        # Each item is (chunk, captured_at); None means already echo-cleaned, so the request listener skips the filter.
+        audio: queue.Queue[tuple[bytes, float | None]] = queue.Queue()
         for _ in range(4000):
-            audio.put(b"\x00" * 10)
+            audio.put((b"\x00" * 10, None))
         controller = voice.VoiceController.__new__(voice.VoiceController)
         controller.whisper_settings = {"pause_seconds": 0.8}
         controller._stop = threading.Event()

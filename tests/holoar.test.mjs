@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  PALM_MENU, createFingerPicker, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
+  PALM_MENUS, createPalmHold, createTouchPicker, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
   touchedItem,
 } from "../creative/holoar.js";
 
@@ -56,23 +56,43 @@ test("the palm menu waits for a still palm and closes after it is gone", () => {
   assert.equal(hold.update(null, 1.9).open, false);
 });
 
-test("the palm menu sits on the four fingers: the thumb touching one picks it, once per touch", () => {
-  assert.deepEqual(PALM_MENU.map((item) => item.id), ["anchor", "spin", "add", "window"]);
-  assert.deepEqual(PALM_MENU.map((item) => item.finger), [8, 12, 16, 20]);
+test("the palm menu has layered tabs on the four fingers; the thumb touching one picks it in the current tab", () => {
+  assert.deepEqual(PALM_MENUS.root.map((item) => item.id), ["control", "add", "pen", "undo"]);
+  assert.deepEqual(PALM_MENUS.control.map((item) => item.id), ["anchor", "spin", "window", "back"]);
+  assert.deepEqual(PALM_MENUS.add.map((item) => item.id), ["sphere", "cube", "cone", "cylinder"]);
+  for (const menu of Object.values(PALM_MENUS)) assert.deepEqual(menu.map((item) => item.finger), [8, 12, 16, 20]);
   const open = hand(0.25);
   assert.equal(touchedItem(open), null, "an open hand touches nothing");
-  for (const item of PALM_MENU) {
-    const touching = open.map((point) => ({ ...point }));
-    touching[4] = { ...touching[item.finger], x: touching[item.finger].x + 0.005 };
-    assert.equal(touchedItem(touching), item.id);
+  for (const [layer, items] of Object.entries(PALM_MENUS)) {
+    for (const item of items) {
+      const touching = open.map((point) => ({ ...point }));
+      touching[4] = { ...touching[item.finger], x: touching[item.finger].x + 0.005 };
+      assert.equal(touchedItem(touching, PALM_MENUS[layer]), item.id, `${layer}: ${item.id}`);
+    }
   }
-  const picker = createFingerPicker({ frames: 2 });
-  assert.equal(picker.update("spin"), null, "one frame could be noise");
-  assert.equal(picker.update("spin"), "spin");
-  assert.equal(picker.update("spin"), null, "holding the touch does not repeat it");
-  assert.equal(picker.update(null), null);
-  assert.equal(picker.update("spin"), null);
-  assert.equal(picker.update("spin"), "spin", "a new touch picks again");
+});
+
+test("the touch picker tells a quick tap from a rested hold, and never fires both", () => {
+  const picker = createTouchPicker({ tapFrames: 2 });
+  // A quick touch of a no-hold item (holdFrames Infinity): a tap fires on release, not while held.
+  assert.equal(picker.update("control", Infinity).event, null, "one frame could be noise");
+  assert.equal(picker.update("control", Infinity).event, null, "still held: no tap yet");
+  assert.deepEqual(picker.update(null, Infinity).event, { type: "tap", id: "control" }, "released: a tap");
+
+  // A hold item: the ring fills, then one hold fires, and the later release does not also tap.
+  const held = createTouchPicker({ tapFrames: 2 });
+  let last;
+  for (let i = 0; i < 3; i++) last = held.update("undo", 3);
+  assert.deepEqual(last.event, { type: "hold", id: "undo" }, "held long enough: a hold");
+  assert.ok(last.progress === 1);
+  assert.equal(held.update("undo", 3).event, null, "holding on does not repeat");
+  assert.equal(held.update(null, 3).event, null, "release after a hold does not also tap");
+
+  // A hold item let go early is a tap, not a hold.
+  const quick = createTouchPicker({ tapFrames: 2 });
+  quick.update("add", 20);
+  quick.update("add", 20);
+  assert.deepEqual(quick.update(null, 20).event, { type: "tap", id: "add" }, "let go before the hold: a tap");
 });
 
 test("the silhouette has every bone, the palm and a width that grows with the hand", () => {

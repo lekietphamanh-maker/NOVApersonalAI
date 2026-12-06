@@ -1,3 +1,30 @@
+## New in v2.23.0
+
+**Voice: she stops hearing the speaker, and you can hold her by talking**
+- Nova no longer picks up the tail of her own voice coming back off the speaker. The request listener now runs the same echo filter the "Hey Nova" listener uses, so the last words she spoke don't get mistaken for something you said.
+- Cut her off by just talking over her: say **"stop"**, **"wait"**, **"hold on"** (or "pause", "enough", "quiet") and she holds at once — no name needed. Her own voice can't trigger it (it has to be loud, clear, and a word she isn't saying herself), and a bare hold word keeps her listening rather than being treated as a request.
+
+**Iris: the creative screen is Iris's now**
+- The creative screen is renamed **Iris** and wears her mint colour throughout — the brand, the holograms, the ink and the HUD all take it by default.
+
+**A sharper air pen, with a glow and a hint**
+- The pen reads your stroke more kindly: a brief pinch flicker no longer breaks a stroke in two, the jerk as you start and the tail as you let go are trimmed, the line is lightly smoothed, and a shape drawn a little too far still closes.
+- When a stroke reads as a real sigil, it **glows** and says it is ready to cast. When it is close but not quite — not closed, or a wobbly circle — a **hint** tells you what to fix instead of nothing happening.
+- **Your sigils** (the Sigils button): record your own mark once, name it and bind it to a shape. After that, draw your mark and make a fist to cast it — the shape, not the way you draw it, is what matters. Your sigils stay in this browser.
+
+**Dimensions: a sigil casts flat, your fingers take it higher**
+- A cast sigil now appears as a flat **2D** form where you drew it (a circle casts the round cross-polytope, a square the cube family, a triangle the simplex).
+- Hold the form with one hand and raise **1 to 5 fingers** on the other to set its dimension: **1** a line, **2** flat, **3** solid, **4** and **5** the turning shadow a 4D or 5D shape throws into our space. An **nD** label by the form says which. The count has to hold for a moment, so passing through 2 on the way to 4 changes nothing.
+
+**The palm menu has tabs now**
+- Hold your palm open and the menu on your fingertips is **CONTROL** (index), **ADD** (middle), **PEN** (ring) and **UNDO** (pinky). Touch your thumb to a finger to pick it.
+- **Hold** the thumb on ADD for a tab of shapes, or on UNDO to **clear everything** (a ring fills as a warning first). CONTROL opens anchor, spin and 3D together.
+- **Undo** is on the pinky and on Ctrl/Cmd+Z: it takes back the last thing, holograms and pen strokes alike. The **bin** catches a hologram you move into it on purpose, not just a hard throw.
+
+**Norse avatars**
+- The six Roommasters wear symbols from Norse myth: Memo the ravens Huginn and Muninn, Faba Mjölnir, Max Fenrir, Sentry the Valknut, Dia the Triquetra, Iris a raven crest with a watching pupil, and Geo keeps its globe with Yggdrasil behind. The room avatars stay flat 2D, drawn from the symbols.
+- The Nova shortcut orb in a room's corner is dimmed so the room's own avatar leads, with its own space and the room's details wrapped around it.
+
 ## New in v2.22.0
 
 **Iris: write on the screen and cast what you draw**

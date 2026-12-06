@@ -119,10 +119,12 @@ body.mapping .orbit-layer { display: none; }
     rgba(4, 6, 10, 0.94); backdrop-filter: blur(6px); }
 /* "Back to Nova": the real Nova orb (core.js as a widget) in the room's corner. */
 .room-corner { position: absolute; z-index: 4; left: 4px; bottom: 12px; width: 124px; height: 124px; padding: 0; border: 0;
-  border-radius: 50%; cursor: pointer; background: radial-gradient(circle, rgba(255, 178, 77, 0.10), transparent 68%);
+  border-radius: 50%; cursor: pointer; background: radial-gradient(circle, rgba(255, 178, 77, 0.05), transparent 68%);
   transition: transform 0.2s var(--ease); }
-.room-corner canvas { display: block; width: 100%; height: 100%; pointer-events: none; opacity: 0.85; }
+.room-corner canvas { display: block; width: 100%; height: 100%; pointer-events: none; opacity: 0.55;
+  filter: brightness(0.7) saturate(0.85); transition: opacity 0.2s var(--ease), filter 0.2s var(--ease); }
 .room-corner:hover { transform: scale(1.1); }
+.room-corner:hover canvas, .room-corner:focus-visible canvas { opacity: 0.9; filter: none; }
 .room-corner:focus-visible { outline: 1px solid rgba(255, 178, 77, 0.7); outline-offset: 2px; }
 .room-corner::after { content: "NOVA"; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
   font: 600 9px/1 var(--mono); letter-spacing: 0.16em; color: var(--muted); }
@@ -513,8 +515,9 @@ body.mapping.drawer-open .map-note { display: none; }
 .rw-art { position: relative; width: 100%; aspect-ratio: 1; }
 .rs-avatar { position: relative; z-index: 1; display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 36px rgba(var(--room), 0.45)); }
 .rs-core.small .rw-art { width: min(22vh, 170px); }
-/* Iris's pupil: the live webcam, mirrored, sized to the pupil her avatar leaves open (26% of the eye). */
-.iris-pupil { position: absolute; left: 50%; top: 50%; z-index: 0; width: 26%; aspect-ratio: 1; border-radius: 50%;
+/* Iris's pupil: the live webcam, mirrored, in the hole her avatar leaves open: the eye on top of her crest. IRIS_EYE in
+   avatarshapes.js sets it (the camera sees 2.648 units): top 50% - 0.5/2.648, width 2 x 0.14/2.648. */
+.iris-pupil { position: absolute; left: 50%; top: 31.1%; z-index: 0; width: 10.6%; aspect-ratio: 1; border-radius: 50%;
   object-fit: cover; transform: translate(-50%, -50%) scaleX(-1); background: #02070b; }
 .rs-core .rw-art::before { content: ""; position: absolute; inset: -6%; border-radius: 50%; pointer-events: none; opacity: 0; }
 .rs-core[data-mode="listen"] .rw-art::before, .rs-core[data-mode="armed"] .rw-art::before { opacity: 1;
@@ -545,11 +548,15 @@ body.mapping.drawer-open .map-note { display: none; }
 .rw-sat.flare .rw-sat-dot { transform: scale(1.8); box-shadow: 0 0 30px 10px rgba(var(--room), 0.9); }
 .rw-sat.flare .rw-sat-name { border-color: rgb(var(--room)); box-shadow: 0 0 16px rgba(var(--room), 0.6); }
 
-/* Docked: a view is open; the room folds away and its avatar waits in the corner, still talking. Tap it to come back. */
-.room-stage.rw-docked { z-index: 75; inset: auto auto calc(var(--bar-h) + 16px) 18px; width: 120px; height: 140px;
-  overflow: visible; background: none; backdrop-filter: none; animation: none; }
+/* Docked: a view is open; the room folds away and its avatar waits on a rail down the left edge, still talking. The
+   full-screen views move over by the rail's width, so nothing sits under the avatar. Tap it to come back. */
+:root { --dock-w: 132px; }
+.room-stage.rw-docked { z-index: 75; inset: var(--top-h) auto var(--bar-h) 0; width: var(--dock-w); height: auto;
+  overflow: visible; backdrop-filter: none; animation: none; border-right: 1px solid rgba(var(--room), 0.22);
+  background: linear-gradient(to top, rgba(var(--room), 0.10), transparent 45%), rgba(4, 6, 10, 0.94); }
+html.room-docked .world { left: var(--dock-w); }
 .rw-docked > :not(.rw-core) { display: none; }
-.rw-docked .rw-core.big { left: 0 !important; top: 0 !important; width: 110px !important; opacity: 1 !important;
+.rw-docked .rw-core.big { left: 11px !important; top: auto !important; bottom: 16px; width: 110px !important; opacity: 1 !important;
   transform: none !important; cursor: pointer; }
 .rw-docked .rw-core.big:focus-visible { outline: 2px solid rgb(var(--room)); outline-offset: 4px; border-radius: 50%; }
 .rw-docked .rs-state { font-size: 9px; letter-spacing: 0.16em; }

@@ -14,16 +14,17 @@ import { describeCameraError, requestCamera } from "./camera.js";
 import { createHandMusicInstrument, createZoneEngine } from "./handmusic.js";
 import { HandMusicSynth, VOICES } from "./handmusic-audio.js";
 import { createDistanceBaseline, eyeFromHead, screenHalfSize, windowFrustum } from "./window3d.js";
-import { PALM_MENU, createFingerPicker, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
+import { PALM_MENUS, createPalmHold, createTouchPicker, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
   touchedItem } from "./holoar.js";
 import { createHoloTools } from "./holotools.js";
-import { MORPHS, bounds, createInk, createSteadyCount, raisedFingers, recognize } from "./airpen.js";
+import { bounds, createInk, createSteadyCount, diagnose, makeTemplate, matchTemplate, raisedFingers } from "./airpen.js";
+import { SIGIL_FAMILIES, clampDimension, dimensionName, polytope, project as projectND } from "./dimensions.js";
 import { detachCloud } from "./particles.js";
 
-// Holograms take Nova's color, passed as #accent=r, g, b; gold by default.
+// Holograms take the room's color, passed as #accent=r, g, b; creative mode is Iris's screen, so her mint by default.
 const ACCENT_RGB = (() => {
   const value = new URLSearchParams(location.hash.slice(1)).get("accent");
-  return value && /^\d{1,3}, \d{1,3}, \d{1,3}$/.test(value) ? value : "255, 176, 64";
+  return value && /^\d{1,3}, \d{1,3}, \d{1,3}$/.test(value) ? value : "76, 245, 181";
 })();
 const CYAN = ACCENT_RGB.split(", ").reduce((hex, part) => hex * 256 + Number(part), 0);
 const LIGHT = 0xffe2a8;
@@ -52,6 +53,21 @@ scene.add(rimLight);
 
 const objects = []; // top-level groups the user can grab
 let focus = null;   // the object last touched; explode acts on it
+
+// ---------- undo ----------
+// Each change pushes a closure that puts it back; the pinky's UNDO (or Ctrl+Z) runs the last one. Capped so a long
+// session can't grow it without bound.
+const undoStack = [];
+const UNDO_CAP = 50;
+function recordUndo(undo) {
+  undoStack.push(undo);
+  if (undoStack.length > UNDO_CAP) undoStack.shift();
+}
+function undoLast() {
+  const undo = undoStack.pop();
+  if (undo) undo();
+  else if (ink.count) ink.undo();  // nothing hologram-side left: take back the last pen stroke
+}
 
 // Three looks: "wire" (glowing edges over faint faces with scan lines, the default), "solid" (lit, glassy surfaces) and
 // "particles" (a cloud of glowing points over the surface; a fist pulls them in, an open palm lets them go).
@@ -174,6 +190,7 @@ function addObject(group, name) {
   objects.push(group);
   focus = group;
   holoTools.syncLook(group);
+  recordUndo(() => removeObject(group));
   return group;
 }
 
@@ -254,17 +271,38 @@ function screenToWorld(point, depth) {
 }
 
 const grabRadius = () => Math.max(140, view.height * 0.16);
-const BIN_CATCH_PX = 30;      // a thrown hologram only has to land near the bin's mouth
-const BIN_OPEN_RANGE_PX = 320; // the lid starts to lift when a hologram comes this close
+const BIN_CATCH_PX = 80;      // a thrown hologram lands anywhere near the bin's mouth, not dead centre
+const BIN_DROP_PX = 120;      // letting a held hologram go this near the bin drops it in
+const BIN_DWELL_MS = 550;     // or just hold one inside the bin's reach this long: no release needed
+const BIN_OPEN_RANGE_PX = 360; // the lid starts to lift when a hologram comes this close
 const overTrash = (point, margin = 0) => {
   const box = trash.getBoundingClientRect();
   return point.x >= box.left - margin && point.x <= box.right + margin && point.y >= box.top - margin && point.y <= box.bottom + margin;
 };
 function discardObject(object) {
+  const index = objects.indexOf(object);
   removeObject(object);
+  recordUndo(() => {
+    scene.add(object);
+    objects.splice(Math.min(Math.max(0, index), objects.length), 0, object);
+    focus = object;
+    holoTools.syncLook(object);
+  });
   trash.classList.remove("ate");
   void trash.offsetWidth;  // restart the gulp animation
   trash.classList.add("ate");
+}
+/** Wipe every hologram and all ink (the pinky's hold, or "Nova, clear"). One undo brings the holograms back. */
+function clearAll() {
+  const cleared = [...objects];
+  if (!cleared.length && !ink.count) return;
+  cleared.forEach(removeObject);
+  erase();
+  setStatus("Cleared everything.");
+  recordUndo(() => {
+    cleared.forEach((object) => { scene.add(object); objects.push(object); holoTools.syncLook(object); });
+    focus = objects.at(-1) ?? null;
+  });
 }
 const holoTools = createHoloTools({ objects, project, screenToWorld, view, getFocus: () => focus, getStyle: () => style,
   accent: ACCENT_RGB, inBin: (point) => overTrash(point, BIN_CATCH_PX), discard: discardObject });
@@ -325,7 +363,7 @@ function endGrab(pointer) {
     object.userData.pair = null;
     const remaining = pair.first === pointer ? pair.second : pair.first;
     if (remaining.grab) startGrab(remaining); // re-anchor so the object doesn't jump
-  } else if (overTrash(pointer.point)) {
+  } else if (overTrash(pointer.point, BIN_DROP_PX)) {
     discardObject(object);
   }
 }
@@ -350,7 +388,16 @@ function applyGrabs() {
     object.rotation.z = grab.startRotationZ - angleDelta(grab.startRoll, pointer.roll);
     holoTools.moved(pointer, object, performance.now() / 1000);
   }
-  trash.classList.toggle("armed", [...pointers.values()].some((p) => p.grab && !p.grab.special && !p.grab.object.userData.pair && overTrash(p.point)));
+  // Hold a hologram inside the bin's reach (don't even let go) and it is swallowed after a short dwell.
+  const now = performance.now();
+  for (const pointer of pointers.values()) {
+    const grab = pointer.grab;
+    const inBin = grab && !grab.special && !grab.object.userData.pair && overTrash(pointer.point, BIN_DROP_PX);
+    if (!inBin) { pointer.binSince = null; continue; }
+    pointer.binSince ??= now;
+    if (now - pointer.binSince > BIN_DWELL_MS) { discardObject(grab.object); pointer.grab = null; pointer.binSince = null; }
+  }
+  trash.classList.toggle("armed", [...pointers.values()].some((p) => p.grab && !p.grab.special && !p.grab.object.userData.pair && overTrash(p.point, BIN_DROP_PX)));
   updateBinLid();
 }
 
@@ -366,14 +413,17 @@ function swipeToSpin(pointer, dt) {
   pointer.lastTip = { ...tip };
 }
 
-// ---------- air pen, air sigils and finger-count morphs ----------
-// Pen (P): a pinch writes on the screen instead of grabbing. A circle, square or triangle drawn as one stroke waits
-// for a fist (or Enter) and becomes a sphere, cube or cone where it was drawn, at its size.
+// ---------- air pen, air sigils and finger-count dimensions ----------
+// Pen (P): a pinch writes on the screen instead of grabbing. A circle, square or triangle drawn as one stroke waits for
+// a fist (or Enter) and casts a flat 2D form where it was drawn, at its size. Holding up 1–5 fingers on the other hand
+// then morphs that form up and down the dimensions. A near miss glows a hint instead; the SIGILS tab records your own.
 const ink = createInk(document.getElementById("ink"), ACCENT_RGB);
-const pen = { on: false, sigil: null };   // sigil: the last stroke, when it is a shape: {stroke, shape, box, at}
+const pen = { on: false, sigil: null, hint: null };  // sigil: {stroke, name, family, box, at, custom?}; hint: {text, box, at}
 const SIGIL_WAIT_MS = 8000;               // a drawn shape waits this long for its fist
+const HINT_WAIT_MS = 2400;                // an attempt's hint fades after this
 const TINY_STROKE_PX = 24;                // a fist closing can brush the thumb past the index: not a stroke
-const CAST_SIZES = { sphere: 1.9, cube: 1.4, cone: 1.6 };  // each shape's size at scale 1, in world units
+const CAST_RADIUS = 1.0;                  // a polytope's vertices sit about one unit from its centre
+const PINCH_DROP_GRACE_MS = 150;          // a brief pinch flicker shouldn't break a stroke in two
 
 function setPen(on) {
   pen.on = on;
@@ -388,8 +438,13 @@ function penUp(key) {
   if (!stroke) return;
   const box = bounds(stroke);
   if (Math.max(box.width, box.height) < TINY_STROKE_PX) { ink.remove(stroke); return; }
-  const sigil = recognize(stroke);
-  pen.sigil = sigil ? { stroke, shape: sigil.shape, box, at: performance.now() } : null;
+  if (sigilRecorder.armed) { recordSigil(stroke); ink.remove(stroke); return; }
+  const found = diagnose(stroke);
+  if (found.ok) { pen.sigil = { stroke, name: found.name, family: SIGIL_FAMILIES[found.name], box, at: performance.now() }; pen.hint = null; return; }
+  const custom = matchTemplate(stroke, customSigils);
+  if (custom) { pen.sigil = { stroke, name: custom.name, box, at: performance.now(), custom: custom.action }; pen.hint = null; return; }
+  pen.sigil = null;  // plain writing stays as ink
+  pen.hint = found.hint ? { text: found.hint, box, at: performance.now() } : null;
 }
 
 function castSigil() {
@@ -397,18 +452,20 @@ function castSigil() {
   if (!sigil) return false;
   pen.sigil = null;
   ink.remove(sigil.stroke);
-  const object = addShape(sigil.shape);
+  const object = sigil.custom?.shape ? addShape(sigil.custom.shape)
+    : addDimensioned(sigil.custom?.family ?? sigil.family, sigil.custom?.dimension ?? 2);  // a sigil casts a flat 2D form
   const centre = screenToWorld({ x: sigil.box.cx, y: sigil.box.cy }, 0);
   const edge = screenToWorld({ x: sigil.box.cx + Math.max(sigil.box.width, sigil.box.height) / 2, y: sigil.box.cy }, 0);
   object.position.copy(centre);
-  object.scale.setScalar(THREE.MathUtils.clamp((2 * centre.distanceTo(edge)) / CAST_SIZES[sigil.shape], 0.3, 4));
+  object.scale.setScalar(THREE.MathUtils.clamp(centre.distanceTo(edge) / CAST_RADIUS, 0.3, 4));
   return true;
 }
 
-function erase() { ink.clear(); pen.sigil = null; }
+function erase() { ink.clear(); pen.sigil = null; pen.hint = null; }
 
 function updatePen(now) {
   if (pen.sigil && now - pen.sigil.at > SIGIL_WAIT_MS) pen.sigil = null;  // the drawing stays; it just won't cast
+  if (pen.hint && now - pen.hint.at > HINT_WAIT_MS) pen.hint = null;
   if (!pen.sigil) return;
   const fist = trackedHands().find(([, pointer]) => isFist(pointer.landmarks));
   if (!fist) return;
@@ -417,40 +474,188 @@ function updatePen(now) {
   castSigil();
 }
 
-/** Show a stroke's shape and what casting it makes, beside it. */
+/** Beside a stroke: a glowing "ready to cast" tag when it is a sigil, or a hint when it was a near miss. */
 function drawSigilHint(now) {
-  if (!pen.sigil) return;
-  const { box, shape, at } = pen.sigil;
-  hudContext.globalAlpha = Math.min(1, (SIGIL_WAIT_MS - (now - at)) / 1000);
-  hudContext.fillStyle = `rgba(${ACCENT_RGB}, 0.95)`;
   hudContext.font = "600 12px Segoe UI, system-ui, sans-serif";
-  hudContext.fillText(`${shape.toUpperCase()} · MAKE A FIST TO CAST`, box.x, box.y - 10);
-  hudContext.globalAlpha = 1;
+  if (pen.sigil) {
+    const { box, name, at } = pen.sigil;
+    hudContext.globalAlpha = Math.min(1, (SIGIL_WAIT_MS - (now - at)) / 1000);
+    hudContext.save();
+    hudContext.shadowColor = `rgba(${ACCENT_RGB}, 0.9)`;
+    hudContext.shadowBlur = 16;
+    hudContext.strokeStyle = `rgba(${ACCENT_RGB}, 0.95)`;
+    hudContext.lineWidth = 3;
+    hudContext.strokeRect(box.x - 6, box.y - 6, box.width + 12, box.height + 12);  // the stroke lights up when it reads right
+    hudContext.restore();
+    hudContext.fillStyle = `rgba(${ACCENT_RGB}, 0.95)`;
+    hudContext.fillText(`${name.toUpperCase()} · MAKE A FIST TO CAST`, box.x, box.y - 12);
+    hudContext.globalAlpha = 1;
+  } else if (pen.hint) {
+    const { box, text, at } = pen.hint;
+    hudContext.globalAlpha = Math.min(1, (HINT_WAIT_MS - (now - at)) / 600);
+    hudContext.fillStyle = `rgba(255, 226, 168, 0.95)`;
+    hudContext.fillText(text, box.x, box.y - 12);
+    hudContext.globalAlpha = 1;
+  }
 }
 
-// While one hand holds a hologram, the other hand's fingers morph it: 1 cylinder, 2 ring, 3 cone, 4 box. A fist and an
-// open palm already mean something (the particle well, the palm menu), so 0 and 5 change nothing.
-const morphCount = createSteadyCount();
+// ---------- dimensions: a cast form, and 1–5 fingers morphing it through the dimensions ----------
+const FAMILY_FOR_SHAPE = { cube: "cube", sphere: "orthoplex", cone: "simplex", cylinder: "cube", torus: "orthoplex" };
 
-function morphObject(object, kind) {
+function writeEdges(lines, projected) {
+  const { edges } = lines.userData.nd;
+  const position = lines.geometry.getAttribute("position");
+  edges.forEach(([a, b], i) => { position.setXYZ(i * 2, projected[a].x, projected[a].y, projected[a].z);
+    position.setXYZ(i * 2 + 1, projected[b].x, projected[b].y, projected[b].z); });
+  position.needsUpdate = true;
+  const dots = lines.userData.dots.geometry.getAttribute("position");
+  projected.forEach((point, i) => dots.setXYZ(i, point.x, point.y, point.z));
+  dots.needsUpdate = true;
+}
+
+/** A glowing wireframe of a polytope family at a dimension, as a LineSegments (edges) with vertex dots, ready to reproject. */
+function buildPolytopeChild(family, dimension) {
+  const { vertices, edges } = polytope(family, dimension);
+  const lineGeometry = new THREE.BufferGeometry();
+  lineGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(edges.length * 6), 3));
+  const lines = new THREE.LineSegments(lineGeometry, new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0.92 }));
+  const dotGeometry = new THREE.BufferGeometry();
+  dotGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertices.length * 3), 3));
+  const dots = new THREE.Points(dotGeometry, new THREE.PointsMaterial({ color: LIGHT, size: 0.1, sizeAttenuation: true, transparent: true, opacity: 0.95 }));
+  lines.add(dots);
+  lines.userData.nd = { family, dimension, vertices, edges };
+  lines.userData.dots = dots;
+  writeEdges(lines, projectND(vertices, { time: 0 }));
+  return lines;
+}
+
+/** Rebuild `object` as the same family at a new dimension (1 line, 2 flat, 3 solid, 4/5 a rotating projection). */
+function setDimension(object, dimension) {
+  const dim = clampDimension(dimension);
+  const family = object.userData.family ?? FAMILY_FOR_SHAPE[object.name] ?? "cube";
   detachCloud(object);
   for (const part of [...object.children]) object.remove(part);
-  const part = hologramMesh(SHAPES[kind]());
-  Object.assign(part.userData, { home: part.position.clone(), direction: new THREE.Vector3(0, 0, 1) });
-  object.add(part);
-  object.name = kind;
-  Object.assign(object.userData, { explode: 0, explodeTarget: 0 });
+  object.add(buildPolytopeChild(family, dim));
+  object.name = family;
+  Object.assign(object.userData, { family, dimension: dim, dimLabel: dimensionName(dim), explode: 0, explodeTarget: 0 });
   holoTools.syncLook(object);
 }
+
+function addDimensioned(family, dimension) {
+  const dim = clampDimension(dimension);
+  const group = new THREE.Group();
+  group.userData.family = family;
+  group.add(buildPolytopeChild(family, dim));
+  const object = addObject(group, family);
+  Object.assign(object.userData, { family, dimension: dim, dimLabel: dimensionName(dim) });
+  return object;
+}
+
+/** The 4D/5D forms turn: reproject their vertices each frame so the higher shape tumbles through our space. */
+function updateDimensions(now) {
+  const time = now / 1000;
+  for (const object of objects) {
+    if ((object.userData.dimension ?? 0) < 4) continue;
+    object.traverse((node) => { if (node.userData.nd) writeEdges(node, projectND(node.userData.nd.vertices, { time })); });
+  }
+}
+
+function drawDimLabels() {
+  hudContext.font = "700 12px Segoe UI, system-ui, sans-serif";
+  hudContext.fillStyle = `rgba(${ACCENT_RGB}, 0.95)`;
+  for (const object of objects) {
+    if (!object.userData.dimLabel) continue;
+    const at = project(object.position);
+    hudContext.fillText(object.userData.dimLabel, at.x + 16, at.y - 16);
+  }
+}
+
+// While one hand holds a form, the other hand's raised fingers set its dimension: 1 a line, 2 flat, 3 solid, 4/5 the
+// turning shadow of a 4D/5D shape. A fist (0) means the particle well, so it changes nothing.
+const morphCount = createSteadyCount();
 
 function updateMorph() {
   const hands = trackedHands();
   const lead = hands.find(([, pointer]) => pointer.grab && !pointer.grab.special && !pointer.grab.object.userData.pair);
   const tool = lead && hands.find(([key, pointer]) => key !== lead[0] && !pointer.grab && !pointer.pinching);
   if (!tool || holoTools.state.edit) { morphCount.reset(); return; }
-  const kind = MORPHS[morphCount.update(raisedFingers(tool[1].landmarks))];
+  const fingers = morphCount.update(raisedFingers(tool[1].landmarks));
   const object = lead[1].grab.object;
-  if (kind && object.name !== kind) morphObject(object, kind);
+  if (fingers !== null && fingers >= 1 && fingers <= 5 && object.userData.dimension !== fingers) setDimension(object, fingers);
+}
+
+// ---------- custom sigils: record your own mark and bind it to a shape (kept in this browser) ----------
+const SIGIL_STORE = "nova-sigils";
+let customSigils = loadCustomSigils();
+const sigilRecorder = { armed: false, name: "", shape: "sphere" };
+
+function loadCustomSigils() {
+  try { const saved = JSON.parse(localStorage.getItem(SIGIL_STORE) || "[]"); return Array.isArray(saved) ? saved : []; }
+  catch { return []; }  // private window or bad data: no custom sigils
+}
+
+function saveCustomSigils() {
+  try { localStorage.setItem(SIGIL_STORE, JSON.stringify(customSigils)); } catch { /* private window: just this session */ }
+}
+
+function recordSigil(stroke) {
+  const points = makeTemplate(stroke);
+  if (!points) { setStatus("That mark was too small to record — draw it bigger."); return; }
+  const name = sigilRecorder.name.trim() || `sigil ${customSigils.length + 1}`;
+  customSigils = [...customSigils.filter((sigil) => sigil.name !== name), { name, action: { shape: sigilRecorder.shape }, points }];
+  saveCustomSigils();
+  sigilRecorder.armed = false;
+  renderSigilList();
+  setStatus(`Saved the sigil "${name}" → ${sigilRecorder.shape}. Draw it and make a fist to cast.`);
+}
+
+function deleteSigil(name) {
+  customSigils = customSigils.filter((sigil) => sigil.name !== name);
+  saveCustomSigils();
+  renderSigilList();
+}
+
+function renderSigilList() {
+  const list = document.getElementById("sigil-list");
+  if (!list) return;
+  list.textContent = "";
+  for (const sigil of customSigils) {
+    const item = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = `${sigil.name} → ${sigil.action?.shape ?? "shape"}`;
+    const remove = document.createElement("button");
+    remove.textContent = "✕";
+    remove.title = `Forget "${sigil.name}"`;
+    remove.addEventListener("click", () => deleteSigil(sigil.name));
+    item.append(label, remove);
+    list.append(item);
+  }
+  const state = document.getElementById("sigil-state");
+  if (state) state.textContent = sigilRecorder.armed ? "Draw your mark…" : `${customSigils.length} saved`;
+}
+
+function setupSigilPanel() {
+  const panel = document.getElementById("sigils-panel");
+  const name = document.getElementById("sigil-name");
+  const shape = document.getElementById("sigil-shape");
+  const record = document.getElementById("sigil-record");
+  if (!panel || !name || !shape || !record) return;
+  document.getElementById("sigils-button").addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden && !pen.on) setPen(true);  // you record by drawing, so the pen has to be on
+    renderSigilList();
+  });
+  name.addEventListener("input", () => { sigilRecorder.name = name.value; });
+  shape.addEventListener("change", () => { sigilRecorder.shape = shape.value; });
+  record.addEventListener("click", () => {
+    sigilRecorder.armed = !sigilRecorder.armed;
+    sigilRecorder.name = name.value;
+    sigilRecorder.shape = shape.value;
+    record.classList.toggle("on", sigilRecorder.armed);
+    setStatus(sigilRecorder.armed ? "Recording: draw your mark once as one stroke." : "Recording off.");
+    renderSigilList();
+  });
+  renderSigilList();
 }
 
 // ---------- mouse fallback ----------
@@ -574,9 +779,13 @@ function track(now, dt) {
     pointers.set(key, pointer);
     // While Hand Music is on, a pinch plays notes instead of grabbing holograms; with the pen on, it writes.
     if (pen.on) {
-      if (pointer.pinching && !wasPinching) ink.begin(key, pointer.point);
-      else if (pointer.pinching) ink.extend(key, pointer.point);
-      else if (wasPinching) penUp(key);
+      if (pointer.pinching) {
+        pointer.penGraceUntil = 0;
+        if (ink.drawing(key)) ink.extend(key, pointer.point); else ink.begin(key, pointer.point);  // resume across a flicker, or start
+      } else if (ink.drawing(key)) {
+        pointer.penGraceUntil ||= now + PINCH_DROP_GRACE_MS;  // hold the stroke open a moment in case the pinch comes back
+        if (now >= pointer.penGraceUntil) { penUp(key); pointer.penGraceUntil = 0; }
+      }
     } else if (!handMusic.on) {
       const pickingFromMenu = holoAr.menu.open && holoAr.menu.hand === key;  // its pinch picks ANCHOR, not a hologram
       if (pointer.pinching && !wasPinching && !pickingFromMenu) startGrab(pointer);
@@ -997,10 +1206,13 @@ const occluderContext = occluder.getContext("2d");
 const ANCHOR_DEPTH = 0.6;  // anchored holograms sit just behind the screen plane, where your hand appears to be
 const ADD_ORDER = ["cube", "sphere", "torus", "cone", "cylinder", "reactor"];
 const holoAr = { anchor: null, hand: null, object: null, menu: { open: false, hand: null, center: null, items: [], hover: null,
-  thumb: null, charge: null, flash: null, flashAt: 0 },
+  thumb: null, charge: null, flash: null, flashAt: 0, layer: "root", layerAt: 0, hold: null, holdProgress: 0 },
   occlusion: (() => { try { return localStorage.getItem("nova-hand-occlusion") !== "off"; } catch { return true; } })() };
 const palmHold = createPalmHold();
-const fingerPicker = createFingerPicker();
+const touchPicker = createTouchPicker();
+const MENU_HOLD_FRAMES = 20;      // ~0.7 s to open the shape tab by holding ADD
+const CLEAR_HOLD_FRAMES = 34;     // a longer, deliberate hold on UNDO to wipe everything (the ring is the warning)
+const MENU_IDLE_MS = 4000;        // a tab falls back to the root after this long untouched
 
 /** "palm", "object" or null: the focused hologram stands on your open palm, above an object you show, or is free. */
 function setAnchor(mode) {
@@ -1101,34 +1313,53 @@ function updatePalmMenu(now) {
     : hands.find(([key, pointer]) => !pointer.pinching && !pointer.grab && isOpenPalm(pointer.landmarks)
       && !(holoAr.anchor === "palm" && key === holoAr.hand));  // the palm holding a hologram doesn't open the menu
   const state = palmHold.update(open ? palmCenter(open[1].screen) : null, t);
+  const wasOpen = menu.open;
   menu.open = state.open;
   menu.center = state.center;
   menu.hand = state.open ? open?.[0] ?? menu.hand : null;
   menu.charge = !state.open && open && state.progress > 0.15 ? { center: palmCenter(open[1].screen), progress: state.progress } : null;
+  if (menu.open && !wasOpen) { menu.layer = "root"; menu.layerAt = now; }  // a fresh open always starts on the root tab
   menu.items = [];
   menu.hover = null;
   menu.thumb = null;
-  if (!menu.open || !open) { fingerPicker.update(null); return; }
-  const screen = open[1].screen;
-  menu.items = PALM_MENU.map((item) => ({ ...item, ...fingerLabelSpot(screen, item.finger) }));
+  menu.hold = null;
+  menu.holdProgress = 0;
+  if (!menu.open || !open) { touchPicker.update(null); return; }
+  if (menu.layer !== "root" && now - menu.layerAt > MENU_IDLE_MS) menu.layer = "root";  // a tab left untouched falls back
+  const screen = open[1].screen, items = PALM_MENUS[menu.layer];
+  menu.items = items.map((item) => ({ ...item, ...fingerLabelSpot(screen, item.finger) }));
   menu.thumb = screen[4];
-  menu.hover = touchedItem(open[1].landmarks);
-  const fire = fingerPicker.update(menu.hover);
-  if (fire) firePalmMenu(fire, now);
+  menu.hover = touchedItem(open[1].landmarks, items);
+  if (menu.hover) menu.layerAt = now;  // touching a finger keeps the tab awake
+  const item = items.find((candidate) => candidate.id === menu.hover);
+  const holdFrames = item?.hold === "clear" ? CLEAR_HOLD_FRAMES : item?.hold ? MENU_HOLD_FRAMES : Infinity;
+  const { event, progress } = touchPicker.update(menu.hover, holdFrames);
+  menu.hold = item?.hold && progress > 0 ? { id: menu.hover, kind: item.hold } : null;
+  menu.holdProgress = progress;
+  if (event) firePalmMenu(event.id, event.type, now);
 }
 
-function firePalmMenu(id, now) {
-  holoAr.menu.flash = id;
-  holoAr.menu.flashAt = now;
-  if (id === "anchor") setAnchor(holoAr.anchor ? null : "palm");
-  else if (id === "spin" && focus) focus.userData.spin = 6;
-  else if (id === "add") addShape(ADD_ORDER[objects.length % ADD_ORDER.length]);
-  else if (id === "window") setWindowView(!windowView);
+// id: the item picked; type: "tap" (quick touch) or "hold" (thumb rested on it). The root's ADD and UNDO do one thing
+// tapped and another held; CONTROL and ADD open their tabs; a tab returns to the root after a pick or when left idle.
+function firePalmMenu(id, type, now) {
+  const menu = holoAr.menu;
+  menu.flash = id;
+  menu.flashAt = now;
+  menu.layerAt = now;
+  if (id === "control") menu.layer = "control";
+  else if (id === "add") { if (type === "hold") menu.layer = "add"; else { addShape(ADD_ORDER[objects.length % ADD_ORDER.length]); menu.layer = "root"; } }
+  else if (id === "pen") setPen(!pen.on);
+  else if (id === "undo") { if (type === "hold") clearAll(); else undoLast(); }
+  else if (id === "anchor") { setAnchor(holoAr.anchor ? null : "palm"); menu.layer = "root"; }
+  else if (id === "spin") { if (focus) focus.userData.spin = 6; menu.layer = "root"; }
+  else if (id === "window") { setWindowView(!windowView); menu.layer = "root"; }
+  else if (id === "back") menu.layer = "root";
+  else if (SHAPES[id]) { addShape(id); menu.layer = "root"; }  // a shape picked from the add tab
 }
 
 function clickPalmMenu(point) {
   const item = holoAr.menu.items.find((candidate) => Math.hypot(point.x - candidate.x, point.y - candidate.y) < 40);
-  if (item) firePalmMenu(item.id, performance.now());
+  if (item) firePalmMenu(item.id, "tap", performance.now());
   return Boolean(item);
 }
 
@@ -1162,6 +1393,20 @@ function drawPalmMenu(now) {
     context.beginPath(); context.arc(item.x, item.y, 24, 0, Math.PI * 2); context.fill(); context.stroke();
     context.fillStyle = flashed ? "#05080a" : "#e9eef2";
     context.fillText(item.label, item.x, item.y + 3);
+    if (menu.hold && menu.hold.id === item.id) {  // the hold filling up: a warning ring, red when it will clear everything
+      const clearing = menu.hold.kind === "clear", ring = clearing ? "255, 80, 90" : ACCENT_RGB;
+      context.strokeStyle = `rgba(${ring}, 0.95)`; context.lineWidth = 4;
+      context.beginPath();
+      context.arc(item.x, item.y, 30, -Math.PI / 2, -Math.PI / 2 + menu.holdProgress * Math.PI * 2);
+      context.stroke();
+      context.fillStyle = `rgba(${ring}, 0.95)`;
+      context.fillText(clearing ? "HOLD: CLEAR ALL" : "HOLD: SHAPES", item.x, item.y - 36);
+    }
+  }
+  if (menu.layer !== "root" && menu.center) {  // which tab you are in, over the palm
+    context.fillStyle = `rgba(${ACCENT_RGB}, 0.9)`;
+    context.font = "700 11px JetBrains Mono, Consolas, monospace";
+    context.fillText(menu.layer === "add" ? "ADD SHAPE" : "CONTROL", menu.center.x, menu.center.y);
   }
   context.textAlign = "start";
 }
@@ -1337,6 +1582,7 @@ function drawHud(now) {
   drawHandMusicZones();
   drawPalmMenu(now);
   holoTools.draw(hudContext, now, pointers);
+  drawDimLabels();
   drawSigilHint(now);
   hudContext.lineWidth = 2;
   for (const [key, pointer] of pointers) {
@@ -1401,6 +1647,7 @@ function frame(now) {
   updatePalmMenu(now);
   updatePen(now);
   updateMorph();
+  updateDimensions(now);
   drawHud(now);
   if (objectDetector) reportSeen(now);
   if (frameCount % 15 === 0 && window.creative.tracking) {
@@ -1430,7 +1677,8 @@ function runCommand(command) {
   if (command.action === "add") addShape(command.shape);
   else if (command.action === "explode") setExplode(focus, true);
   else if (command.action === "assemble") setExplode(focus, false);
-  else if (command.action === "clear") { [...objects].forEach(removeObject); erase(); }
+  else if (command.action === "clear") clearAll();
+  else if (command.action === "undo") undoLast();
   else if (command.action === "pen") setPen(command.on !== false);
   else if (command.action === "erase") erase();
   else if (command.action === "cast") castSigil();
@@ -1477,6 +1725,7 @@ document.getElementById("edit").addEventListener("click", () => holoTools.setEdi
 document.getElementById("record").addEventListener("click", () => holoTools.toggleRecord());
 document.getElementById("pen").addEventListener("click", () => setPen(!pen.on));
 document.getElementById("clear").addEventListener("click", () => runCommand({ action: "clear" }));
+setupSigilPanel();
 document.getElementById("toggle-help").addEventListener("click", () => { document.getElementById("help").hidden ^= true; });
 document.getElementById("exit").addEventListener("click", exitCreative);
 document.getElementById("objects").addEventListener("click", (event) => {
@@ -1496,6 +1745,7 @@ addEventListener("drop", (event) => {
 document.documentElement.style.setProperty("--accent-rgb", ACCENT_RGB);
 addEventListener("keydown", (event) => {
   if (event.key === "Escape" && window.parent !== window) window.parent.postMessage("alfred:close-creative", "*");
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undoLast(); return; }
   const shapes = ["reactor", "cube", "sphere", "torus", "cone", "cylinder"];
   if (event.key >= "1" && event.key <= "6") addShape(shapes[Number(event.key) - 1]);
   else if (event.key.toLowerCase() === "e") setExplode(focus, !(focus?.userData.explodeTarget));
@@ -1540,7 +1790,8 @@ window.creative = { objects, addShape, runCommand, pointers, tracking: false, tr
   get photo() { return { ...photo }; }, get faces() { return faces.length; }, setLens, startPhoto,
   get holoAr() { return { anchor: holoAr.anchor, occlusion: holoAr.occlusion, menu: holoAr.menu.open } }, setAnchor,
   holoTools, get style() { return style; }, applyStyle, get focus() { return focus; }, camera,
-  get pen() { return { on: pen.on, strokes: ink.count, sigil: pen.sigil?.shape ?? null }; }, setPen, castSigil, morphObject };
+  get pen() { return { on: pen.on, strokes: ink.count, sigil: pen.sigil?.name ?? null }; }, setPen, castSigil, setDimension,
+  get customSigils() { return customSigils.map((sigil) => ({ name: sigil.name, shape: sigil.action?.shape })); } };
 resize();
 addShape("reactor");
 setOcclusion(holoAr.occlusion);

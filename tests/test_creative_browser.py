@@ -43,6 +43,15 @@ class CreativePageTests(unittest.TestCase):
                 before = page.evaluate("window.creative.objects.length")
                 server.send({"action": "add", "shape": "cube"})
                 page.wait_for_function(f"window.creative.objects.length > {before}")
+                # Undo takes the last add back; clear wipes everything; one more undo brings the cleared holograms back.
+                server.send({"action": "add", "shape": "sphere"})
+                page.wait_for_function(f"window.creative.objects.length === {before + 2}")
+                server.send({"action": "undo"})
+                page.wait_for_function(f"window.creative.objects.length === {before + 1}")
+                server.send({"action": "clear"})
+                page.wait_for_function("window.creative.objects.length === 0")
+                server.send({"action": "undo"})
+                page.wait_for_function(f"window.creative.objects.length === {before + 1}")
                 server.send({"action": "hand_music", "on": True})
                 page.wait_for_function("!document.getElementById('handmusic-panel').hidden")
                 self.assertTrue(server.active)
@@ -117,11 +126,14 @@ class CreativePageTests(unittest.TestCase):
                 self.assertIn("on", page.get_attribute("#pen", "class") or "")
                 # a circle round (500, 380), started at the right and drawn clockwise
                 draw([(500 + 110 * math.cos(i / 40 * math.tau), 380 + 110 * math.sin(i / 40 * math.tau)) for i in range(41)])
-                self.assertEqual(pen(), {"on": True, "strokes": 1, "sigil": "sphere"}, "it waits for a fist")
+                self.assertEqual(pen(), {"on": True, "strokes": 1, "sigil": "circle"}, "it waits for a fist")
                 self.assertEqual(page.evaluate("window.creative.objects.length"), 1, "writing grabs nothing")
                 page.keyboard.press("Enter")
                 self.assertEqual(pen(), {"on": True, "strokes": 0, "sigil": None}, "the drawn circle became the hologram")
-                self.assertEqual(page.evaluate("[window.creative.objects.length, window.creative.objects[1].name]"), [2, "sphere"])
+                # a sigil casts the family's flat 2D form (circle -> cross-polytope), labelled 2D
+                self.assertEqual(page.evaluate(
+                    "[window.creative.objects.length, window.creative.objects[1].name, window.creative.objects[1].userData.dimension, window.creative.objects[1].userData.dimLabel]"),
+                    [2, "orthoplex", 2, "2D"])
                 where = page.evaluate("""(() => { const v = window.creative.objects[1].position.clone();
                     v.project(window.creative.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()""")
                 self.assertLess(math.dist(where, (500, 380)), 25, "it stands where it was drawn")
@@ -134,9 +146,10 @@ class CreativePageTests(unittest.TestCase):
                 server.send({"action": "erase"})
                 page.wait_for_function("window.creative.pen.strokes === 0")
 
-                page.evaluate("window.creative.morphObject(window.creative.objects[1], 'cone')")
-                self.assertEqual(page.evaluate("[window.creative.objects[1].name, window.creative.objects[1].children.length]"),
-                                 ["cone", 1])
+                # morph it up the dimensions: four fingers would mean 4D, here done directly
+                page.evaluate("window.creative.setDimension(window.creative.objects[1], 4)")
+                self.assertEqual(page.evaluate(
+                    "[window.creative.objects[1].userData.dimension, window.creative.objects[1].userData.dimLabel]"), [4, "4D"])
                 server.send({"action": "pen", "on": False})
                 page.wait_for_function("!window.creative.pen.on")
                 self.assertEqual(errors, [])

@@ -200,7 +200,7 @@ class OpenWindowTests(unittest.TestCase):
         launched_url, profile, title = self.launched[0]
         self.assertEqual(launched_url, url)
         self.assertEqual(profile.name, "creative-browser")
-        self.assertEqual(title, "Nova · Creative Mode")  # creative/index.html's <title>, so the window is lifted
+        self.assertEqual(title, "Nova · Iris")  # creative/index.html's <title>, so the window is lifted
 
     def test_hand_music_opens_creative_mode_and_turns_on(self) -> None:
         reply = creative_mode.run_tool(self.server, {"action": "hand_music"})

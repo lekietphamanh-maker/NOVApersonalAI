@@ -9,14 +9,16 @@ import { HAND, distance, palmSize } from "./gestures.js";
 
 const POINTS = 64;            // every stroke and template is resampled to this many points
 const MIN_STROKE_PX = 90;     // shorter strokes are writing, not a sigil
-const CLOSED_GAP = 0.3;       // a closed shape ends within this share of its size from where it began
+const CLOSED_GAP = 0.35;      // a closed shape ends within this share of its size from where it began
+const HINT_GAP = 0.6;         // further out than this isn't a closed-shape attempt at all, just writing
 const TILTS = [-20, -10, 0, 10, 20].map((degrees) => (degrees * Math.PI) / 180);  // a slightly tilted shape still counts
 const START_STEP = 4;         // closed shapes: try a start at every 4th point
-const ACCEPT = 0.8;           // match score (1 = perfect) a stroke needs to be a sigil
+export const ACCEPT = 0.8;    // match score (1 = perfect) a stroke needs to be a sigil
+const HINT = 0.62;            // a near miss down to here is "almost a <shape>", a hand drew it on purpose
 // How much of its box a closed shape fills picks which one it is: a triangle about half, a circle about 0.79 (pi/4),
 // a square all of it. Hand-drawn corners are round, so this tells a rough square from a circle where the outline can't.
 const FILL_BANDS = [["triangle", 0, 0.64], ["circle", 0.64, 0.88], ["square", 0.88, Infinity]];
-export const SIGIL_SHAPES = { circle: "sphere", square: "cube", triangle: "cone" };
+export const SIGIL_NAMES = ["circle", "square", "triangle"];
 
 const pathLength = (points) => points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - points[i].x, point.y - points[i].y), 0);
 
@@ -67,6 +69,47 @@ export function fillRatio(points) {
   return Math.abs(twiceArea) / 2 / Math.max(1e-6, box.width * box.height);
 }
 
+/** A light three-point moving average that keeps the ends, so hand jitter along the stroke smooths out. */
+export function smooth(points) {
+  if (points.length < 3) return points.map((point) => ({ ...point }));
+  return points.map((point, i) => {
+    if (i === 0 || i === points.length - 1) return { ...point };
+    const a = points[i - 1], b = points[i + 1];
+    return { x: (a.x + 2 * point.x + b.x) / 4, y: (a.y + 2 * point.y + b.y) / 4 };
+  });
+}
+
+/** Trim the jerk at the pinch and the tail at the release: the first and last points of a long stroke that double back
+ * on the ones next to them (the fingers settling, then letting go) are dropped. Then smooth the rest. */
+export function cleanStroke(points) {
+  if (points.length < 12) return smooth(points);
+  const doublesBack = (edge, next) => edge.x * next.x + edge.y * next.y < 0;  // the two segments point opposite ways
+  let head = 0, tail = points.length - 1;
+  for (let step = 0; step < 2 && tail - head > 8; step++) {
+    const he = { x: points[head + 1].x - points[head].x, y: points[head + 1].y - points[head].y };
+    const hn = { x: points[head + 2].x - points[head + 1].x, y: points[head + 2].y - points[head + 1].y };
+    if (doublesBack(he, hn)) head += 1;
+    const te = { x: points[tail - 1].x - points[tail].x, y: points[tail - 1].y - points[tail].y };
+    const tn = { x: points[tail - 2].x - points[tail - 1].x, y: points[tail - 2].y - points[tail - 1].y };
+    if (doublesBack(te, tn)) tail -= 1;
+  }
+  return smooth(points.slice(head, tail + 1));
+}
+
+/** Close a loop cleanly: if the stroke comes back near its start and then overshoots past it, cut the overshooting tail
+ * at the point nearest the start, so a circle drawn a little too far still reads as closed. */
+export function trimLoop(points) {
+  if (points.length < 8) return points;
+  const start = points[0], size = Math.max(1e-6, Math.max(...points.map((p) => Math.hypot(p.x - start.x, p.y - start.y))));
+  let bestAt = points.length - 1, best = Infinity;
+  for (let i = Math.floor(points.length * 0.6); i < points.length; i++) {
+    const gap = Math.hypot(points[i].x - start.x, points[i].y - start.y);
+    if (gap < best) { best = gap; bestAt = i; }
+  }
+  const endGap = Math.hypot(points.at(-1).x - start.x, points.at(-1).y - start.y);
+  return best < endGap - 0.05 * size ? points.slice(0, bestAt + 1) : points;
+}
+
 const rotate = (points, angle) => points.map(({ x, y }) =>
   ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) }));
 const meanGap = (a, b) => a.reduce((sum, point, i) => sum + Math.hypot(point.x - b[i].x, point.y - b[i].y), 0) / a.length;
@@ -94,13 +137,20 @@ const VARIANTS = Object.fromEntries(Object.entries(TEMPLATES).map(([name, points
   return [name, variants];
 }));
 
-/** Which sigil one stroke is: {name, shape, score} with `shape` the hologram it casts, or null for plain writing. */
-export function recognize(points) {
-  if (points.length < 8 || pathLength(points) < MIN_STROKE_PX) return null;
-  const box = bounds(points), size = Math.max(box.width, box.height);
-  const gap = Math.hypot(points[0].x - points.at(-1).x, points[0].y - points.at(-1).y);
-  if (gap > CLOSED_GAP * size || Math.min(box.width, box.height) < 0.25 * size) return null;  // open, or a line
-  const stroke = normalize(resample([...points, points[0]]));
+/** The best match for one stroke against the built-in sigils, whether or not it is good enough to cast:
+ * {name, score, ok, hint}. `ok` is true once `score` clears ACCEPT (draw it right and it glows); otherwise `hint`
+ * says what to fix, or is null when the stroke is plainly just writing. `recognize` returns the sigil only when ok. */
+export function diagnose(points) {
+  if (points.length < 8 || pathLength(points) < MIN_STROKE_PX) return { name: null, score: 0, ok: false, hint: null };
+  const cleaned = trimLoop(cleanStroke(points));
+  const box = bounds(cleaned), size = Math.max(box.width, box.height);
+  const gap = Math.hypot(cleaned[0].x - cleaned.at(-1).x, cleaned[0].y - cleaned.at(-1).y) / Math.max(1e-6, size);
+  if (Math.min(box.width, box.height) < 0.25 * size) return { name: null, score: 0, ok: false, hint: null };  // a line
+  if (gap > CLOSED_GAP) {  // not closed: an attempt only if it nearly comes back
+    const hint = gap <= HINT_GAP ? "Close the loop back to where you started." : null;
+    return { name: null, score: 0, ok: false, hint };
+  }
+  const stroke = normalize(resample([...cleaned, cleaned[0]]));
   const fill = fillRatio(stroke);
   const [name] = FILL_BANDS.find(([, low, high]) => fill >= low && fill < high);
   let score = -Infinity;
@@ -108,12 +158,46 @@ export function recognize(points) {
     const tilted = normalize(rotate(stroke, tilt));
     for (const variant of VARIANTS[name]) score = Math.max(score, 1 - meanGap(tilted, variant) / 0.5);
   }
-  return score >= ACCEPT ? { name, shape: SIGIL_SHAPES[name], score } : null;
+  if (score >= ACCEPT) return { name, score, ok: true, hint: null };
+  const hint = score >= HINT ? `Almost a ${name} — steady the ${name === "circle" ? "curve" : "sides"}.` : null;
+  return { name, score, ok: false, hint };
+}
+
+/** Which sigil one stroke is: {name, score}, or null for plain writing. */
+export function recognize(points) {
+  const found = diagnose(points);
+  return found.ok ? { name: found.name, score: found.score } : null;
+}
+
+/** One stroke boiled down to a shape-only template (resampled, centred, unit box), for a custom sigil the owner records. */
+export function makeTemplate(points) {
+  if (points.length < 8) return null;
+  return normalize(resample(points)).map(({ x, y }) => ({ x: Number(x.toFixed(4)), y: Number(y.toFixed(4)) }));
+}
+
+/** The best custom template a stroke matches: {index, name, action, score} at or above ACCEPT, else null. Each template
+ * is {name, action, points} from `makeTemplate`; direction and start don't matter, so a drawn mark casts however held. */
+export function matchTemplate(points, templates) {
+  if (points.length < 8 || pathLength(points) < MIN_STROKE_PX || !templates?.length) return null;
+  const base = normalize(resample(points));
+  let best = null;
+  templates.forEach((template, index) => {
+    if (!template?.points?.length) return;
+    for (const way of [base, [...base].reverse()]) {
+      for (let start = 0; start < way.length; start += START_STEP) {  // a closed mark drawn from another point still matches
+        const shifted = [...way.slice(start), ...way.slice(0, start)];
+        for (const tilt of TILTS) {
+          const score = 1 - meanGap(normalize(rotate(shifted, tilt)), template.points) / 0.5;
+          if (score >= ACCEPT && (!best || score > best.score)) best = { index, name: template.name, action: template.action, score };
+        }
+      }
+    }
+  });
+  return best;
 }
 
 // ---------- how many fingers a hand holds up ----------
 const FINGER_JOINTS = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];  // knuckle, middle joint, tip
-export const MORPHS = { 1: "cylinder", 2: "torus", 3: "cone", 4: "cube" };      // a line, a ring, a point, a box
 
 /** Raised fingers, thumb included (0-5). A finger is up when its tip is clearly past its middle joint, seen from
  * both the wrist and the knuckle; the thumb when its tip is well away from the little finger's knuckle. */

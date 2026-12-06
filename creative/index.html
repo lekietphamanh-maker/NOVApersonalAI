@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nova · Creative Mode</title>
+<title>Nova · Iris</title>
 <link rel="icon" href="data:,">
 <style>
   @font-face { font-family: "Rajdhani"; src: url("vendor/fonts/rajdhani-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
   @font-face { font-family: "JetBrains Mono"; src: url("vendor/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
-  :root { --accent-rgb: 255, 176, 64; --accent: rgb(var(--accent-rgb)); --text: #e9eef2; --dim: #b4bec7; --muted: #74818d;
+  :root { --accent-rgb: 76, 245, 181; --accent: rgb(var(--accent-rgb)); --text: #e9eef2; --dim: #b4bec7; --muted: #74818d;
     --mono: "JetBrains Mono", Consolas, ui-monospace, monospace; --line: rgba(255, 255, 255, 0.22); }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); font: 13px/1.5 "Segoe UI", system-ui, sans-serif; }
   #camera, #lens, #scene, #occlude, #ink, #hud { position: fixed; inset: 0; width: 100%; height: 100%; }
@@ -80,16 +80,20 @@
   @keyframes gulp { 30% { transform: scale(1.12, 0.9); box-shadow: inset 0 0 40px rgba(255, 77, 106, 0.9); } }
   #help { position: fixed; top: 64px; right: 26px; padding: 14px 18px; max-width: 420px; line-height: 1.65; color: var(--dim);
     background: rgba(6, 9, 12, 0.82); border: 1px solid rgba(var(--accent-rgb), 0.4); backdrop-filter: blur(8px); }
-  #handmusic-panel { position: fixed; top: 64px; right: 26px; padding: 14px 18px; width: 320px; line-height: 1.65; color: var(--dim);
+  #handmusic-panel, #sigils-panel { position: fixed; top: 64px; right: 26px; padding: 14px 18px; width: 320px; line-height: 1.65; color: var(--dim);
     background: rgba(6, 9, 12, 0.88); border: 1px solid rgba(var(--accent-rgb), 0.4); backdrop-filter: blur(8px); }
-  #handmusic-panel h3 { margin: 0 0 8px; color: var(--accent); font: 700 13px/1.2 "Rajdhani", sans-serif; letter-spacing: 0.24em; }
-  #handmusic-panel .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-  #handmusic-panel label { font: 600 10.5px/1 var(--mono); letter-spacing: 0.15em; text-transform: uppercase; min-width: 52px; }
-  #handmusic-panel select { flex: 1; background: rgba(0, 0, 0, 0.6); color: var(--text); border: 1px solid var(--line); padding: 6px; font: 600 11px var(--mono); }
+  #handmusic-panel h3, #sigils-panel h3 { margin: 0 0 8px; color: var(--accent); font: 700 13px/1.2 "Rajdhani", sans-serif; letter-spacing: 0.24em; }
+  #handmusic-panel .row, #sigils-panel .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  #handmusic-panel label, #sigils-panel label { font: 600 10.5px/1 var(--mono); letter-spacing: 0.15em; text-transform: uppercase; min-width: 52px; }
+  #handmusic-panel select, #sigils-panel select, #sigils-panel input[type="text"] { flex: 1; background: rgba(0, 0, 0, 0.6); color: var(--text); border: 1px solid var(--line); padding: 6px; font: 600 11px var(--mono); }
   #handmusic-panel input[type="range"] { flex: 1; accent-color: var(--accent); }
-  #handmusic-panel p { margin: 8px 0 0; }
-  #handmusic-panel p b { color: var(--text); }
-  #handmusic-state { font: 600 10.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+  #handmusic-panel p, #sigils-panel p { margin: 8px 0 0; }
+  #handmusic-panel p b, #sigils-panel p b { color: var(--text); }
+  #handmusic-state, #sigil-state { font: 600 10.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+  #sigil-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
+  #sigil-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font: 600 11px var(--mono); color: var(--text); }
+  #sigil-list button { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 13px; padding: 2px 6px; }
+  #sigil-record.on { color: var(--accent); border-color: var(--accent); }
   #help h3 { margin: 0 0 6px; color: var(--accent); font: 700 13px/1.2 "Rajdhani", sans-serif; letter-spacing: 0.24em; }
   #help b { color: var(--text); }
   #drop { position: fixed; inset: 0; display: none; place-items: center; color: var(--accent); background: rgba(0, 0, 0, 0.7);
@@ -113,7 +117,7 @@
 <div id="flash"></div>
 <div id="shot"><img alt="The photo just taken"><span></span></div>
 <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-<div id="brand"><i></i>NOVA <span>CREATIVE</span></div>
+<div id="brand"><i></i>IRIS <span>CREATIVE</span></div>
 <div id="toolbar">
   <button data-shape="reactor">Reactor</button>
   <button data-shape="cube">Cube</button>
@@ -131,6 +135,7 @@
   <button id="edit" title="Reshape the hologram from its corners, pick its colour, turn it with a fist (G)">Edit</button>
   <button id="record" title="Record: grab a hologram and move it; let go and it repeats the path (R)">Record path</button>
   <button id="pen" title="Pen: pinch to write on the screen; draw a circle, square or triangle and make a fist to cast it as a hologram (P)">Pen</button>
+  <button id="sigils-button" title="Record your own sigils: draw a mark and bind it to a shape">Sigils</button>
   <button id="clear">Clear</button>
   <button id="objects" class="on" title="Name and track objects you show the camera">Objects</button>
   <span class="gap"></span>
@@ -159,6 +164,24 @@
   <b>Open your hand</b> to brighten the sound, <b>close it</b> to darken it. Touch your index tip
   to your middle finger to change voice. Sound comes out of the default speaker, like Nova's voice.</p>
 </div>
+<div id="sigils-panel" hidden>
+  <h3>YOUR SIGILS</h3>
+  <p>Pen on. Name a mark, pick the shape it should cast, then <b>Record</b> and draw it once. After that, draw it and
+  make a fist to cast — the shape, not the way you draw it, is what matters.</p>
+  <div class="row"><label for="sigil-name">Name</label><input id="sigil-name" type="text" placeholder="star" maxlength="24"></div>
+  <div class="row"><label for="sigil-shape">Casts</label>
+    <select id="sigil-shape">
+      <option value="sphere">Sphere</option>
+      <option value="cube">Cube</option>
+      <option value="cone">Cone</option>
+      <option value="cylinder">Cylinder</option>
+      <option value="torus">Knot</option>
+      <option value="reactor">Reactor</option>
+    </select></div>
+  <div class="row"><button id="sigil-record">● Record next stroke</button>
+    <span id="sigil-state">Ready</span></div>
+  <ul id="sigil-list"></ul>
+</div>
 <div id="help" hidden>
   <h3>GESTURES</h3>
   <b>Pinch</b> (thumb + index) on an object to grab it; move your hand to move it.<br>
@@ -167,8 +190,9 @@
   <b>Pinch with both hands</b>: spread to resize, turn the line between your hands to rotate.<br>
   <b>Swipe</b> an open hand across an object to spin it.<br>
   <b>Anchor</b> (A): the hologram stands on your open palm and follows it; pinch it to take it off.<br>
-  <b>Hold an open palm still</b>: ANCHOR, SPIN, ADD and 3D appear on your fingertips; touch your thumb to a finger to
-  pick it (index, middle, ring, pinky); make a fist to close it.<br>
+  <b>Hold an open palm still</b>: a menu appears on your fingertips — <b>CONTROL</b> (index), <b>ADD</b> (middle),
+  <b>PEN</b> (ring), <b>UNDO</b> (pinky); touch your thumb to a finger to pick it. <b>Hold</b> the thumb on ADD for the
+  shapes, or on UNDO to clear everything. CONTROL opens anchor, spin and 3D; make a fist to close.<br>
   Your hand <b>hides holograms behind it</b> (O turns that off).<br>
   <b>Pinch twice quickly</b> on an object to take it apart into its pieces; again to put it back.<br>
   <b>Throw</b>: pinch a hologram, fling it and let go; it flies, falls and bounces off the edges. Fling it hard at an
@@ -179,10 +203,11 @@
   <b>Edit</b> (G): pinch a corner handle to reshape the hologram, pinch the colour wheel on the left to recolour it,
   make a fist and move it to turn it.<br>
   <b>Pen</b> (P): pinch and move to write on the screen. Draw a <b>circle, square or triangle</b> in one stroke and
-  <b>make a fist</b> (or press Enter) to cast it: a sphere, cube or cone appears where you drew it, at its size.
-  Backspace takes back the last stroke; Clear wipes it all.<br>
-  <b>Morph</b>: hold a hologram with one hand and show <b>1 to 4 fingers</b> with the other: 1 cylinder, 2 ring,
-  3 cone, 4 cube.<br>
+  <b>make a fist</b> (or press Enter) to cast it as a flat 2D form where you drew it. The stroke <b>glows</b> when it
+  reads right; a near miss shows a hint. Backspace takes back the last stroke; Clear wipes it all.<br>
+  <b>Dimensions</b>: hold a form with one hand and show <b>1 to 5 fingers</b> with the other — 1 a line, 2 flat, 3 solid,
+  4 and 5 the turning shadow of a 4D/5D shape. The <b>nD</b> label by the form says which.<br>
+  <b>Your sigils</b> (Sigils): record your own mark and bind it to a shape, then draw it and make a fist to cast.<br>
   <b>Record path</b> (R): grab a hologram and move it; let go and it repeats the move on a loop. Grab it to stop.<br>
   <b>Move your head</b>: with <b>3D: Window</b> (H) the screen is a window and the holograms sit behind it; lean in,
   step aside or look from below and they move like real things. Sit as usual for the first seconds: Nova learns your distance.<br>

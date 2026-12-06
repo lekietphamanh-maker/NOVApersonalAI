@@ -8,35 +8,55 @@ const FINGERS = [[8, 6], [12, 10], [16, 14], [20, 18]];  // tip and middle joint
 const REACHED = 1.2;                     // a finger is straight when its tip is this much farther from the wrist than its joint
 const LIFT = 0.65;                       // an anchored hologram floats this many palm lengths above the palm, toward the fingers
 const TOUCH = 0.3;                       // thumb tip within this many palm sizes of a fingertip: they touch
-// The palm menu lives on the fingers of the hand that opened it: touch the thumb to a finger to pick its item.
-// (Taking a hologram apart stays on two quick pinches, the E key and "Nova, take it apart".)
-export const PALM_MENU = [
-  { id: "anchor", label: "ANCHOR", finger: HAND.INDEX_TIP }, { id: "spin", label: "SPIN", finger: 12 },
-  { id: "add", label: "ADD", finger: 16 }, { id: "window", label: "3D", finger: 20 },
-];
+// The palm menu lives on the fingers of the hand that opened it: touch the thumb to a finger to pick its item. It has
+// layers: the root, a "control" tab (anchor, spin, 3D) and an "add" tab (one shape per finger). An item with a `hold`
+// does one thing on a quick tap and another when the thumb is held on it (ADD taps to add, holds to open the shape tab;
+// UNDO taps to undo, holds to clear everything). (Taking a hologram apart stays on two quick pinches, E and "take it apart".)
+export const PALM_MENUS = {
+  root: [
+    { id: "control", label: "CONTROL", finger: 8 }, { id: "add", label: "ADD", finger: 12, hold: "add-layer" },
+    { id: "pen", label: "PEN", finger: 16 }, { id: "undo", label: "UNDO", finger: 20, hold: "clear" },
+  ],
+  control: [
+    { id: "anchor", label: "ANCHOR", finger: 8 }, { id: "spin", label: "SPIN", finger: 12 },
+    { id: "window", label: "3D", finger: 16 }, { id: "back", label: "BACK", finger: 20 },
+  ],
+  add: [
+    { id: "sphere", label: "SPHERE", finger: 8 }, { id: "cube", label: "CUBE", finger: 12 },
+    { id: "cone", label: "CONE", finger: 16 }, { id: "cylinder", label: "CYLINDER", finger: 20 },
+  ],
+};
 
-/** Which palm-menu item the thumb is touching on this hand: the nearest fingertip within TOUCH, else null. */
-export function touchedItem(landmarks) {
+/** Which menu item the thumb is touching on this hand: the nearest fingertip within TOUCH, else null. `items` is the
+ * current layer (default root), so the same thumb touch means different things in each tab. */
+export function touchedItem(landmarks, items = PALM_MENUS.root) {
   const thumb = landmarks[HAND.THUMB_TIP], size = Math.max(1e-6, palmSize(landmarks));
   let best = null, bestGap = TOUCH;
-  for (const item of PALM_MENU) {
+  for (const item of items) {
     const gap = distance(thumb, landmarks[item.finger]) / size;
     if (gap < bestGap) { best = item.id; bestGap = gap; }
   }
   return best;
 }
 
-/** Fires an item once per touch: after it is seen `frames` frames running, and again only after the thumb lets go. */
-export function createFingerPicker({ frames = 2 } = {}) {
-  let current = null, seen = 0, fired = false;
+/** Thumb tap/hold recognizer for the palm menu. Feed it the touched id each frame and how many frames a hold on it
+ * needs (`Infinity` for an item with no hold). It returns {event, progress}: {type:"tap"} on a quick release, and
+ * {type:"hold"} once the thumb has rested long enough — so a drawn-out hold never also fires a tap. `progress` (0..1)
+ * fills the warning ring while a holdable item is held. */
+export function createTouchPicker({ tapFrames = 2 } = {}) {
+  let current = null, frames = 0, held = false;
   return {
-    update(id) {
-      if (id !== current) { current = id; seen = 0; fired = false; }
-      if (!id) return null;
-      seen += 1;
-      if (fired || seen < frames) return null;
-      fired = true;
-      return id;
+    update(id, holdFrames = Infinity) {
+      let event = null;
+      if (id !== current) {
+        if (current !== null && !held && frames >= tapFrames) event = { type: "tap", id: current };
+        current = id; frames = id === null ? 0 : 1; held = false;  // this frame is the first of the new contact
+      } else if (id !== null) {
+        frames += 1;
+        if (!held && frames >= holdFrames) { held = true; event = { type: "hold", id }; }
+      }
+      const progress = held ? 1 : current !== null && holdFrames !== Infinity ? Math.min(1, frames / holdFrames) : 0;
+      return { event, progress, id: current };
     },
   };
 }
