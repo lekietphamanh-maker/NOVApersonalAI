@@ -14,7 +14,8 @@ import { describeCameraError, requestCamera } from "./camera.js";
 import { createHandMusicInstrument, createZoneEngine } from "./handmusic.js";
 import { HandMusicSynth, VOICES } from "./handmusic-audio.js";
 import { createDistanceBaseline, eyeFromHead, screenHalfSize, windowFrustum } from "./window3d.js";
-import { PALM_MENU, createPalmHold, handSilhouette, isOpenPalm, objectAnchor, palmAnchor, palmCenter } from "./holoar.js";
+import { PALM_MENU, createFingerPicker, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
+  touchedItem } from "./holoar.js";
 import { createHoloTools } from "./holotools.js";
 
 // Holograms take Nova's color, passed as #accent=r, g, b; gold by default.
@@ -251,12 +252,34 @@ function screenToWorld(point, depth) {
 }
 
 const grabRadius = () => Math.max(140, view.height * 0.16);
-const holoTools = createHoloTools({ objects, project, screenToWorld, view, getFocus: () => focus, getStyle: () => style,
-  accent: ACCENT_RGB });
-const overTrash = (point) => {
+const BIN_CATCH_PX = 30;      // a thrown hologram only has to land near the bin's mouth
+const BIN_OPEN_RANGE_PX = 320; // the lid starts to lift when a hologram comes this close
+const overTrash = (point, margin = 0) => {
   const box = trash.getBoundingClientRect();
-  return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
+  return point.x >= box.left - margin && point.x <= box.right + margin && point.y >= box.top - margin && point.y <= box.bottom + margin;
 };
+function discardObject(object) {
+  removeObject(object);
+  trash.classList.remove("ate");
+  void trash.offsetWidth;  // restart the gulp animation
+  trash.classList.add("ate");
+}
+const holoTools = createHoloTools({ objects, project, screenToWorld, view, getFocus: () => focus, getStyle: () => style,
+  accent: ACCENT_RGB, inBin: (point) => overTrash(point, BIN_CATCH_PX), discard: discardObject });
+
+/** Lift the bin's lid as the nearest held or flying hologram comes close. */
+function updateBinLid() {
+  const box = trash.getBoundingClientRect();
+  const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const moving = [...pointers.values()].filter((p) => p.grab && !p.grab.special).map((p) => p.grab.object)
+    .concat(objects.filter((object) => object.userData.flight));
+  const nearest = Math.min(Infinity, ...moving.map((object) => {
+    const point = project(object.position);
+    return Math.hypot(point.x - centre.x, point.y - centre.y);
+  }));
+  const open = THREE.MathUtils.clamp(1 - (nearest - box.width / 2) / BIN_OPEN_RANGE_PX, 0, 1);
+  trash.style.setProperty("--open", open.toFixed(3));
+}
 
 // ---------- grabbing: hands and the mouse share one code path ----------
 // A "pointer" is {point, pinching, palm, roll, grab}. Hands come from MediaPipe; the mouse is one more.
@@ -301,7 +324,7 @@ function endGrab(pointer) {
     const remaining = pair.first === pointer ? pair.second : pair.first;
     if (remaining.grab) startGrab(remaining); // re-anchor so the object doesn't jump
   } else if (overTrash(pointer.point)) {
-    removeObject(object);
+    discardObject(object);
   }
 }
 
@@ -326,6 +349,7 @@ function applyGrabs() {
     holoTools.moved(pointer, object, performance.now() / 1000);
   }
   trash.classList.toggle("armed", [...pointers.values()].some((p) => p.grab && !p.grab.special && !p.grab.object.userData.pair && overTrash(p.point)));
+  updateBinLid();
 }
 
 function swipeToSpin(pointer, dt) {
@@ -456,7 +480,8 @@ function track(now, dt) {
     pointers.set(key, pointer);
     // While Hand Music is on, a pinch plays notes instead of grabbing holograms.
     if (!handMusic.on) {
-      if (pointer.pinching && !wasPinching) startGrab(pointer);
+      const pickingFromMenu = holoAr.menu.open && holoAr.menu.hand === key;  // its pinch picks ANCHOR, not a hologram
+      if (pointer.pinching && !wasPinching && !pickingFromMenu) startGrab(pointer);
       if (!pointer.pinching && wasPinching) endGrab(pointer);
       swipeToSpin(pointer, dt);
     }
@@ -873,11 +898,11 @@ const occluder = document.getElementById("occlude");
 const occluderContext = occluder.getContext("2d");
 const ANCHOR_DEPTH = 0.6;  // anchored holograms sit just behind the screen plane, where your hand appears to be
 const ADD_ORDER = ["cube", "sphere", "torus", "cone", "cylinder", "reactor"];
-const holoAr = { anchor: null, hand: null, object: null, menu: { open: false, center: null, items: [], hover: null,
-  dwell: 0, charge: null, flash: null, flashAt: 0 },
+const holoAr = { anchor: null, hand: null, object: null, menu: { open: false, hand: null, center: null, items: [], hover: null,
+  thumb: null, charge: null, flash: null, flashAt: 0 },
   occlusion: (() => { try { return localStorage.getItem("nova-hand-occlusion") !== "off"; } catch { return true; } })() };
 const palmHold = createPalmHold();
-const menuDwell = createDwell({ hold: 0.5 });
+const fingerPicker = createFingerPicker();
 
 /** "palm", "object" or null: the focused hologram stands on your open palm, above an object you show, or is free. */
 function setAnchor(mode) {
@@ -961,26 +986,36 @@ function drawOcclusion() {
   context.restore();
 }
 
+// Where an item's label sits: just past its fingertip, along the finger.
+function fingerLabelSpot(screen, tip) {
+  const end = screen[tip], knuckle = screen[tip - 3];
+  const length = Math.max(1, Math.hypot(end.x - knuckle.x, end.y - knuckle.y));
+  return { x: end.x + ((end.x - knuckle.x) / length) * 34, y: end.y + ((end.y - knuckle.y) / length) * 34 };
+}
+
+// Hold an open palm still and the menu appears on its fingers; touch the thumb to a finger to pick that finger's item.
+// The menu stays with that hand while it is in view (touching fingers is no longer an open palm); a fist closes it.
 function updatePalmMenu(now) {
   const menu = holoAr.menu, t = now / 1000;
   const hands = trackedHands().filter(([, pointer]) => pointer.landmarks);
-  const open = hands.find(([key, pointer]) => !pointer.pinching && !pointer.grab && isOpenPalm(pointer.landmarks)
-    && !(holoAr.anchor === "palm" && key === holoAr.hand));  // the palm holding a hologram doesn't open the menu
+  const owner = menu.open ? hands.find(([key]) => key === menu.hand) : null;
+  const open = owner ? (isFist(owner[1].landmarks) ? null : owner)
+    : hands.find(([key, pointer]) => !pointer.pinching && !pointer.grab && isOpenPalm(pointer.landmarks)
+      && !(holoAr.anchor === "palm" && key === holoAr.hand));  // the palm holding a hologram doesn't open the menu
   const state = palmHold.update(open ? palmCenter(open[1].screen) : null, t);
   menu.open = state.open;
   menu.center = state.center;
+  menu.hand = state.open ? open?.[0] ?? menu.hand : null;
   menu.charge = !state.open && open && state.progress > 0.15 ? { center: palmCenter(open[1].screen), progress: state.progress } : null;
   menu.items = [];
   menu.hover = null;
-  if (!menu.open || !open) { menu.dwell = menuDwell.update(null, t).progress; return; }
-  const palm = open[1].screen;
-  const radius = Math.max(95, Math.hypot(palm[0].x - palm[9].x, palm[0].y - palm[9].y) * 1.8);
-  const spots = ringPositions(menu.center, radius, PALM_MENU.length);
-  menu.items = PALM_MENU.map((item, index) => ({ ...item, ...spots[index] }));
-  const tips = hands.filter(([key]) => key !== open[0]).map(([, pointer]) => pointer.screen[8]);
-  menu.hover = menu.items.find((item) => tips.some((tip) => Math.hypot(tip.x - item.x, tip.y - item.y) < 40))?.id ?? null;
-  const { fire, progress } = menuDwell.update(menu.hover, t);
-  menu.dwell = progress;
+  menu.thumb = null;
+  if (!menu.open || !open) { fingerPicker.update(null); return; }
+  const screen = open[1].screen;
+  menu.items = PALM_MENU.map((item) => ({ ...item, ...fingerLabelSpot(screen, item.finger) }));
+  menu.thumb = screen[4];
+  menu.hover = touchedItem(open[1].landmarks);
+  const fire = fingerPicker.update(menu.hover);
   if (fire) firePalmMenu(fire, now);
 }
 
@@ -989,7 +1024,6 @@ function firePalmMenu(id, now) {
   holoAr.menu.flashAt = now;
   if (id === "anchor") setAnchor(holoAr.anchor ? null : "palm");
   else if (id === "spin" && focus) focus.userData.spin = 6;
-  else if (id === "explode") setExplode(focus, !focus?.userData.explodeTarget);
   else if (id === "add") addShape(ADD_ORDER[objects.length % ADD_ORDER.length]);
   else if (id === "window") setWindowView(!windowView);
 }
@@ -1015,23 +1049,19 @@ function drawPalmMenu(now) {
     context.beginPath(); context.ellipse(pad.x, pad.y, 46, 16, 0, 0, Math.PI * 2); context.stroke();
   }
   if (!menu.open) return;
-  context.strokeStyle = `rgba(${ACCENT_RGB}, 0.35)`;
-  context.lineWidth = 1;
-  const ring = menu.items[0] ? Math.hypot(menu.items[0].x - menu.center.x, menu.items[0].y - menu.center.y) : 0;
-  context.beginPath(); context.arc(menu.center.x, menu.center.y, ring, 0, Math.PI * 2); context.stroke();
-  context.font = "600 10px JetBrains Mono, Consolas, monospace";
+  context.font = "600 9px JetBrains Mono, Consolas, monospace";
   context.textAlign = "center";
   for (const item of menu.items) {
     const hot = menu.hover === item.id, flashed = menu.flash === item.id && now - menu.flashAt < 500;
     const active = (item.id === "anchor" && holoAr.anchor) || (item.id === "window" && windowView);
-    context.fillStyle = flashed ? `rgba(${ACCENT_RGB}, 0.95)` : hot ? `rgba(${ACCENT_RGB}, 0.45)` : "rgba(0, 0, 0, 0.6)";
+    if (hot && menu.thumb) {  // the thumb's touch, drawn as a short bright link
+      context.strokeStyle = `rgba(${ACCENT_RGB}, 0.9)`; context.lineWidth = 2;
+      context.beginPath(); context.moveTo(menu.thumb.x, menu.thumb.y); context.lineTo(item.x, item.y); context.stroke();
+    }
+    context.fillStyle = flashed ? `rgba(${ACCENT_RGB}, 0.95)` : hot ? `rgba(${ACCENT_RGB}, 0.5)` : "rgba(0, 0, 0, 0.6)";
     context.strokeStyle = `rgba(${ACCENT_RGB}, ${active ? 1 : 0.7})`;
     context.lineWidth = active ? 3 : 1.5;
-    context.beginPath(); context.arc(item.x, item.y, 30, 0, Math.PI * 2); context.fill(); context.stroke();
-    if (hot) {
-      context.lineWidth = 3;
-      context.beginPath(); context.arc(item.x, item.y, 36, -Math.PI / 2, -Math.PI / 2 + menu.dwell * Math.PI * 2); context.stroke();
-    }
+    context.beginPath(); context.arc(item.x, item.y, 24, 0, Math.PI * 2); context.fill(); context.stroke();
     context.fillStyle = flashed ? "#05080a" : "#e9eef2";
     context.fillText(item.label, item.x, item.y + 3);
   }

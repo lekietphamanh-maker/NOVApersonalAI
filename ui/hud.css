@@ -84,6 +84,7 @@ button, input, select { font: inherit; color: inherit; }
   justify-items: center; transition: transform 0.5s var(--ease); }
 body.drawer-open .stage { transform: translateX(min(-210px, -14vw)); }
 #core { width: 100%; height: 100%; min-height: 240px; display: block; }
+body.in-room #core { display: none; }  /* core.js idles while its box is empty */
 
 /* Orbit rooms: three colored dots circling the core on the home view. Overlaps #core's grid cell; never blocks the orb. */
 .orbit-layer { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none;
@@ -116,11 +117,14 @@ body.mapping .orbit-layer { display: none; }
   background:
     radial-gradient(60vw 60vh at 50% 46%, rgba(var(--room), 0.16), transparent 70%),
     rgba(4, 6, 10, 0.94); backdrop-filter: blur(6px); }
-.room-corner { position: absolute; z-index: 4; left: 20px; bottom: 20px; width: 46px; height: 46px; border: 0; border-radius: 50%;
-  cursor: pointer; background: radial-gradient(circle at 38% 34%, #fff, var(--gold, #ffb24d) 45%, rgba(0, 0, 0, 0.3) 80%);
-  box-shadow: 0 0 20px 3px rgba(255, 178, 77, 0.6); transition: transform 0.2s var(--ease); }
-.room-corner:hover { transform: scale(1.12); }
-.room-corner::after { content: "NOVA"; position: absolute; left: 50%; bottom: -16px; transform: translateX(-50%);
+/* "Back to Nova": the real Nova orb (core.js as a widget) in the room's corner. */
+.room-corner { position: absolute; z-index: 4; left: 4px; bottom: 12px; width: 124px; height: 124px; padding: 0; border: 0;
+  border-radius: 50%; cursor: pointer; background: radial-gradient(circle, rgba(255, 178, 77, 0.10), transparent 68%);
+  transition: transform 0.2s var(--ease); }
+.room-corner canvas { display: block; width: 100%; height: 100%; pointer-events: none; opacity: 0.85; }
+.room-corner:hover { transform: scale(1.1); }
+.room-corner:focus-visible { outline: 1px solid rgba(255, 178, 77, 0.7); outline-offset: 2px; }
+.room-corner::after { content: "NOVA"; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
   font: 600 9px/1 var(--mono); letter-spacing: 0.16em; color: var(--muted); }
 
 /* Settings gear, pinned top-right over the stage. */

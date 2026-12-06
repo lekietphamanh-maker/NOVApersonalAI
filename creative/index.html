@@ -64,9 +64,20 @@
   #camera-error h3 { margin: 0 0 8px; color: var(--accent); font: 700 15px/1.3 "Rajdhani", sans-serif; letter-spacing: 0.18em; text-transform: uppercase; }
   #camera-error p { margin: 0 0 14px; color: var(--dim); line-height: 1.65; }
   #camera-error button { border-color: var(--accent); color: var(--accent); }
-  #trash { position: fixed; bottom: 18px; right: 26px; width: 150px; padding: 14px 0; text-align: center; border: 1px dashed rgba(255, 77, 106, 0.6);
-    color: #ff8a9c; background: rgba(0, 0, 0, 0.45); font: 600 10.5px/1 var(--mono); letter-spacing: 0.2em; transition: background 0.2s, box-shadow 0.2s; }
-  #trash.armed { background: rgba(255, 77, 106, 0.28); box-shadow: 0 0 24px rgba(255, 77, 106, 0.45); }
+  #trash { --open: 0; position: fixed; bottom: 18px; right: 26px; width: 92px; height: 112px; color: #ff8a9c;
+    font: 600 10px/1 var(--mono); letter-spacing: 0.2em; text-align: center; pointer-events: none; }
+  #trash .lid { position: absolute; left: 4px; right: 4px; top: 10px; height: 10px; border: 1px solid rgba(255, 77, 106, 0.75);
+    background: rgba(255, 77, 106, 0.16); transform-origin: 0 100%; transform: rotate(calc(var(--open) * -70deg));
+    transition: transform 0.12s ease-out; }
+  #trash .lid::before { content: ""; position: absolute; left: 50%; top: -7px; width: 22px; height: 6px; margin-left: -11px;
+    border: 1px solid rgba(255, 77, 106, 0.75); border-bottom: 0; }
+  #trash .can { position: absolute; left: 10px; right: 10px; top: 22px; bottom: 18px; border: 1px solid rgba(255, 77, 106, 0.6);
+    border-top: 0; background: repeating-linear-gradient(90deg, transparent 0 13px, rgba(255, 77, 106, 0.22) 13px 14px), rgba(0, 0, 0, 0.45);
+    clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%); box-shadow: inset 0 0 calc(var(--open) * 28px) rgba(255, 77, 106, 0.55); }
+  #trash .label { position: absolute; left: 0; right: 0; bottom: 0; }
+  #trash.armed .can { background-color: rgba(255, 77, 106, 0.3); }
+  #trash.ate .can { animation: gulp 0.45s ease-out; }
+  @keyframes gulp { 30% { transform: scale(1.12, 0.9); box-shadow: inset 0 0 40px rgba(255, 77, 106, 0.9); } }
   #help { position: fixed; top: 64px; right: 26px; padding: 14px 18px; max-width: 420px; line-height: 1.65; color: var(--dim);
     background: rgba(6, 9, 12, 0.82); border: 1px solid rgba(var(--accent-rgb), 0.4); backdrop-filter: blur(8px); }
   #handmusic-panel { position: fixed; top: 64px; right: 26px; padding: 14px 18px; width: 320px; line-height: 1.65; color: var(--dim);
@@ -154,11 +165,13 @@
   <b>Pinch with both hands</b>: spread to resize, turn the line between your hands to rotate.<br>
   <b>Swipe</b> an open hand across an object to spin it.<br>
   <b>Anchor</b> (A): the hologram stands on your open palm and follows it; pinch it to take it off.<br>
-  <b>Hold an open palm still</b>: a menu rings it (anchor, spin, apart, add, 3D); touch an item with your other hand.<br>
+  <b>Hold an open palm still</b>: ANCHOR, SPIN, ADD and 3D appear on your fingertips; touch your thumb to a finger to
+  pick it (index, middle, ring, pinky); make a fist to close it.<br>
   Your hand <b>hides holograms behind it</b> (O turns that off).<br>
   <b>Pinch twice quickly</b> on an object to take it apart into its pieces; again to put it back.<br>
-  <b>Throw</b>: pinch a hologram, fling it and let go; it flies, falls and bounces off the edges. Touch one with a
-  fingertip and it lights up.<br>
+  <b>Throw</b>: pinch a hologram, fling it and let go; it flies, falls and bounces off the edges. Fling it hard at an
+  edge and it flies off the screen for good; throw it into the <b>bin</b> (its lid opens as a hologram comes near) to
+  delete it. Touch one with a fingertip and it lights up.<br>
   <b>Look: Particles</b> (W): holograms become clouds of light. <b>Make a fist</b> and the nearest one collapses into
   a knot; <b>open your hand</b> and it comes back.<br>
   <b>Edit</b> (G): pinch a corner handle to reshape the hologram, pinch the colour wheel on the left to recolour it,
@@ -179,11 +192,11 @@
   default speaker, like Nova's voice.<br>
   <b>Kiss cam</b> (K): two faces in the picture for 3 seconds and it counts down to a photo.<br>
   <b>Show an object</b> to the camera: Nova names it (80 everyday kinds) and follows it. Ask “Hey Nova, what am I holding?”<br>
-  Drop an object on <b>DELETE</b> to remove it. Drag a .glb/.obj/.stl file onto the window to load it.<br>
+  Drop an object on the <b>bin</b> to remove it. Drag a .glb/.obj/.stl file onto the window to load it.<br>
   No webcam? Drag objects with the mouse and use the wheel to resize. Keys: 1–6 shapes, E explode, C clear, Space photo, L lens, K kiss cam, H window 3D, A anchor, O hand in front, W look, G edit, R record path.<br>
   The camera picture never leaves this computer.
 </div>
-<div id="trash">DELETE</div>
+<div id="trash"><div class="lid"></div><div class="can"></div><div class="label">BIN</div></div>
 <div id="status">Starting…</div>
 <div id="camera-error" hidden>
   <h3 id="camera-error-title"></h3>

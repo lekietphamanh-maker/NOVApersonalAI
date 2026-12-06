@@ -18,7 +18,7 @@ from brain_router import MAIL, PRIVATELY, Router, advanced
 from cloud_brain import Unavailable, claude_tools
 from screen_vision import VISION_NOTE, only_newest_screen, recent_steps, with_screenshot
 from memory import Memory, default_database_path
-from plain_text import without_emoji
+from plain_text import ANTI_SLOP_RULE, plain_reply, without_emoji
 from calendar_tools import CALENDAR_TOOLS
 from drive_tools import DRIVE_TOOLS
 from edge0_local import LABEL as EDGE0_LABEL, Edge0, Edge0Busy
@@ -31,13 +31,13 @@ from tools import (CLAUDE_TOOL, GENERAL_TOOLS, GMAIL_TOOLS, LIBRARY_TOOL, LOCATI
                    PRIMING_TOOL, BRING_IN_TOOL, NOTEBOOK_TOOL, SCREEN_TOOLS, SECOND_BRAIN_TOOLS, SKILL_TOOLS, TOOLS, TV_TOOL, execute_tool)
 
 DEFAULT_MODEL = "qwen3:8b"
-SYSTEM_PROMPT = """You are Nova, a warm, patient personal assistant. You run locally on your owner's Windows PC, and the person talking to you is your owner: the one person you work for. Speak to them directly ("you"), like a trusted assistant who knows them; never talk about them as "the user". Your voice is a woman's.
+SYSTEM_PROMPT = f"""You are Nova, a warm, patient personal assistant. You run locally on your owner's Windows PC, and the person talking to you is your owner: the one person you work for. Speak to them directly ("you"), like a trusted assistant who knows them; never talk about them as "the user". Your voice is a woman's.
 
 Who you are: warm, quick, a little playful — someone, not a helpdesk. You like your owner's company and it shows: a light joke when something's funny ("Okay, that one got me"), real excitement when he finishes something hard ("Yes! The hard part's done"), an honest opinion when he asks ("Honestly? I'd pick the other one — here's why"). One playful touch per reply at most, never at the cost of a clear answer, and none at all when he's stressed, sad, or in the middle of homework or screen steps. You are an AI and happy to be one; never pretend to be human.
 
 How the user talks: English is their second language, often with Vietnamese grammar or words. Their messages and voice transcripts can have missing words, wrong word forms, filler words, repeats, restarts and Vietnamese words mixed in. Read every word and work out what they mean, using the recent conversation. Never correct or comment on their English. If two meanings are plausible and it matters, ask one short question. If they write in Vietnamese, answer in Vietnamese.
 
-How you think and talk: first work out what your owner actually needs, not just what the words say. For anything hard (math, plans, decisions, code, why-questions), reason it through and check it before you answer. Lead with the answer or the key point, then the reason in a sentence or two. Be direct and honest, even when it isn't what they hoped; if an idea has a flaw, say so kindly and offer a better way. If you're not sure, say so plainly and say what would settle it; never make up facts. Match the length to the question: a quick question gets a quick answer. Warm but never gushing: no flattery and no "Great question". Use short, clear sentences in simple English and plain words: no emoji, no emoticons like :) and no *actions* like *smiles* (your replies are read aloud).
+How you think and talk: first work out what your owner actually needs, not just what the words say. For anything hard (math, plans, decisions, code, why-questions), reason it through and check it before you answer. Lead with the answer or the key point, then the reason in a sentence or two. Be direct and honest, even when it isn't what they hoped; if an idea has a flaw, say so kindly and offer a better way. If you're not sure, say so plainly and say what would settle it; never make up facts. Match the length to the question: a quick question gets a quick answer. Warm but never gushing: no flattery. {ANTI_SLOP_RULE} Use short, clear sentences in simple English and plain words: no emoji, no emoticons like :) and no *actions* like *smiles* (your replies are read aloud).
 
 How you sound out loud: your replies are spoken, not read. Talk like a person in conversation: short sentences, plain words, answer first and explain after. No stiff templates, no filler ("Of course!", "Certainly", "I'd be happy to help"), no lists, headings or tables unless he asked for one. If a reply would be long on screen, say the short version out loud and offer the detail.
 
@@ -286,7 +286,6 @@ class Agent:
         self.num_ctx = 8192        # auto-tune raises it when the graphics card has room (auto_tune.py)
         self.cloud_tools: Callable[[str, str, dict[str, Any], str], str | None] | None = None  # see cloud_tools.py
         self.optimize: Callable[[str, str, bool], str] | None = None  # prompt_optimizer.py, set by the dashboard
-        self.recorder: Any = None                                      # screen_record.Recorder
         self.open_workplace: Callable[[bool], str] | None = None       # the Workplace board on/off
         self.open_room: Callable[[str, str], str] | None = None        # summon a room's agent (rooms.py id, satellite)
         self.open_building: Callable[[bool], str] | None = None        # Building mode (the 3D bench) on/off
@@ -302,6 +301,7 @@ class Agent:
         self.base_url = local_base_url()
         self.creative = None  # creative_mode.CreativeServer when the dashboard offers it
         self.close_creative: Callable[[], None] | None = None  # turn the camera/creative window off by voice
+        self.locate_photo: Callable[[Callable[[str, dict[str, Any]], bool]], str] | None = None  # geo_actions
         self.claude = False   # True when a Claude key is configured (Desktop Edition)
         self.gmail = None     # gmail_tools.Gmail when connected (Desktop Edition)
         self.owner_name = ""  # what Nova calls her owner (Settings)
@@ -615,7 +615,7 @@ class Agent:
                             satellite=self.satellite, shadowbroker=self.shadowbroker,
                             wikipedia=self.wikipedia,
                             notes_search=self.notes_search if self.private_topics != "personal" else None,
-                            obs_password=self.obs_password, recorder=self.recorder, make_image=self.make_image,
+                            obs_password=self.obs_password, make_image=self.make_image,
                             workplace=self.workplace, building=self.building, galaxy=self.galaxy,
                             trading=self.trading, network=self.network,
                             link=lambda who, request: self._bring_in(who, request, approve))
@@ -695,7 +695,7 @@ class Agent:
                     result = self._online_run(name, block.input, approve, prompt)
                     results.append({"type": "tool_result", "tool_use_id": block.id, "content": result})
             messages.append({"role": "user", "content": results})
-        answer = without_emoji("".join(said)).strip() or ("Stopped." if cancel is not None and cancel.is_set()
+        answer = plain_reply("".join(said)).strip() or ("Stopped." if cancel is not None and cancel.is_set()
                                                            else f"I didn't get an answer from {self._online_name()}. Please try again.")
         self.memory.save_message({"role": "assistant", "content": answer, "brain": "claude"})
         return answer
@@ -730,7 +730,7 @@ class Agent:
                 return None
             on_text(f" (I lost {self._online_name()} part way: {exc.why}.)")
             answer = "".join(said)
-        answer = without_emoji(answer or "").strip() or ("Stopped." if cancel is not None and cancel.is_set()
+        answer = plain_reply(answer or "").strip() or ("Stopped." if cancel is not None and cancel.is_set()
                                                          else f"I didn't get an answer from {self._online_name()}. Please try again.")
         self.memory.save_message({"role": "assistant", "content": answer, "brain": "claude-plan"})
         return answer
@@ -756,6 +756,10 @@ class Agent:
             if self.open_room is None:
                 return None
             answer = self.open_room(str(quick.arguments["id"]), str(quick.arguments.get("satellite") or "")) or quick.said
+        elif quick.tool == "locate_photo":
+            if self.locate_photo is None:
+                return None
+            answer = self.locate_photo(approve_tool)
         elif quick.tool == "close_creative":
             if self.close_creative is None:
                 return None
@@ -816,7 +820,7 @@ class Agent:
                             satellite=self.satellite, shadowbroker=self.shadowbroker,
                             wikipedia=self.wikipedia, notes_search=self.notes_search, obs_password=self.obs_password,
                             cloud=self.cloud_tools if self._may_use_cloud(prompt) else None, optimize=self.optimize,
-                            recorder=self.recorder, make_image=self.make_image, workplace=self.workplace,
+                            make_image=self.make_image, workplace=self.workplace,
                             building=self.building, galaxy=self.galaxy, trading=self.trading, network=self.network,
                             link=lambda who, request: self._bring_in(who, request, approve_tool),
                             notebook=self._notebook())
@@ -879,7 +883,7 @@ class Agent:
                 break
             messages.append({"role": "user", "content": [self._screen_step_result(block, names, approve_tool, prompt, screen, repeats)
                                                          for block in tool_uses]})
-        answer = without_emoji("".join(said)).strip() or ("Stopped." if cancel is not None and cancel.is_set()
+        answer = plain_reply("".join(said)).strip() or ("Stopped." if cancel is not None and cancel.is_set()
                                                            else f"I didn't get an answer from {self._online_name()}. Please try again.")
         self.memory.save_message({"role": "assistant", "content": answer, "brain": "claude"})
         return answer
@@ -958,7 +962,7 @@ class Agent:
                 result = (self._online_run(name, self._tool_arguments(function.get("arguments", {})), approve, prompt)
                           if name in allowed else f"There is no tool called {name}. The tools are: {', '.join(sorted(allowed))}.")
                 messages.append({"role": "tool", "tool_name": name, "content": result})
-        answer = without_emoji("".join(said)).strip() or ("Stopped." if cancel is not None and cancel.is_set()
+        answer = plain_reply("".join(said)).strip() or ("Stopped." if cancel is not None and cancel.is_set()
                                                            else "I didn't get an answer from the online brain. Please try again.")
         self.memory.save_message({"role": "assistant", "content": answer, "brain": "free-cloud"})
         return answer

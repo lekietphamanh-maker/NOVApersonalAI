@@ -16,6 +16,7 @@ const BOUNCE = 0.55;            // share of speed kept on a bounce
 const AIR_DRAG = 0.35;          // per second
 const FLOOR_FRICTION = 3;       // per second, while sliding on the bottom edge
 const REST_SPEED = 0.25;
+export const EXIT_SPEED = 16;   // world units/s: a hologram reaching a screen edge faster than this flies off it for good
 
 /** Remembers where a grabbed hologram was a moment ago, so letting go can fling it. */
 export function createThrowTracker() {
@@ -40,14 +41,18 @@ export const speedOf = (v) => Math.hypot(v.x, v.y, v.z);
 /**
  * One step of a thrown hologram's flight: gravity, air drag, bouncing off the box it lives in
  * (`bounds` = {left, right, bottom, top, back, front} in world units). Returns a new body; `resting` once it has
- * settled on the bottom edge.
+ * settled on the bottom edge; `escaped` when it hit an edge faster than `exitSpeed` and flew off the screen.
  */
-export function stepBody(body, dt, bounds) {
+export function stepBody(body, dt, bounds, exitSpeed = Infinity) {
   let { x, y, z, vx, vy, vz } = body;
   vy += GRAVITY * dt;
   const drag = Math.exp(-AIR_DRAG * dt);
   vx *= drag; vy *= drag; vz *= drag;
   x += vx * dt; y += vy * dt; z += vz * dt;
+  // a hard fling leaves through the edge it hits instead of bouncing back (the caller deletes it)
+  const leaving = (x < bounds.left && vx < -exitSpeed) || (x > bounds.right && vx > exitSpeed)
+    || (y < bounds.bottom && vy < -exitSpeed) || (y > bounds.top && vy > exitSpeed);
+  if (leaving) return { x, y, z, vx, vy, vz, resting: false, escaped: true };
   const bounce = (value, velocity, low, high) => {
     if (value < low) return [low, Math.abs(velocity) * BOUNCE];
     if (value > high) return [high, -Math.abs(velocity) * BOUNCE];

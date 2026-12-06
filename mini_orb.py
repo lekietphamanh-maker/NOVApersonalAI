@@ -315,6 +315,12 @@ def work_area() -> tuple[int, int, int, int]:
     return rect.left, rect.top, rect.right, rect.bottom
 
 
+def is_nova_window(title: str) -> bool:
+    """Nova's own windows (the HUD, creative mode and the separate apps such as "Nova · Trading"): the mini orb stays
+    off them, so it never sits on their cards and buttons."""
+    return title == "Nova" or title.startswith("Nova · ")
+
+
 def foreground() -> tuple[int | None, str, bool]:
     """The window you are using: its handle, its title, and whether it fills its whole monitor (video, games)."""
     api = _api()

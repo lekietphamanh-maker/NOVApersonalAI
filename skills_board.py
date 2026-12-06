@@ -118,8 +118,6 @@ CATALOG: tuple[Entry, ...] = (
           ("discover",)),
     Entry("Make", "Make a picture", "A picture from a description, on your OpenAI API brain (Open-Generative-AI's idea).",
           ("make a picture of a neon Saigon street at night, cinematic",), ("make_image",)),
-    Entry("Make", "Screen recording", "Records the whole screen to an MP4 until you say stop (Cap's idea).",
-          ("record my screen", "stop recording"), ("screen_record",)),
     Entry("Knowledge", "SEO check", "Checks a page like a search engine would and says what to fix first (open-seo's idea).",
           ("check the SEO of my portfolio site",), ("seo_check",)),
     Entry("Talk", "Dictation", "Hold Ctrl+Win (Control+Command on a Mac), speak, let go: your words are typed where the "

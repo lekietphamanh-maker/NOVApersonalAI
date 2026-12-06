@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from plain_text import ANTI_SLOP_RULE
 from rooms import ROOMS
 
 # The knowledge pool and plain thinking aids every Roommaster may use; none of them is a room's function.
@@ -32,6 +33,11 @@ NOTEBOOK_PROMPT_CHARS = 1_500
 NOTEBOOK_MAX_LINE = 400
 BOARD_POST_CHARS = 700    # one helper's post on the link board
 HANDOFF_CHARS = 140       # the one line a helper says out loud when it posts
+
+# Each Roommaster's delivery on the natural voice: (speed, pitch), 1.0 = the voice as it comes. Dia brisk and bright,
+# Memo slow and low, Geo steady, Iris quick, Faba lively, Max slow and deep.
+DELIVERY = {"today": (1.12, 1.03), "brain": (0.92, 0.97), "world": (0.98, 0.98), "vision": (1.08, 1.04),
+            "forge": (1.06, 1.02), "max": (0.93, 0.93)}
 
 # Nova keeps these default voices unless the owner picks others (Settings → Roommasters). Kokoro speakers: no download
 # beyond Nova's own natural voice.
@@ -281,7 +287,9 @@ def persona(room_id: str, linked_with: tuple[str, ...] = ()) -> str:
     others = ", ".join(f"{other.agent} ({other.label}: {other.focus.split(' — ')[0]})"
                        for other_id, other in ROOMS.items() if other_id != room_id)
     text = (f"\n\nYou are {room.title} — called {room.agent} — one of the six Roommasters who live in Nova; Nova is the "
-            f"core who connects you all. You run the {room.label} room. {room.personality} You work on {room.focus} "
+            f"core who connects you all. You run the {room.label} room. {room.personality} How you talk: {room.speech} "
+            "Catchphrases are seasoning: at most one per reply, and not the same one twice in a row; sound like yourself, "
+            f"not like Nova or the others. {ANTI_SLOP_RULE} You work on {room.focus} "
             "Your functions are strictly your own tools. When a job needs another room's functions, don't fake it or "
             "say you can't: call bring_in with that Roommaster's name and what you need from them. The others: "
             f"{others}. You all share Nova's knowledge (the second brain, what the owner asked to remember, the priming "

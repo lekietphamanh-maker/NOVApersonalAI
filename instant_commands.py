@@ -128,6 +128,8 @@ def match(prompt: str) -> Instant | None:
     if re.fullmatch(r"(?:turn off|close|stop|exit|quit|leave|shut(?: off| down)?|end|hide)\s+(?:the |my )?"
                     r"(?:camera|webcam|creative(?: mode)?|photo booth)", text):
         return Instant("close_creative", said="Camera off.")
+    if _LOCATE.fullmatch(text):
+        return Instant("locate_photo")
     room = _room(text)
     if room is not None:
         return room
@@ -135,6 +137,12 @@ def match(prompt: str) -> Instant | None:
     if opened and opened["app"].strip() in APPS:
         return Instant("open", {"app": opened["app"].strip()})
     return None
+
+
+# "Geo, where was this taken?": the photo the owner showed Geo (Locate panel or Telegram) is located.
+_LOCATE = re.compile(r"(?:(?:hey )?geo[,!.]?\s+)?(?:where (?:was|were) (?:this|that|it|these)(?: photo| picture| pic| image| shot)? taken"
+                     r"|where (?:is|was) (?:this|that) (?:photo|picture|pic|image)(?: taken| from)?"
+                     r"|(?:geo)?locate (?:this|that|the|my) (?:photo|picture|pic|image))", re.IGNORECASE)
 
 
 # An orbit room's agent, summoned by its name or its room: "memo", "open memo", "go to the brain room".

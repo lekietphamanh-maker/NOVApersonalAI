@@ -1,14 +1,17 @@
 // Nova's HUD: renders the state Nova streams, sends the user's actions back. Nova owns all state.
+import { frameClock } from "./frameclock.js";  // first: every animation loop below runs on its shared, capped clock
 import { createCore } from "./core.js";
 import { createMindMap, ICONS, PALETTE } from "./mindmap.js";
 import { createLibrary } from "./library.js";
 import { createWorld } from "./world.js";
+import { createLocate } from "./locate.js";
 import { createRoute } from "./route.js";
 import { createSatellite } from "./satellite.js";
 import { createRea } from "./rea.js";
 import { createBuild } from "./build.js";
 import { createTrading } from "./trading.js";
 import { createNetwork } from "./network.js";
+import { createFootprint } from "./footprint.js";
 import { createShannon } from "./shannon.js";
 import { createSkills } from "./skills.js";
 import { h } from "./lab.js";
@@ -21,7 +24,8 @@ import { createRoomWorld } from "./roomworld.js";
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
-const ACCENTS = { gold: "255, 176, 64", cyan: "59, 228, 255", crimson: "255, 59, 92", violet: "163, 123, 255", mint: "76, 245, 181" };
+const ACCENTS = { gold: "255, 176, 64", cyan: "59, 228, 255", crimson: "255, 59, 92", violet: "163, 123, 255", mint: "76, 245, 181",
+  orange: "255, 138, 48" };
 const OUTLETS = { "nbcnews.com": "NBC News", "cnn.com": "CNN", "abcnews.com": "ABC News", "apnews.com": "AP", "reuters.com": "Reuters",
   "npr.org": "NPR", "bbc.com": "BBC", "foxnews.com": "Fox News", "nytimes.com": "New York Times", "vnexpress.net": "VnExpress" };
 const SUGGESTED_INTERESTS = ["AI", "game dev", "Python", "gadgets", "fitness", "space", "music", "Vietnam", "startups"];
@@ -47,7 +51,9 @@ const world = createWorld($("#world"), { act: (...args) => act(...args), onOpenC
   if (open && mapOpen) openMap(false);
   if (open) closeLabs();
   if (open && routeView.isOpen()) routeView.close();
+  if (!open) locate.hide();
 } });
+const locate = createLocate(world, { act: (...args) => act(...args) });
 const routeView = createRoute($("#route"), { act: (...args) => act(...args), onOpenChange: (open) => {
   mapButton();
   if (open && satellite.isOpen()) satellite.close();
@@ -107,10 +113,10 @@ function showRoute(route) {
 
 // Full-screen views: opening one closes the others.
 function labOpened(name, open) {
-  $(`[data-act=${name}]`).classList.toggle("on", open);
+  $(`[data-act=${name}]`)?.classList.toggle("on", open);  // Footprint has no top-bar button: it opens from Max
   if (!open && solo === name) window.close();
   if (!open) { refreshOrbits(); return; }
-  for (const other of [world, routeView, library, rea, shannon, galaxy, skills, workplace, build, trading, network]) if (other && other !== labs[name] && other.isOpen()) other.close();
+  for (const other of [world, routeView, library, rea, shannon, galaxy, skills, workplace, build, trading, network, footprint]) if (other && other !== labs[name] && other.isOpen()) other.close();
   refreshOrbits();
 }
 const labs = {};
@@ -125,6 +131,8 @@ const trading = labs.trading = createTrading($("#trading"), { act: (...args) => 
   onOpenChange: (open) => labOpened("trading", open) });
 const network = labs.network = createNetwork($("#network"), { act: (...args) => act(...args),
   onOpenChange: (open) => labOpened("network", open) });
+const footprint = labs.footprint = createFootprint($("#footprint"), { act: (...args) => act(...args),
+  confirm: (...args) => yesNo(...args), onOpenChange: (open) => labOpened("footprint", open) });
 const galaxy = labs.galaxy = createGalaxy($("#galaxy"), { act: (...args) => act(...args), onOpenChange: (open) => labOpened("galaxy", open) });
 const skills = labs.skills = createSkills($("#skills"), { act: (...args) => act(...args), onOpenChange: (open) => labOpened("skills", open),
   ask: (phrase) => { const box = $("#text"); box.value = phrase; box.focus(); } });
@@ -177,6 +185,7 @@ const ROOMS = [
     title: "G.E.O · Global Earth Observer", tagline: "Maps, places and the world around you.",
     satellites: [
       { id: "globe", label: "Globe", open: () => mapMode("globe"), tools: ["world"], hint: "the live globe" },
+      { id: "locate", label: "Locate", open: () => locate.open(), tools: [], hint: "where a photo was taken" },
       { id: "route", label: "Route", open: () => mapMode("route"), tools: ["route"], hint: "the route map" },
       { id: "godseye", label: "God's Eye", open: () => mapMode("satellite"), tools: ["satellite_map", "set_location"], hint: "the satellite map" },
       { id: "news", label: "Local news", ask: "What's the local news?", tools: ["local_news", "news"] },
@@ -184,13 +193,11 @@ const ROOMS = [
   { id: "vision", name: "Iris", label: "Vision", rgb: "76, 245, 181", theme: "mint",
     title: "I.R.I.S · Interactive Real-time Imaging Sight", tagline: "Your camera and screen, in real time.",
     satellites: [
-      { id: "holo", label: "Holo AR", open: () => { holoNext = true; $("[data-act=camera]")?.click(); }, tools: [],
-        hint: "holograms in your hand, head-tracked 3D" },
-      { id: "camera", label: "Camera", open: press("[data-act=camera]"), tools: ["creative_mode", "make_image"] },
-      { id: "screen", label: "Screen", open: press("[data-act=screen]"),
-        tools: ["read_screen_text", "point_at", "pin_note", "guide", "click", "type_text", "press_keys", "scroll", "open_app"] },
-      { id: "record", label: "Record", ask: "Record my screen.", tools: ["screen_record", "obs"] },
-      { id: "tv", label: "TV", ask: "What can you show on my TV?", tools: ["show_on_tv"] }] },
+      { id: "camera", label: "Camera", open: () => { holoNext = true; $("[data-act=camera]")?.click(); },
+        tools: ["creative_mode", "make_image"], hint: "the camera with Holo AR: holograms in your hand, head-tracked 3D" },
+      { id: "screen", label: "Screen reading", open: press("[data-act=screen]"),
+        tools: ["read_screen_text", "point_at", "pin_note", "guide", "click", "type_text", "press_keys", "scroll"],
+        hint: "reading and acting on what's on your screen" }] },
   { id: "forge", name: "Faba", label: "Forge", rgb: "255, 138, 48", theme: "orange",
     title: "F.A.B.A · Fabrication And Build Assistant", tagline: "Building, code and circuits.",
     satellites: [
@@ -198,7 +205,8 @@ const ROOMS = [
       { id: "rea", label: "Rea", open: press("[data-act=rea]"), tools: ["reverse_engineer"] },
       { id: "code", label: "Code", ask: "Open VS Code.", tools: ["run_code", "vscode", "deep_work", "archmancer", "optimize_prompt"] },
       { id: "trading", label: "Trading", open: press("[data-act=trading]"), tools: [] },
-      { id: "discover", label: "Discover", ask: "Discover new repos for me.", tools: ["discover"] }] },
+      { id: "discover", label: "Discover", ask: "Discover new repos for me.", tools: ["discover"] },
+      { id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] }] },
   { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
     title: "M.A.X · Monitoring, Assessment & eXploitation", tagline: "Max mode, with Sentry security inside it.",
     // Max is always a room. Sentry (the orange orb) only exists while Max mode is on, with the crimson board.
@@ -206,10 +214,10 @@ const ROOMS = [
       ? [{ id: "sentry", label: "Sentry", avatar: "sentry", rgb: "255, 140, 40", open: press("[data-act=shannon]"),
            tools: ["shadowbroker", "seo_check", "reverse_engineer"], hint: "Shannon, BugHunter and deep scanning" },
          { id: "board", label: "Max board", open: () => {}, tools: [], hint: "the crimson board" },
-         { id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] },
+         { id: "footprint", label: "Footprint", open: () => footprint.open(), tools: [],
+           hint: "your digital footprint, and public accounts when you ask" },
          { id: "power", label: "Max mode off", stay: true, open: press("[data-act=advance]"), tools: [] }]
-      : [{ id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] },
-         { id: "power", label: "Max mode on", stay: true, open: press("[data-act=advance]"), tools: [] }] },
+      : [{ id: "power", label: "Max mode on", stay: true, open: press("[data-act=advance]"), tools: [] }] },
 ];
 const ROOM_BY_ID = Object.fromEntries(ROOMS.map((room) => [room.id, room]));
 const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
@@ -219,23 +227,27 @@ const orbits = createOrbits($("#orbit-layer"), $("#core"), ROOMS, {
 let menuRoomId = null;  // the room that is open (null at home); it stays open, docked in a corner, while a view is up
 const roomStage = createRoomWorld($("#room-stage"), { act: (...args) => act(...args), getState: () => state, rooms: ROOM_BY_ID,
   ask: (text) => { if (state.busy) toast("Still working on the last request. Esc stops it.", "warn"); else act("send", { text }); },
-  onClose: () => renderAccent(),
+  onClose: () => refreshOrbits(),
   isCovered: () => viewCovered(),
   closeViews: () => { for (let tries = 0; tries < 8 && viewCovered() && closeTopView(); tries++); },
   onVision: (video) => { if (video) startIrisCamera(video); else stopIrisCamera(); } });
+// "Back to Nova" in a room's corner is Nova herself: the same core as the home screen, drawn as a widget. Made once and
+// reused, so opening rooms never starts another animation loop. Always open as an orb (a widget is too small for the
+// sleeping line to read), thinking and speaking as Nova does; only offline folds it back into the line.
+const roomCorner = Object.assign(document.createElement("button"),
+  { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
+const cornerCore = createCore(roomCorner.appendChild(document.createElement("canvas")), { widget: true });
+roomCorner.onclick = () => closeRoomStage();
+const cornerMode = (mode) => (mode === "think" || mode === "speak" || mode === "offline" ? mode : "listen");
 function satellitesOf(room) { return typeof room.satellites === "function" ? room.satellites() : room.satellites; }
 function openRoomStage(room, satelliteId = "") {
   if (!room) return;
   if (menuRoomId === "vision" && room.id !== "vision") stopIrisCamera();
   menuRoomId = room.id;
   const stage = $("#room-stage");
-  const corner = Object.assign(document.createElement("button"),
-    { type: "button", className: "room-corner", title: "Back to Nova", "aria-label": "Back to Nova" });
-  corner.onclick = closeRoomStage;
-  roomStage.open(room, satellitesOf(room), corner);
+  roomStage.open(room, satellitesOf(room), roomCorner);
   stage.hidden = false;
-  renderAccent();
-  syncRoom();
+  refreshOrbits();
   if (satelliteId && !roomStage.openSatellite(satelliteId)) toast(`${room.name} has no "${satelliteId}" here right now.`, "warn");
 }
 // Iris borrows the webcam from the gesture reader (like creative mode) and gives it back when her room closes.
@@ -269,8 +281,7 @@ function closeRoomStage() {
   roomStage.close();
   stopIrisCamera();
   $("#room-stage").hidden = !roomStage.hasLink();  // a link stays on screen until it ends
-  renderAccent();
-  syncRoom();
+  refreshOrbits();
 }
 $("#room-stage").addEventListener("click", (event) => {
   if (event.target === $("#room-stage") && !roomStage.isOpen()) closeRoomStage();
@@ -299,7 +310,10 @@ function closeTopView() {
 function refreshOrbits() {
   const overlays = [library, world, routeView, satellite, advance, ...Object.values(labs)];
   const covered = mapOpen || Boolean(solo) || !$("#creative-layer").hidden || overlays.some((view) => view?.isOpen?.());
-  orbits.setVisible(!covered);
+  // a room (or a link) covers the whole stage: the home orb and its rings rest instead of drawing unseen
+  const inRoom = !$("#room-stage").hidden;
+  document.body.classList.toggle("in-room", inRoom);
+  orbits.setVisible(!covered && !inRoom);
   renderAccent();  // a room's view opening or closing changes which theme the HUD wears
   syncRoom();      // ...and tells Nova which room's manager is in charge of the next turn
 }
@@ -421,7 +435,7 @@ function handle(event) {
     case "chat": addChat(event.item, true); roomStage.chat(event.item); break;
     case "holokeys_input": holokeysInput(event.steps); break;
     case "advance_apps": advance.setApps(event.apps); break;
-    case "level": core.setLevel(event.level); roomStage.setLevel(event.level); showLevel(event.level); break;
+    case "level": core.setLevel(event.level); cornerCore.setLevel(event.level); roomStage.setLevel(event.level); showLevel(event.level); break;
     case "toast": toast(event.text, event.tone, event.action); break;
     case "review": showReview(event.title, event.warning, event.text); break;
     case "creative": openCreative(event.url); break;
@@ -434,6 +448,8 @@ function handle(event) {
     case "library_command": library.command(event); break;
     case "library_changed": library.reload(); break;
     case "world_focus": world.open(event); break;
+    case "locate": locate.event(event); break;
+    case "footprint": footprint.event(event); break;
     case "world_data": if (world.isOpen()) world.setData(event); satellite.setEvents(event.events); break;
     case "satellite_command": satellite.command(event); break;
     case "god_flights": satellite.setFlights(event); break;
@@ -588,6 +604,7 @@ function render() {
   $("#mini-orb").checked = (state.settings || {}).mini_orb !== false;
   $("#neural-voice").checked = Boolean((state.settings || {}).neural_voice);
   if (document.activeElement?.id !== "owner-name") $("#owner-name").value = (state.settings || {}).owner_name || "";
+  renderFootprintIds((state.settings || {}).footprint || {});
   if (document.activeElement?.id !== "nova-soul") $("#nova-soul").value = (state.settings || {}).soul || "";
   $("#send").disabled = Boolean(state.busy);
 }
@@ -883,6 +900,7 @@ function renderCore() {
   if (voice.tone === "error" && renderCore.lastError !== voice.text) { core.flashError(); renderCore.lastError = voice.text; }
   if (state.approval) label = "WAITING FOR YOU";
   core.setMode(mode, label);
+  cornerCore.setMode(cornerMode(mode));
   roomStage.setMode(mode);
   workplace.setMood(mode);
   orbits.setActive(mode === "listen" || mode === "think" || mode === "speak");  // Nova awake -> rooms brighter + bigger
@@ -1867,11 +1885,13 @@ function openCreative(url) {
   holoNext = false;
   $("#creative-frame").src = `${url}#accent=${encodeURIComponent(accent)}&name=${encodeURIComponent(name)}${holo}`;
   $("#creative-layer").hidden = false;
+  frameClock.pause(true);  // creative covers the whole HUD: its animations rest, creative gets the full frame rate
 }
 
 function closeCreative() {
   $("#creative-frame").src = "about:blank"; // frees the camera; Nova notices the page stopped polling
   $("#creative-layer").hidden = true;
+  frameClock.pause(false);
 }
 
 // ---------- wiring ----------
@@ -1934,6 +1954,18 @@ $("#keep-running").onchange = (event) => act("settings", { keep_running: event.t
 $("#mini-orb").onchange = (event) => act("settings", { mini_orb: event.target.checked });
 $("#neural-voice").onchange = (event) => act("settings", { neural_voice: event.target.checked });
 $("#owner-name").onchange = (event) => act("settings", { owner_name: event.target.value });
+// Settings → Footprint: the owner's own identifiers for the Max Footprint self-audit (one per line or comma).
+const FOOTPRINT_FIELDS = ["usernames", "emails", "phones", "domains"];
+function renderFootprintIds(ids) {
+  if ($("#footprint-ids").contains(document.activeElement)) return;
+  for (const key of FOOTPRINT_FIELDS) $(`#footprint-${key}`).value = (ids[key] || []).join("\n");
+  $("#footprint-authorized").checked = Boolean(ids.authorized);
+}
+$("#footprint-save").onclick = async () => {
+  const ids = Object.fromEntries(FOOTPRINT_FIELDS.map((key) => [key, $(`#footprint-${key}`).value]));
+  const answer = await act("footprint_ids", { ...ids, authorized: $("#footprint-authorized").checked });
+  if (answer?.ok) { renderFootprintIds(answer.footprint); toast("Footprint details saved on this PC.", "ok"); }
+};
 $("#nova-soul").onchange = (event) => act("settings", { soul: event.target.value });
 $("#location-save").onclick = () => act("location_city", { place: $("#location-city").value });
 $("#location-city").addEventListener("keydown", (event) => { if (event.key === "Enter") $("#location-save").click(); });
@@ -2069,6 +2101,13 @@ $("#holokeys-legends").onchange = (event) => saveHolokeys({ legends: event.targe
 $("#holokeys-flare").onchange = (event) => saveHolokeys({ flare: event.target.value });
 $("#holokeys-quote").onchange = (event) => saveHolokeys({ quote: event.target.checked });
 $("#screens-show").onclick = () => showScreens("#screens-info");
+$("#set-screen").onclick = () => $("[data-act=screen]")?.click();
+$("#set-tv-ask").onclick = () => act("send", { text: "What can you show on my TV?" });
+$("#set-tv-setup").onclick = () => {
+  const folder = $("#need-tv");
+  for (let open = folder; open; open = open.parentElement?.closest("details")) open.open = true;
+  folder.scrollIntoView({ block: "center", behavior: "smooth" });
+};
 $("#deck-show").onclick = () => showScreens("#deck-info");
 $("#screens-forget").onclick = () => act("tv_forget");
 $("#music-previous").onclick = () => act("media", { action: "previous" });
@@ -2308,6 +2347,7 @@ document.addEventListener("keydown", (event) => {
   if (shannon.isOpen() && openPane === null && !typing && shannon.handleKey(event)) { event.preventDefault(); return; }
   if (trading.isOpen() && openPane === null && !typing && trading.handleKey(event)) { event.preventDefault(); return; }
   if (network.isOpen() && openPane === null && !typing && network.handleKey(event)) { event.preventDefault(); return; }
+  if (footprint.isOpen() && openPane === null && footprint.handleKey(event)) { event.preventDefault(); return; }
   if (mapOpen && !typing && mindmap.handleKey(event)) { event.preventDefault(); return; }
   if (event.key === "Escape") {
     if (menuRoomId && roomStage.isDocked() && closeTopView()) return;  // the view goes; the room comes back

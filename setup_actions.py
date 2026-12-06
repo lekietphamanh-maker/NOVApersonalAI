@@ -13,7 +13,6 @@ import cloud_agents
 import kokoro_voice
 import node_runtime
 import notes_search
-import screen_record
 import setup_everything
 import vision
 import whisper_engine
@@ -62,15 +61,6 @@ class SetupActions:
         if self.voice.voice_name == NATURAL_VOICE:
             self._voice_installed(NATURAL_VOICE)
 
-    def _ffmpeg(self, progress: setup_everything.Progress) -> None:
-        if sys.platform == "darwin":
-            brew = setup_everything.brew()
-            if brew is None:
-                raise RuntimeError("install Homebrew (brew.sh), then this step installs ffmpeg")
-            setup_everything._command([brew, "install", "ffmpeg"], progress, "Installing ffmpeg with Homebrew")
-        else:
-            screen_record.install_ffmpeg(self._data_folder(), progress)
-
     def _agent_step(self, key: str) -> Step:
         agent = next(item for item in cloud_agents.AGENTS if item.key == key)
         found = claude_code.find if key == "claude-code" else (lambda: cloud_agents.find(agent))
@@ -107,8 +97,6 @@ class SetupActions:
                               lambda progress: self._pull(vision.VISION_MODEL, progress),
                               lambda: self.events.put(("vision_pulled", vision.VISION_MODEL))))
         steps += [
-            Step("ffmpeg", "ffmpeg", "Screen recording.", 150, lambda: screen_record.ffmpeg_path(self._data_folder()) is not None,
-                 self._ffmpeg),
             Step("node", "Node.js", "Runs Rea, Claude Code, Codex and Gemini CLI.", 100,
                  lambda: node_runtime.find(str(self.settings.get("node_path") or "")) is not None, setup_everything.install_node),
             self._agent_step("claude-code"), self._agent_step("codex"), self._agent_step("gemini"),

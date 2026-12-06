@@ -125,6 +125,18 @@ class Bot:
             raise TelegramError(f"couldn't download the voice note ({type(exc).__name__})") from None
 
 
+PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
+
+
+def _photo_file(message: dict[str, Any]) -> str:
+    """The file id of a photo in this message: the biggest size Telegram made, or a JPG/PNG/WEBP sent as a file. ""."""
+    sizes = message.get("photo")
+    if isinstance(sizes, list) and sizes:
+        return str(max(sizes, key=lambda size: int(size.get("file_size") or 0) or int(size.get("width") or 0)).get("file_id") or "")
+    document = message.get("document") or {}
+    return str(document.get("file_id") or "") if document.get("mime_type") in PHOTO_TYPES else ""
+
+
 def _form(params: dict[str, Any], field: str, name: str, data: bytes) -> tuple[bytes, str]:
     boundary = uuid.uuid4().hex
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode()
@@ -190,12 +202,13 @@ class TelegramRemote:
                  save: Callable[[dict[str, Any]], None], status: Callable[[str], None] = lambda _text: None,
                  bot: Callable[[str], Bot] = Bot, folders: Callable[[], list[Path]] = default_folders,
                  relay: Callable[[], Any] = lambda: None, check_in: Callable[[], dict[str, Any]] = dict,
-                 on_away: Callable[[dict[str, Any]], None] = lambda _result: None) -> None:
+                 on_away: Callable[[dict[str, Any]], None] = lambda _result: None,
+                 on_photo: Callable[[bytes], str] = lambda _photo: "I can't look at photos here.") -> None:
         """relay() is the cloud relay for while the PC is off (cloud_relay.Relay) or None; check_in() what it needs to
         know; on_away(result) hears what it did while the PC was off."""
         self.ask, self.transcribe, self.load, self.save, self.status = ask, transcribe, load, save, status
         self.make_bot, self.folders = bot, folders
-        self.relay, self.check_in, self.on_away = relay, check_in, on_away
+        self.relay, self.check_in, self.on_away, self.on_photo = relay, check_in, on_away, on_photo
         self._checked_in = 0.0
         self.bot: Bot | None = None
         self.name = ""
@@ -336,7 +349,9 @@ class TelegramRemote:
         if text.startswith("/start") or text == "/help":
             self.send(chat["id"], "Hi, it's Nova. Ask me anything, or send a voice note. Your PC has to be on.")
             return
-        if "voice" in message or "audio" in message:
+        if _photo_file(message):
+            threading.Thread(target=self._photo, args=(chat["id"], message, text), name="NovaTelegramPhoto", daemon=True).start()
+        elif "voice" in message or "audio" in message:
             threading.Thread(target=self._voice, args=(chat["id"], message), name="NovaTelegramVoice", daemon=True).start()
         elif text:
             self._answer(chat["id"], text)
@@ -406,6 +421,18 @@ class TelegramRemote:
             return
         self.send(chat_id, f"Heard: {heard.strip()}")
         self._answer(chat_id, heard.strip())
+
+    def _photo(self, chat_id: int, message: dict[str, Any], caption: str) -> None:
+        """A photo: handed to Nova in memory (Geo locates it when asked). A caption is answered as a message."""
+        try:
+            reply = self.on_photo(self.bot.download(_photo_file(message)))
+        except TelegramError as exc:
+            self.send(chat_id, f"I couldn't get that photo: {exc}.")
+            return
+        if caption:
+            self._answer(chat_id, caption)
+        else:
+            self.send(chat_id, reply)
 
     def confirm(self, chat_id: int, summary: str) -> bool:
         """Asks the owner in the chat, with Yes and No buttons (or a typed yes/no). No answer in two minutes is no."""

@@ -42,7 +42,6 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
                      r"amdahl|brooks|postel|bikeshed|blue ?team|defensiv|\bsiem\b|\bids\b|\bips\b|detection rule|"
                      r"forensic|dfir|incident response|sysmon|wazuh|sigma|\byara\b|hardening|threat intel"),
     (("optimize_prompt",), r"prompt"),
-    (("screen_record",), r"record|recording|screen ?cap|capture (my|the) screen"),
     (("seo_check",), r"\bseo\b|search engine|google rank|meta (tag|description)|site audit"),
     (("make_image",), r"image|picture|photo of|draw|illustration|logo|poster|wallpaper|generate a"),
     (("run_code",), r"statistic|average|median|standard deviation|regression|percent(age)?|compound|interest rate|"

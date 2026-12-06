@@ -1,12 +1,13 @@
 // What you can do to a hologram beyond grabbing it, wired to creative mode's pointers (hands and the mouse):
-// - throw: let go while moving fast and it flies, falls and bounces off the screen's edges until it rests
+// - throw: let go while moving fast and it flies, falls and bounces off the screen's edges until it rests; flung hard
+//   at an edge it flies off the screen, and thrown into the bin it lands in it (both delete it)
 // - touch: an open hand's fingertip on a hologram lights it up, with a ripple where it touched
 // - the particle look's gravity well: a fist pulls the nearest hologram's points into a knot, an open palm lets go
 // - edit (G): eight corner handles reshape the hologram, a colour wheel recolours it, a fist turns it
 // - puppetry (R): grab and move a hologram while recording; let go and it repeats the path on a loop
 import * as THREE from "three";
 import {
-  THROW_MIN_SPEED, boxCorners, createRecorder, createThrowTracker, hslToRgb, latticeCoordinates, poseAt, speedOf, stepBody,
+  EXIT_SPEED, THROW_MIN_SPEED, boxCorners, createRecorder, createThrowTracker, hslToRgb, latticeCoordinates, poseAt, speedOf, stepBody,
   trilinear, wheelColor,
 } from "./holomotion.js";
 import { isFist, isOpenPalm, palmCenter } from "./holoar.js";
@@ -24,7 +25,8 @@ const MAX_FLIGHT_ELAPSED_S = 0.5;
 const WHITE = new THREE.Color(0xffffff);
 const LATTICE_EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 
-export function createHoloTools({ objects, project, screenToWorld, view, getFocus, getStyle, accent }) {
+export function createHoloTools({ objects, project, screenToWorld, view, getFocus, getStyle, accent,
+  inBin = () => false, discard = () => {} }) {
   const edit = { on: false, object: null, lattice: null, hover: -1, edgesAt: 0 };
   const record = { armed: false, object: null, pointer: null, recorder: null };
   const wells = new Map();   // hand key -> the hologram its fist is pulling in
@@ -241,13 +243,15 @@ export function createHoloTools({ objects, project, screenToWorld, view, getFocu
 
   function updateFlights(elapsed, pointers) {
     const steps = Math.max(1, Math.ceil(elapsed / FLIGHT_STEP_S)), dt = elapsed / steps;
-    for (const object of objects) {
+    for (const object of [...objects]) {  // a copy: discard() removes from objects
       let body = object.userData.flight;
       if (!body || isGrabbed(object, pointers)) continue;
       const bounds = boundsAt(object, body.z);
-      for (let step = 0; step < steps && !body.resting; step++) body = stepBody(body, dt, bounds);
+      for (let step = 0; step < steps && !body.resting && !body.escaped; step++) body = stepBody(body, dt, bounds, EXIT_SPEED);
       object.position.set(body.x, body.y, body.z);
       object.userData.flight = body.resting ? null : body;
+      if (body.escaped) discard(object, "edge");
+      else if (inBin(project(object.position))) discard(object, "bin");
     }
   }
 

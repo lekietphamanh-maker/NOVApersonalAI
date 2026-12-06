@@ -39,7 +39,7 @@ class ScopeTests(unittest.TestCase):
     def test_nova_delegates_to_the_room_that_covers_the_request(self) -> None:
         self.assertEqual(roommasters.delegate("fastest route to the airport"), "world")
         self.assertEqual(roommasters.delegate("what's on my calendar tomorrow"), "today")
-        self.assertEqual(roommasters.delegate("check my wifi speed"), "max")
+        self.assertEqual(roommasters.delegate("check my wifi speed"), "forge")  # network moved from Max to Faba
         self.assertIsNone(roommasters.delegate("tell me a joke"))
         self.assertIsNone(roommasters.delegate("ask claude about this"))  # partly Nova's own: she keeps it
 

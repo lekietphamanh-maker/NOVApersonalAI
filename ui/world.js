@@ -32,6 +32,22 @@ export function project(lon, lat, lon0, lat0) {
   return [Math.cos(phi) * Math.sin(lambda), Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(lambda), cosC >= 0];
 }
 
+const EARTH_KM = 6371;
+/** The ring `radiusKm` around (lat, lon) on the Earth, as [lon, lat] points (a photo's confidence circle). */
+export function circlePoints(lat, lon, radiusKm, steps = 72) {
+  const d = radiusKm / EARTH_KM, phi = lat * RADIANS, lambda = lon * RADIANS, points = [];
+  for (let i = 0; i <= steps; i++) {
+    const bearing = (i / steps) * Math.PI * 2;
+    const p = Math.asin(Math.sin(phi) * Math.cos(d) + Math.cos(phi) * Math.sin(d) * Math.cos(bearing));
+    const l = lambda + Math.atan2(Math.sin(bearing) * Math.sin(d) * Math.cos(phi), Math.cos(d) - Math.sin(phi) * Math.sin(p));
+    points.push([((l / RADIANS + 540) % 360) - 180, p / RADIANS]);
+  }
+  return points;
+}
+
+/** How far to zoom the globe so a circle of `radiusKm` is easy to see (the globe zooms 0.7 to 6). */
+export const zoomForRadius = (radiusKm) => Math.max(1.4, Math.min(6, 6 - Math.log10(Math.max(1, radiusKm)) * 1.3));
+
 export function createWorld(root, { act, onOpenChange }) {
   const $ = (selector) => root.querySelector(selector);
   const canvas = $("#world-globe"), list = $("#world-list"), card = $("#world-card"), layersBox = $("#world-layers");
@@ -40,7 +56,7 @@ export function createWorld(root, { act, onOpenChange }) {
   const shown = Object.fromEntries(Object.keys(LAYERS).map((layer) => [layer, true]));
   const view = { lon: 20, lat: 20, zoom: 1 };
   mountWhatCanIDo(root.querySelector(".world-side"), "world", { onPhrase: askPhrase });
-  let flight = null, dragging = null, lastTouch = 0, frame = 0, selected = null;
+  let flight = null, dragging = null, lastTouch = 0, frame = 0, selected = null, pin = null;
   let lineAccent = "", lineAccentKey = "";
 
   async function loadMap() {
@@ -110,7 +126,7 @@ export function createWorld(root, { act, onOpenChange }) {
       view.lat = flight.from.lat + (flight.to.lat - flight.from.lat) * ease;
       view.zoom = flight.from.zoom + (flight.to.zoom - flight.from.zoom) * ease;
       if (progress >= 1) flight = null;
-    } else if (!dragging && now - lastTouch > 6000 && !selected) {
+    } else if (!dragging && now - lastTouch > 6000 && !selected && !pin) {
       view.lon = ((view.lon + IDLE_SPIN + 540) % 360) - 180;
     }
     const geometry = size();
@@ -126,6 +142,7 @@ export function createWorld(root, { act, onOpenChange }) {
     context.fill();
     if (map) drawLines(geometry);
     const pulse = (Math.sin(now / 380) + 1) / 2;
+    if (pin) drawPin(geometry, pulse);
     for (const event of visibleEvents()) {
       const [x, y, visible] = screen(event.lon, event.lat, geometry);
       if (!visible) continue;
@@ -145,6 +162,27 @@ export function createWorld(root, { act, onOpenChange }) {
       }
       context.globalAlpha = 1;
     }
+  }
+
+  function drawPin(geometry, pulse) {  // a located photo: its circle, and a dot that stays visible however small that is
+    context.strokeStyle = "#fff";
+    context.fillStyle = "rgba(255, 255, 255, 0.12)";
+    context.lineWidth = 1.6 * geometry.scale;
+    path(pin.ring, geometry);
+    context.fill();
+    const [x, y, visible] = screen(pin.lon, pin.lat, geometry);
+    if (!visible) return;
+    context.fillStyle = "#fff";
+    context.beginPath(); context.arc(x, y, 3.5 * geometry.scale, 0, Math.PI * 2); context.fill();
+    context.globalAlpha = 1 - pulse;
+    context.beginPath(); context.arc(x, y, (5 + 12 * pulse) * geometry.scale, 0, Math.PI * 2); context.stroke();
+    context.globalAlpha = 1;
+  }
+
+  /** Show a located photo's place: fly there and draw its confidence circle (null takes it away). */
+  function setPin(place) {
+    pin = place && Number.isFinite(place.lat) ? { ...place, ring: circlePoints(place.lat, place.lon, place.radius_km || 1) } : null;
+    if (pin) flyTo(pin.lon, pin.lat, zoomForRadius(pin.radius_km || 1), 1800);
   }
 
   function nearest(clientX, clientY) {
@@ -262,5 +300,5 @@ export function createWorld(root, { act, onOpenChange }) {
     button.addEventListener("click", () => { days = Number(button.dataset.worldDays); load(); });
   }
 
-  return { open, close, isOpen: () => opened, setData, flyTo };
+  return { open, close, isOpen: () => opened, setData, flyTo, setPin };
 }

@@ -667,11 +667,12 @@ class SpokenLine(str):
     sentences are already queued behind it."""
     natural: str | None = None
     neural: str = ""
+    delivery: tuple[float, float] = (1.0, 1.0)  # (speed, pitch) of the natural voice
 
     @staticmethod
-    def of(text: str, natural: str | None, neural: str) -> "SpokenLine":
+    def of(text: str, natural: str | None, neural: str, delivery: tuple[float, float] = (1.0, 1.0)) -> "SpokenLine":
         line = SpokenLine(text.strip())
-        line.natural, line.neural = natural, neural
+        line.natural, line.neural, line.delivery = natural, neural, delivery
         return line
 
 
@@ -718,6 +719,7 @@ class VoiceController:
         self.neural_model = neural_voice.DEFAULT_MODEL
         self.agent_voice = ""
         self.room_voice: str | None = None  # the natural voice of the Roommaster speaking now; None = Nova's own
+        self.room_delivery: tuple[float, float] = (1.0, 1.0)  # that Roommaster's (speed, pitch)
         self.on_speaking: Callable[[bool], None] | None = None  # sentence-by-sentence replies started/finished
         self._sentences: SentenceSpeaker | None = None
         _active_controller = self
@@ -1215,7 +1217,8 @@ class VoiceController:
         if self._sentences is not None:
             self._sentences.stop()
 
-    def say(self, sentence: str, natural: str | None = None, neural: str | None = None) -> None:
+    def say(self, sentence: str, natural: str | None = None, neural: str | None = None,
+            delivery: tuple[float, float] | None = None) -> None:
         """Queue one sentence of a reply that is still being written, in the voice of whoever speaks now (or the one
         given)."""
         if self._muted:
@@ -1226,7 +1229,8 @@ class VoiceController:
                 on_busy=self._sentence_busy,
                 on_error=lambda message: self._error_callback(message) if self._error_callback else None)
         self._sentences.say(SpokenLine.of(sentence, natural if natural is not None else self.room_voice,
-                                          neural if neural is not None else self.agent_voice))
+                                          neural if neural is not None else self.agent_voice,
+                                          delivery if delivery is not None else self.room_delivery))
 
     def _prepare_sentence(self, line: str) -> tuple[str, object] | None:
         preferred, agent_voice = getattr(line, "natural", None), getattr(line, "neural", self.agent_voice)
@@ -1239,7 +1243,8 @@ class VoiceController:
                 return "piper", neural, text  # the neural PCM plays through the same path as Piper
         natural = self._natural_voice_for(text, preferred)
         if natural:
-            return "piper", piper_voice.synthesize(natural, text), text
+            speed, pitch = getattr(line, "delivery", (1.0, 1.0)) if natural == preferred else (1.0, 1.0)
+            return "piper", piper_voice.synthesize(natural, text, speed=speed, pitch=pitch), text
         return "sapi", text, text
 
     def _play_sentence(self, prepared: tuple[str, object, str], stop: threading.Event) -> None:

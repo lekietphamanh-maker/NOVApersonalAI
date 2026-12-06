@@ -1,5 +1,6 @@
 // Each room agent's avatar, drawn on the room-stage sigil canvas. One renderer per agent, from the owner's references,
-// recolored to the agent's theme. All are pure canvas (no library). createAvatar(id, canvas, rgb) returns
+// recolored to the agent's theme. These flat ones are pure canvas; avatars3d.js draws the Roommasters in 3D when WebGL
+// works, and these are the fallback. createAvatar(id, canvas, rgb) returns
 // { setLevel, setGaze, stop }: setLevel(0..1) is the live mic level so the avatar reacts when the owner talks;
 // setGaze(0..1) is where the owner's hand is (left..right) from the webcam gesture tracker; stop() ends the animation.
 
@@ -293,16 +294,60 @@ function iris(context, size, rgb, t, level, hasVideo) {
   context.arc(cx, cy, r + 4, sweep, sweep + 0.5); context.stroke();
 }
 
-const HAND_FRESH_MS = 1500;  // a hand seen this recently steers Memo; otherwise the mouse does
+const HAND_FRESH_MS = 1500;  // a hand seen this recently steers the avatar; otherwise the mouse does
 
+/** Where the owner is, left (0) to right (1): their hand from the webcam when fresh, else the mouse when `followMouse`. */
+export function createGaze(followMouse) {
+  let pointerGaze = 0.5, handGaze = 0.5, handAt = -Infinity;
+  const onMove = (event) => { pointerGaze = Math.min(1, Math.max(0, event.clientX / window.innerWidth)); };
+  if (followMouse) window.addEventListener("pointermove", onMove);
+  return {
+    fromHand(value) { handGaze = Math.min(1, Math.max(0, Number(value) || 0)); handAt = performance.now(); },
+    value: (now) => (now - handAt < HAND_FRESH_MS ? handGaze : pointerGaze),
+    stop() { if (followMouse) window.removeEventListener("pointermove", onMove); },
+  };
+}
+
+let webglWorks;
+function webglAvailable() {
+  if (webglWorks === undefined) {
+    try {
+      const probe = document.createElement("canvas").getContext("webgl2");
+      webglWorks = Boolean(probe);
+      probe?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch { webglWorks = false; }
+  }
+  return webglWorks;
+}
+
+const AVATARS_3D = new Set(["dia", "memo", "world", "vision", "forge", "nova", "max"]);
+
+/** The avatar for `id` on `canvas`: in 3D when WebGL works, drawn flat otherwise (or if three.js fails to load). */
 export function createAvatar(id, canvas, rgb) {
+  if (!AVATARS_3D.has(id) || !webglAvailable()) return createFlatAvatar(id, canvas, rgb);
+  let inner = null, stopped = false;
+  import("./avatars3d.js")
+    .then((module) => module.createAvatar3d(id, canvas, rgb))
+    .catch((error) => {
+      console.warn(`3D avatar for ${id} could not start, drawing it flat:`, error);
+      const flat = canvas.cloneNode();  // a canvas that tried WebGL can't give a 2D context any more
+      canvas.replaceWith(flat);
+      return createFlatAvatar(id, flat, rgb);
+    })
+    .then((made) => { inner = made; if (stopped) made.stop(); });
+  return {
+    setLevel(value) { inner?.setLevel(value); },
+    setGaze(value) { inner?.setGaze(value); },
+    stop() { stopped = true; inner?.stop(); },
+  };
+}
+
+export function createFlatAvatar(id, canvas, rgb) {
   const { context, resize } = setup(canvas);
   const scenes = { memo: memoScene, max: maxScene, forge: fabaScene, sentry: sentryScene, nova: fabaScene };
   const scene = scenes[id]?.() || null;
-  let running = true, level = 0, pointerGaze = 0.5, handGaze = 0.5, handAt = 0;
-  const start = performance.now();
-  const onMove = (event) => { pointerGaze = Math.min(1, Math.max(0, event.clientX / window.innerWidth)); };
-  if (id === "memo") window.addEventListener("pointermove", onMove);
+  let running = true, level = 0;
+  const start = performance.now(), gaze = createGaze(id === "memo");
   const hasVideo = () => {
     const video = canvas.parentElement && canvas.parentElement.querySelector("video");
     return Boolean(video && video.readyState >= 2);
@@ -314,8 +359,7 @@ export function createAvatar(id, canvas, rgb) {
     const t = (now - start) / 1000;
     context.clearRect(0, 0, size, size);
     level *= 0.9;  // ease the level down between updates so it pulses, not flickers
-    const gaze = now - handAt < HAND_FRESH_MS ? handGaze : pointerGaze;
-    if (scene) scene(context, size, rgb, t, level, gaze);
+    if (scene) scene(context, size, rgb, t, level, gaze.value(now));
     else if (id === "dia") dia(context, size, rgb, t, level);
     else if (id === "world") geo(context, size, rgb, t, level);
     else if (id === "vision") iris(context, size, rgb, t, level, hasVideo());
@@ -325,8 +369,8 @@ export function createAvatar(id, canvas, rgb) {
 
   return {
     setLevel(value) { level = Math.max(level, Math.min(1, Number(value) || 0)); },
-    setGaze(value) { handGaze = Math.min(1, Math.max(0, Number(value) || 0)); handAt = performance.now(); },
-    stop() { running = false; if (id === "memo") window.removeEventListener("pointermove", onMove); },
+    setGaze(value) { gaze.fromHand(value); },
+    stop() { running = false; gaze.stop(); },
   };
 }
 

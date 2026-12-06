@@ -73,11 +73,11 @@ def _load():
     return _engine
 
 
-def synthesize(speaker: str, text: str) -> tuple[bytes, int]:
+def synthesize(speaker: str, text: str, speed: float = 1.0) -> tuple[bytes, int]:
     """16-bit mono PCM and its sample rate. One sentence at a time (the engine is shared)."""
     import numpy
     with _engine_lock:
-        audio = _load().generate(" ".join(text.split()), sid=SPEAKERS[speaker], speed=1.0)
+        audio = _load().generate(" ".join(text.split()), sid=SPEAKERS[speaker], speed=speed)
     samples = numpy.clip(numpy.asarray(audio.samples, dtype=numpy.float32), -1.0, 1.0)
     return (samples * 32767).astype(numpy.int16).tobytes(), int(audio.sample_rate)
 

@@ -341,7 +341,8 @@ export function createMindMap(canvas, { onSelect = () => {}, onChange = () => {}
     halo.addColorStop(1, rgba(COOL, 0));
     context.fillStyle = halo;
     context.fillRect(cx - orbRadius * 2.4, cy - orbRadius * 2.4, orbRadius * 4.8, orbRadius * 4.8);
-    for (const particle of particles) {
+    const shown = Math.round(particles.length * (window.novaFrames?.quality ?? 1));  // fewer when frames get expensive
+    for (const particle of particles.slice(0, shown)) {
       particle.a += seconds * particle.speed * (1.2 - particle.r);
       const wobble = 1 + Math.sin(t * 2 + particle.a * 3) * 0.05;
       context.fillStyle = rgba(COOL, 0.35 + 0.5 * (1 - particle.r));

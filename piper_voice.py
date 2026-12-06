@@ -97,15 +97,31 @@ def install(voice: str, progress: Callable[[str], None]) -> None:
     progress(f"Voice {voice} is installed.")
 
 
-def synthesize(voice: str, text: str) -> tuple[bytes, int]:
-    """Returns 16-bit mono PCM and its sample rate."""
+def synthesize(voice: str, text: str, speed: float = 1.0, pitch: float = 1.0) -> tuple[bytes, int]:
+    """Returns 16-bit mono PCM and its sample rate. `speed` and `pitch` shape a Roommaster's delivery (1.0 = as is):
+    the voice is made at speed / pitch, then pitch_shift raises it by `pitch`, which also speeds it up by as much."""
+    pcm, sample_rate = _synthesize(voice, text, speed / pitch)
+    return pitch_shift(pcm, pitch), sample_rate
+
+
+def pitch_shift(pcm: bytes, factor: float) -> bytes:
+    """16-bit mono PCM played `factor` times higher (and as many times shorter), by resampling."""
+    if abs(factor - 1.0) < 0.005 or len(pcm) < 4:
+        return pcm
+    import numpy
+    samples = numpy.frombuffer(pcm, dtype=numpy.int16).astype(numpy.float32)
+    positions = numpy.arange(0, len(samples) - 1, factor)
+    return numpy.interp(positions, numpy.arange(len(samples)), samples).astype(numpy.int16).tobytes()
+
+
+def _synthesize(voice: str, text: str, speed: float) -> tuple[bytes, int]:
     speaker = _kokoro_speaker(voice)
     if speaker:
-        return kokoro_voice.synthesize(speaker, text)
+        return kokoro_voice.synthesize(speaker, text, speed)
     model = _model(voice)
     sample_rate = int(json.loads(model.with_suffix(".onnx.json").read_text(encoding="utf-8"))["audio"]["sample_rate"])
     result = subprocess.run(
-        [str(folder() / "piper" / "piper.exe"), "--model", str(model), "--output_raw"],
+        [str(folder() / "piper" / "piper.exe"), "--model", str(model), "--output_raw", "--length_scale", f"{1 / speed:.3f}"],
         input=" ".join(text.split()).encode("utf-8"), capture_output=True, timeout=120,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False,
     )
@@ -121,8 +137,8 @@ _SPOKEN_UNITS = [(re.compile(r"\s?°\s?C\b"), " degrees Celsius"), (re.compile(r
 
 def speakable(text: str) -> str:
     """What to say aloud for a chat reply: same meaning, without markdown symbols, raw links or emoji, units as words."""
-    from plain_text import without_emoji
-    text = without_emoji(text)
+    from plain_text import without_emoji, without_slop
+    text = without_slop(without_emoji(text), keep_if_empty=False)
     for pattern, words in _SPOKEN_UNITS:
         text = pattern.sub(words, text)
     text = re.sub(r"```.*?```", " (code shown on screen) ", text, flags=re.S)

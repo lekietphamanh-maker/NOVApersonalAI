@@ -7,8 +7,8 @@ hiddenimports = ['win32api', 'pywintypes', 'pythoncom', 'win32com', 'win32com.cl
 # Packages that load native libraries, data files or parts of themselves at runtime, so all of each is bundled:
 # winrt (OCR, media), vosk (its DLL), docx/pptx (Office templates), libzim (offline Wikipedia), anthropic (lazy
 # SDK parts), mediapipe (graph resources), sherpa_onnx (Kokoro voice: onnxruntime), bleak (Bluetooth backend),
-# playwright (its driver drives Edge for Nova's own browser).
-for package in ('winrt', 'vosk', 'docx', 'pptx', 'libzim', 'anthropic', 'mediapipe', 'sherpa_onnx', 'bleak', 'playwright'):
+# playwright (its driver drives Edge for Nova's own browser), phonenumbers (Footprint: carrier and country data load lazily).
+for package in ('winrt', 'vosk', 'docx', 'pptx', 'libzim', 'anthropic', 'mediapipe', 'sherpa_onnx', 'bleak', 'playwright', 'phonenumbers'):
     package_datas, package_binaries, package_imports = collect_all(package)
     datas += package_datas; binaries += package_binaries; hiddenimports += package_imports
 soundfile_datas, soundfile_binaries, _ = collect_all('_soundfile_data')  # libsndfile for Telegram voice notes

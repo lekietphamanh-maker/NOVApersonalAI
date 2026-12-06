@@ -9,12 +9,10 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from unittest import mock
 from urllib.error import HTTPError
 
 import api_brains
 import calendar_tools
-import screen_record
 import seo_check
 
 PAGE = b"""<html lang="en"><head><title>Klee - portfolio of games and AI projects</title>
@@ -76,38 +74,6 @@ class FreeTimeTests(unittest.TestCase):
         self.assertTrue(any(line.startswith("- Mon 23 Nov 09:00") for line in lines))
         self.assertIn("A message the owner can send: Would any of these work for you?", answer)
         self.assertEqual(asked[0]["items"], [{"id": "primary"}])
-
-
-class RecorderTests(unittest.TestCase):
-    def test_start_stop_and_the_ffmpeg_line(self) -> None:
-        started: list = []
-
-        class Process:
-            def __init__(self) -> None:
-                self.stdin, self.ended = io.BytesIO(), None
-
-            def poll(self):
-                return self.ended
-
-            def wait(self, timeout=None):
-                self.ended = 0
-
-        def popen(arguments, **options):
-            started.append(arguments)
-            return Process()
-        folder = Path(tempfile.mkdtemp())
-        clock = iter([datetime(2026, 11, 20, 10, 0), datetime(2026, 11, 20, 10, 3)])
-        with mock.patch.object(screen_record, "ffmpeg_path", lambda data: "/bin/ffmpeg"):
-            recorder = screen_record.Recorder(folder, folder / "videos", popen, lambda: next(clock))
-            self.assertIn("Recording the screen", recorder.start())
-            self.assertIn("Already recording", recorder.start())
-            self.assertIn("Saved 3.0 minutes", recorder.stop())
-        self.assertEqual(len(started), 1)
-        self.assertEqual(screen_record.arguments("ffmpeg", Path("x.mp4"), "win32")[2:7],
-                         ["-f", "gdigrab", "-framerate", "30", "-draw_mouse"])
-        with mock.patch.object(screen_record, "ffmpeg_path", lambda data: None):
-            with self.assertRaises(RuntimeError):
-                screen_record.Recorder(folder).start()
 
 
 class ImageTests(unittest.TestCase):

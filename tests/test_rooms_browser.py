@@ -1,5 +1,5 @@
 """The living rooms in a real browser with the real createRoomWorld: every Roommaster's room draws its avatar, scenery and
-satellites without errors; the satellites ride their orbits; a question satellite asks the Roommaster and the room
+satellites without errors, the six Roommasters in 3D (three.js); the satellites ride their orbits; a question satellite asks the Roommaster and the room
 stays; a view satellite flies in, opens its view and docks the avatar in the corner, and the room comes back when the
 view closes; a tool the Roommaster runs flares its satellite; a link shows both Roommasters. (Edge on Windows,
 Chromium elsewhere.)"""
@@ -84,6 +84,14 @@ class LivingRoomTests(unittest.TestCase):
                 if shots:
                     self.page.wait_for_timeout(2800)  # Memo's stardust takes ~3 s to assemble
                     self.page.screenshot(path=os.path.join(shots, f"room-{room}.png"))
+        self.assertEqual(self.problems, [])
+
+    def test_roommasters_are_drawn_in_3d(self) -> None:
+        for room in ROOMS:
+            with self.subTest(room=room):
+                self.open(room)
+                self.page.wait_for_function("""() => { const art = document.querySelector('.rw-core.big canvas.rs-avatar');
+                    return art && art.dataset.avatar === '3d' && art.width > 50; }""", timeout=20000)
         self.assertEqual(self.problems, [])
 
     def test_question_satellite_asks_and_the_room_stays(self) -> None:

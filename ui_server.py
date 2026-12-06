@@ -20,7 +20,8 @@ from urllib.parse import parse_qs, urlsplit
 
 PREFERRED_PORT = 8770
 PING_SECONDS = 2.0
-MAX_ACTION_BYTES = 4_000_000  # an action can carry a photo slid onto the TV (up to 3 MB as a data URL)
+THREE_FILES = ("/three/three.module.js", "/three/three.core.js")
+MAX_ACTION_BYTES = 28_000_000  # an action can carry a photo: one to locate is up to 20 MB (27 MB as a data URL)
 
 
 def ui_folder() -> Path:
@@ -96,7 +97,19 @@ class _Handler(SimpleHTTPRequestHandler):
         if url.path.startswith("/tiles/"):
             self._tile(url)
             return
+        if url.path in THREE_FILES:
+            self._three(url.path)
+            return
         super().do_GET()
+
+    def _three(self, path: str) -> None:
+        """three.js for the 3D Roommaster avatars: creative mode's own copy, so the app ships it once."""
+        data = (ui_folder().parent / "creative" / "vendor" / path.rsplit("/", 1)[1]).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _tile(self, url: Any) -> None:
         """A satellite-map tile (satellite_tiles.py). The token is in the address: MapLibre asks for tiles itself."""

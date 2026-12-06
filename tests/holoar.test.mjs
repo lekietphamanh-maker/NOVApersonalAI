@@ -2,7 +2,10 @@
 // the palm menu opens only after the palm is held still and closes after it goes, and the hand silhouette covers it.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PALM_MENU, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter } from "../creative/holoar.js";
+import {
+  PALM_MENU, createFingerPicker, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
+  touchedItem,
+} from "../creative/holoar.js";
 
 /** An upright hand (y grows downward): wrist at the bottom, knuckles above it, fingertips `reach` above the knuckles. */
 function hand(reach, thumbGap = 0.15) {
@@ -51,7 +54,25 @@ test("the palm menu waits for a still palm and closes after it is gone", () => {
   assert.equal(hold.update({ x: 605, y: 502 }, 1.25).open, true);
   assert.equal(hold.update(null, 1.5).open, true);                  // a missed frame keeps it open
   assert.equal(hold.update(null, 1.9).open, false);
-  assert.equal(PALM_MENU.length, 5);
+});
+
+test("the palm menu sits on the four fingers: the thumb touching one picks it, once per touch", () => {
+  assert.deepEqual(PALM_MENU.map((item) => item.id), ["anchor", "spin", "add", "window"]);
+  assert.deepEqual(PALM_MENU.map((item) => item.finger), [8, 12, 16, 20]);
+  const open = hand(0.25);
+  assert.equal(touchedItem(open), null, "an open hand touches nothing");
+  for (const item of PALM_MENU) {
+    const touching = open.map((point) => ({ ...point }));
+    touching[4] = { ...touching[item.finger], x: touching[item.finger].x + 0.005 };
+    assert.equal(touchedItem(touching), item.id);
+  }
+  const picker = createFingerPicker({ frames: 2 });
+  assert.equal(picker.update("spin"), null, "one frame could be noise");
+  assert.equal(picker.update("spin"), "spin");
+  assert.equal(picker.update("spin"), null, "holding the touch does not repeat it");
+  assert.equal(picker.update(null), null);
+  assert.equal(picker.update("spin"), null);
+  assert.equal(picker.update("spin"), "spin", "a new touch picks again");
 });
 
 test("the silhouette has every bone, the palm and a width that grows with the hand", () => {

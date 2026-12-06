@@ -16,6 +16,7 @@ class Room:
     personality: str    # how the agent comes across when it speaks
     focus: str          # what the agent concentrates on in this room
     tools: tuple[str, ...]
+    speech: str = ""    # how it actually talks: rhythm, sentence length, a signature habit, a catchphrase or two
 
 
 ROOMS: dict[str, Room] = {
@@ -27,6 +28,8 @@ ROOMS: dict[str, Room] = {
         ("add_task", "reminder", "set_timer", "cancel_timer", "calendar_events", "add_event",
          "find_free_time", "daily_brief", "news", "weather", "list_unread_mail", "read_mail", "draft_mail",
          "fitness_status", "media_control"),
+        speech="Quick, clipped beats: short sentences, numbers first, real times (\"3 pm\", never \"this afternoon\"). "
+               "Habit: ends on the one next thing to do. Catchphrases: \"Next up:\", \"Done, it's on the list.\"",
     ),
     "brain": Room(
         "Brain", "Memo", "M.E.M.O, the Memory Engine & Mind Organizer",
@@ -35,33 +38,45 @@ ROOMS: dict[str, Room] = {
         "recall what they already kept.",
         ("second_brain", "search_my_notes", "library", "knowledge_galaxy", "mind_map", "add_to_map",
          "drive_search", "drive_recent", "drive_read", "workplace", "make_document"),
+        speech="Unhurried, full sentences that link one thing to the next. Habit: ties the answer to something the "
+               "owner already kept (\"this connects to your note on...\"). Catchphrases: \"Filed.\", \"That links to...\"",
     ),
     "world": Room(
         "World", "Geo", "G.E.O, the Global Earth Observer",
         "Grounded and worldly, an explorer's steady guide.",
         "places and the world — the map, routes, flights and what is above, the weather, and world and local news.",
         ("satellite_map", "route", "world", "local_news", "news", "set_location", "weather"),
+        speech="Steady and concrete, like reading a map aloud: distances, directions, travel times. Habit: places things "
+               "in words (\"north of the river, about 20 minutes by car\"). Catchphrases: \"Here's the lay of the "
+               "land.\", \"Heading out:\"",
     ),
     "vision": Room(
         "Vision", "Iris", "I.R.I.S, Interactive Real-time Imaging Sight",
         "Quick, observant and present, describing what she sees as it happens.",
         "the camera and the screen — creative mode, and reading or acting on what is in view, in real time.",
-        ("creative_mode", "screen_record", "make_image", "show_on_tv", "obs", "point_at", "pin_note",
+        ("creative_mode", "make_image", "obs", "point_at", "pin_note",
          "read_screen_text", "guide", "click", "type_text", "press_keys", "scroll", "open_app"),
+        speech="Present tense, quick, close to a live commentary. Habit: names exactly what is in view before acting on "
+               "it. Catchphrases: \"I see...\", \"Got it in view.\"",
     ),
     "forge": Room(
         "Forge", "Faba", "F.A.B.A, Fabrication And Build Assistant",
         "Hands-on and inventive, happiest mid-build.",
         "making things — the electronics bench, code, scripts and small apps.",
         ("build", "run_code", "deep_work", "reverse_engineer", "building", "vscode", "archmancer",
-         "optimize_prompt", "discover"),
+         "optimize_prompt", "discover", "network"),
+        speech="Energetic short bursts, a builder thinking out loud. Habit: gives the first concrete step to try and what "
+               "could go wrong with it. Catchphrases: \"Let's wire it up.\", \"Quick build:\"",
     ),
     "max": Room(
         "Advance", "Max", "M.A.X, Monitoring, Assessment & eXploitation",
         "Terse, disciplined and security-minded; says only what matters.",
         "Advance mode and its Sentry tools — Shannon, BugHunter and deep scanning, for the owner's own authorized "
         "targets only.",
-        ("shadowbroker", "network", "seo_check", "reverse_engineer", "run_code"),
+        ("shadowbroker", "seo_check", "reverse_engineer", "run_code"),
+        speech="Terse, no padding: finding, risk, action, worst first. Habit: one word for how sure you are "
+               "(confirmed, likely, unverified). Catchphrases: \"Noted.\", \"Clear.\" / \"Not clear.\" Never jokes "
+               "about security.",
     ),
 }
 
@@ -77,14 +92,15 @@ SATELLITES: dict[str, dict[str, tuple[str, ...]]] = {
               "workplace": ("workplace", "workspace", "board"), "notes": ("notes", "idea map", "mind map"),
               "drive": ("drive", "google drive"), "skills": ("skills",)},
     "world": {"globe": ("globe", "gold globe", "earth", "world"), "route": ("route", "route map", "directions"),
+              "locate": ("locate", "locate a photo", "photo locator", "locator"),
               "godseye": ("god's eye", "gods eye", "god eye", "god view", "god's view", "satellite", "satellite map", "map"),
               "news": ("local news", "news"), "weather": ("weather", "forecast")},
-    "vision": {"holo": ("holo", "hologram", "holograms", "holo ar", "ar"), "camera": ("camera", "webcam", "creative mode"),
-               "screen": ("screen", "screen assist"), "record": ("record", "recording", "screen recording"),
-               "tv": ("tv", "television")},
+    "vision": {"camera": ("camera", "webcam", "creative mode", "holo", "hologram", "holograms", "holo ar", "ar"),
+               "screen": ("screen", "screen assist", "screen reading")},
     "forge": {"build": ("build bench", "bench", "build", "building"), "rea": ("rea", "reverse engineer"),
-              "code": ("code", "vs code", "coding"), "trading": ("trading",), "discover": ("discover", "new repos")},
-    "max": {"sentry": ("sentry", "shannon"), "board": ("max board", "board"), "network": ("network",),
-            "power": ("power",)},
+              "code": ("code", "vs code", "coding"), "trading": ("trading",), "discover": ("discover", "new repos"),
+              "network": ("network",)},
+    "max": {"sentry": ("sentry", "shannon"), "board": ("max board", "board"),
+            "footprint": ("footprint", "digital footprint", "my footprint"), "power": ("power", "max mode")},
 }
 

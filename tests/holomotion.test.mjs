@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  THROW_MIN_SPEED, boxCorners, createRecorder, createThrowTracker, hslToRgb, latticeCoordinates, poseAt, sampleSurface,
+  EXIT_SPEED, THROW_MIN_SPEED, boxCorners, createRecorder, createThrowTracker, hslToRgb, latticeCoordinates, poseAt, sampleSurface,
   speedOf, stepBody, trilinear, wellPosition, wheelColor,
 } from "../creative/holomotion.js";
 
@@ -35,6 +35,21 @@ test("a thrown hologram falls, bounces off the walls and comes to rest on the bo
   assert.ok(hitWall, "bounced off the right edge");
   assert.ok(resting, "settled");
   assert.ok(Math.abs(body.y - BOX.bottom) < 1e-6);
+});
+
+test("a hard fling flies off the edge it hits; a gentle one bounces back", () => {
+  const fling = (vx) => {
+    let body = { x: 3.9, y: 0, z: 0, vx, vy: 0, vz: 0 };
+    for (let step = 0; step < 30 && !body.escaped; step++) body = stepBody(body, 1 / 60, BOX, EXIT_SPEED);
+    return body;
+  };
+  const hard = fling(EXIT_SPEED * 2);
+  assert.equal(hard.escaped, true);
+  assert.ok(hard.x > BOX.right, "it left through the right edge");
+  const gentle = fling(EXIT_SPEED / 2);
+  assert.ok(!gentle.escaped);
+  assert.ok(gentle.vx < 0 && gentle.x <= BOX.right, "it bounced back in");
+  assert.ok(!stepBody({ x: 3.99, y: 0, z: 0, vx: 99, vy: 0, vz: 0 }, 1 / 60, BOX).escaped, "without an exit speed nothing escapes");
 });
 
 test("surface points land on the surface, spread by area", () => {

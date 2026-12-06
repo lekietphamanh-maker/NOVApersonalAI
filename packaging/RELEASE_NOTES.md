@@ -1,3 +1,39 @@
+## New in v2.21.0
+
+**Geo: where was this photo taken?**
+- Geo → **Locate**, or say "Geo, where was this taken?". Drop, paste or pick a photo (JPG, PNG, WEBP), or send it to Nova on Telegram and then ask.
+- Geo reads the place, not the people: writing on signs, the language, landmarks, building style, road markings, which side cars drive on, street furniture, plants, terrain, climate, shop names, power lines and other infrastructure. Faces, bodies and number plates never count as evidence.
+- You get a pin, a radius and how sure: **exact**, **nearby**, **area** or **unknown**, with an evidence card for each clue. Anything under 250 m needs two different kinds of clue, otherwise Geo widens it to "nearby". The place is named from OpenStreetMap, the globe flies there and draws the confidence circle, and the result goes into Geo's notebook (the result only, never the photo).
+- Privacy: the photo is kept in memory only. GPS and camera details are removed before any model sees it, and if the photo carried GPS Nova tells you, because anyone you send the original to can read it. The vision model on this PC looks first; Claude looks only if you say yes out loud or on the pop-up, and never under the "personal" privacy setting.
+
+**Max Footprint**
+- Max → **Footprint** (with Max mode on, behind the BugHunter consent or a one-time consent with the same terms).
+- **You**: set your usernames, emails, phone numbers and domains in Settings → Footprint, then **Audit my footprint**. Nova checks 460+ sites from Sherlock's list (with the spellings people use for the same handle), breach names and dates from XposedOrNot, Gravatar and the Wayback Machine, and, for domains and IPs you tick as yours: DNS, SPF and DMARC, registration and expiry, certificates and subdomains, open ports and known vulnerabilities (Shodan InternetDB) and mail blocklists.
+- You get a graph with a 0–100 confidence per account, a timeline, a **fix-first checklist** (change this password, close Remote Desktop, renew the domain, add DMARC…) and a report in your Library.
+- **Person**: search public accounts for a name, username or email when you start it. You pick the reason first, and it is kept with the case.
+- Hard limits, in the code: public sources only; never a home address or a location; nothing watches anyone over time and nothing alerts; breach names and dates only, never leaked data; a phone number gives its country, carrier and line type only, never who owns it; a search stops and keeps nothing if the profiles point to a child. It is not a tool the brains or Roommasters can call: only you start a search. Cases stay on this PC.
+- Idea after OsintHunter (MIT); site list from Sherlock (MIT). No code from either is in Nova.
+
+**Roommasters in 3D, with their own voices**
+- The six Roommaster avatars are drawn in 3D with three.js: Dia's neural web with pulses, Memo's stardust figure that turns to follow you, Geo's dotted globe with a satellite, Iris's eye with fibres and a lid, Faba's orb with sparks and ribbons, Max's heart with atom rings. A PC without WebGL gets the flat ones.
+- Each Roommaster talks like itself now, with its own habits and phrases, and Nova cuts the generic AI filler.
+
+**Rooms tidied**
+- Screen recording is gone (see Removed below).
+- TV and Screen moved to Settings. Camera and Holo AR are one function in Iris's room.
+- Network moved from Max to Faba. Max's room shows just **Max mode on**; with it on, Sentry, the Max board and Footprint orbit Max.
+
+**Home**
+- The Nova orb no longer disappears, the rings have more room, and the sphere in a room's corner is the real Nova orb.
+- Smoother: one shared frame clock for all animations, decor capped at 60 fps, hidden animations paused, and particle counts that scale down on a slow PC.
+
+**Creative mode**
+- A **bin**: fling a hologram hard off an edge, or drop it on the bin (its lid opens as one comes near), and it is deleted.
+- The palm menu follows your fingers: touch thumb to index for anchor, middle for spin, ring for add, pinky for 3D.
+
+**Removed**
+- Screen recording: screen_record.py, its tool and registration, the ffmpeg setup step, its Skills board entry, Iris's "Record" satellite and the tests for it.
+
 ## New in v2.20.0
 
 **Living rooms: every Roommaster lives in its own world**

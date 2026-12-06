@@ -110,6 +110,8 @@ from advance_mode import AdvanceMode
 import setup_actions
 from setup_actions import SetupActions
 from workplace_actions import WorkplaceActions
+from footprint_actions import FootprintActions
+from geo_actions import GeoActions
 from satellite_actions import SatelliteActions
 from bughunter_actions import BugHunterActions
 from obsidian_actions import ObsidianActions
@@ -283,7 +285,8 @@ def _qr_data_url(url: str) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, SatelliteActions, BugHunterActions, ObsidianActions):
+class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, SatelliteActions, BugHunterActions, ObsidianActions,
+               GeoActions, FootprintActions):
     def __init__(self, root: tk.Tk, startup: dict[str, Any] | None = None) -> None:
         startup = startup or {}
         self.root = root
@@ -337,7 +340,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
             ask=self._ask_from_telegram, transcribe=self.voice_transcribe,
             load=lambda: dict(self.settings.get("telegram") or {}), save=lambda data: self._save_setting("telegram", data),
             status=lambda text: self._update(telegram=self._telegram_state(text)),
-            relay=cloud_relay.load, check_in=self._relay_check_in, on_away=self._relay_report)
+            relay=cloud_relay.load, check_in=self._relay_check_in, on_away=self._relay_report,
+            on_photo=self._telegram_photo)
         self.relay_delivered: set[str] = set()  # reminders the cloud relay sent while the PC was off: not said again
         self.discover = discovery.Discover(_data_dir() / "discover.json", token=discovery.stored_token)
         self.discover_items: list[dict[str, Any]] = []
@@ -362,9 +366,6 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.agent.shadowbroker = self._shadowbroker_tool
         self.agent.route = self._route_tool
         self.agent.optimize = self._optimize_prompt
-        import screen_record
-        self.recorder = screen_record.Recorder(_data_dir())
-        self.agent.recorder = self.recorder
         self.agent.make_image = self._make_image
         self.docker_apps = separate_apps.Docker()
         self.companions = companion_apps.Compose(_data_dir() / "apps", separate_apps.docker_path)
@@ -383,6 +384,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         self.agent.network = self.network_panel.answer
         self.agent.advance = self._set_advance
         self.agent.open_room = self._open_room
+        self.agent.locate_photo = self.locate_photo  # "Geo, where was this taken?"
         self.agent.close_creative = lambda: self.ui.emit({"type": "close_creative"})  # turn the camera off by voice
         self.agent.obs_password = str(self.settings.get("obs_password") or "")
         self.agent.web = self.web
@@ -526,7 +528,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
                          "keep_running": self.settings.get("keep_running", True),
                          "mini_orb": self.settings.get("mini_orb", True),
                          "soul": self.settings.get("soul", agent_module.DEFAULT_SOUL),
-                         "node_path": self.settings.get("node_path", ""), **self._advance_settings()},
+                         "node_path": self.settings.get("node_path", ""), "footprint": self._footprint_ids(),
+                         **self._advance_settings()},
             "brief": None,
             "brief_loading": False,
             "notes": self._notes_state(),
@@ -661,8 +664,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         show = False
         if self.settings.get("mini_orb", True):
             hwnd, title, full_screen = mini_orb.foreground()
-            show = (hwnd is not None and hwnd != self.window_hwnd and not full_screen
-                    and not title.startswith("Nova · Creative"))
+            show = hwnd is not None and hwnd != self.window_hwnd and not full_screen and not mini_orb.is_nova_window(title)
         accent = ACCENT_RGB.get(self.state["settings"].get("accent", "gold"), ACCENT_RGB["gold"])
         return mini_orb.mode_for(self.state, acting), self.mic_level, accent, show
 
@@ -816,7 +818,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
 
     # ---------- actions from the page ----------
 
-    ACTIONS = {"bughunter_state", "bughunter_install", "bughunter_remove", "bughunter_hackerone", "obsidian_state", "obsidian_install", "obsidian_remove", "galaxy_theme", "galaxy_open_note", "satellite_state", "satellite_pack", "god_flights", "god_satellites", "satellite_find", "send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
+    ACTIONS = {"locate_photo", "footprint_state", "footprint_ids", "footprint_self", "footprint_person", "footprint_case", "footprint_delete", "bughunter_state", "bughunter_install", "bughunter_remove", "bughunter_hackerone", "obsidian_state", "obsidian_install", "obsidian_remove", "galaxy_theme", "galaxy_open_note", "satellite_state", "satellite_pack", "god_flights", "god_satellites", "satellite_find", "send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
                "creative", "notes_save", "notes_load", "notes_new", "notes_delete", "map_expand", "read_screen", "audio_devices", "audio_save", "test_mic", "test_speaker",
                "test_voice", "install_whisper", "whisper_save", "install_vietnamese_voice", "location_city", "location_device", "location_forget", "open_photos", "second_brain", "second_brain_settings", "second_brain_now", "second_brain_ingest", "open_vault", "pc_sync", "wiki_here", "claude", "claude_settings", "telegram", "telegram_token", "telegram_token_forget", "telegram_unpair", "telegram_relay", "update_check", "update_auto", "update_install", "update_rollback", "discover_refresh", "discover_add", "discover_skip", "discover_settings", "discover_install_skill", "discover_drop_skill", "reverse_toggle", "free_cloud_settings", "free_cloud_signin", "brain_choose", "privacy", "downloads", "hotkey", "media", "tv_allow", "tv_show", "tv_clear", "tv_forget", "screens_info", "holokeys_settings", "approve", "set_model", "pull_model", "pull_vision", "settings", "brief", "brief_refresh",
                "open_url", "cancel_timer", "forget_fact",
@@ -878,6 +880,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         """Whoever speaks next speaks in its own voice: the Roommaster's, or Nova's own (room_id None)."""
         self.voice.agent_voice = self._neural_voice_of(room_id)
         self.voice.room_voice = self._natural_voice_of(room_id)
+        self.voice.room_delivery = roommasters.DELIVERY.get(room_id or "", (1.0, 1.0))
 
     def _neural_voice_of(self, room_id: str | None) -> str:
         return str((self.settings.get("agent_voices") or {}).get(room_id or "", ""))
@@ -970,7 +973,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildingActions, Sa
         elif kind == "link_post" and event.get("say") and self.state["switches"]["speak"]:
             helper = event.get("id")
             self.voice.say(str(event["say"]), natural=self._natural_voice_of(helper) or "",
-                           neural=self._neural_voice_of(helper))
+                           neural=self._neural_voice_of(helper), delivery=roommasters.DELIVERY.get(helper, (1.0, 1.0)))
         if kind in ("link_start", "link_end"):
             link = self.agent.active_link if kind == "link_start" else None
             self._update(link={"lead": link.lead, "helpers": list(link.helpers)} if link else None)

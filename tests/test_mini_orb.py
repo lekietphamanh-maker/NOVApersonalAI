@@ -38,6 +38,12 @@ class MiniOrbDrawingTests(unittest.TestCase):
         self.assertEqual(mini_orb.mode_for({**base, "busy": True, "speaking": True}, acting=False), "speak")
         self.assertEqual(mini_orb.mode_for({**base, "busy": True}, acting=True), "act")
 
+    def test_it_stays_off_novas_own_windows(self) -> None:
+        for title in ("Nova", "Nova · Trading", "Nova · Creative mode"):
+            self.assertTrue(mini_orb.is_nova_window(title), title)
+        for title in ("Novak's notes - Word", "Supernova - YouTube", ""):
+            self.assertFalse(mini_orb.is_nova_window(title), title)
+
 
 @unittest.skipUnless(sys.platform == "win32", "needs a Windows desktop")
 class MiniOrbWindowTests(unittest.TestCase):

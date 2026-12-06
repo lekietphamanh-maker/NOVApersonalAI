@@ -7,10 +7,39 @@ const PALM_POINTS = [0, 5, 9, 13, 17];   // wrist and the four knuckles
 const FINGERS = [[8, 6], [12, 10], [16, 14], [20, 18]];  // tip and middle joint of each finger
 const REACHED = 1.2;                     // a finger is straight when its tip is this much farther from the wrist than its joint
 const LIFT = 0.65;                       // an anchored hologram floats this many palm lengths above the palm, toward the fingers
+const TOUCH = 0.3;                       // thumb tip within this many palm sizes of a fingertip: they touch
+// The palm menu lives on the fingers of the hand that opened it: touch the thumb to a finger to pick its item.
+// (Taking a hologram apart stays on two quick pinches, the E key and "Nova, take it apart".)
 export const PALM_MENU = [
-  { id: "anchor", label: "ANCHOR" }, { id: "spin", label: "SPIN" }, { id: "explode", label: "APART" },
-  { id: "add", label: "ADD" }, { id: "window", label: "3D" },
+  { id: "anchor", label: "ANCHOR", finger: HAND.INDEX_TIP }, { id: "spin", label: "SPIN", finger: 12 },
+  { id: "add", label: "ADD", finger: 16 }, { id: "window", label: "3D", finger: 20 },
 ];
+
+/** Which palm-menu item the thumb is touching on this hand: the nearest fingertip within TOUCH, else null. */
+export function touchedItem(landmarks) {
+  const thumb = landmarks[HAND.THUMB_TIP], size = Math.max(1e-6, palmSize(landmarks));
+  let best = null, bestGap = TOUCH;
+  for (const item of PALM_MENU) {
+    const gap = distance(thumb, landmarks[item.finger]) / size;
+    if (gap < bestGap) { best = item.id; bestGap = gap; }
+  }
+  return best;
+}
+
+/** Fires an item once per touch: after it is seen `frames` frames running, and again only after the thumb lets go. */
+export function createFingerPicker({ frames = 2 } = {}) {
+  let current = null, seen = 0, fired = false;
+  return {
+    update(id) {
+      if (id !== current) { current = id; seen = 0; fired = false; }
+      if (!id) return null;
+      seen += 1;
+      if (fired || seen < frames) return null;
+      fired = true;
+      return id;
+    },
+  };
+}
 
 /** All four fingers straight and the thumb away from the index tip: an open hand, not a pinch or a fist. */
 export function isOpenPalm(landmarks) {

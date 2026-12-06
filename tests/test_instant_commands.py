@@ -82,7 +82,9 @@ class RoomCommandTests(unittest.TestCase):
         self.assertEqual(self._satellite("hey geo open the route"), ("world", "route"))
         self.assertEqual(self._satellite("Geo, God's Eye"), ("world", "godseye"))
         self.assertEqual(self._satellite("Memo show me the library"), ("brain", "library"))
-        self.assertEqual(self._satellite("Iris holo"), ("vision", "holo"))
+        self.assertEqual(self._satellite("Iris holo"), ("vision", "camera"))
+        self.assertEqual(self._satellite("Iris screen"), ("vision", "screen"))
+        self.assertEqual(self._satellite("Faba network"), ("forge", "network"))
         self.assertEqual(self._satellite("Max sentry"), ("max", "sentry"))
 
     def test_unknown_satellite_is_not_an_instant_command(self) -> None:

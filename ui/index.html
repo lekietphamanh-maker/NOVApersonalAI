@@ -182,6 +182,7 @@
 <section id="trading" class="world lab lab-trading" hidden aria-label="Trading"></section>
 
 <section id="network" class="world lab lab-network" hidden aria-label="Network"></section>
+<section id="footprint" class="world lab lab-footprint" hidden aria-label="Footprint"></section>
 
 <section id="workplace" class="workplace" hidden aria-label="Workplace">
   <header class="wp-bar">
@@ -940,6 +941,20 @@
       <input id="owner-name" class="field" maxlength="40" placeholder="Your name (optional)" autocomplete="off">
       <label class="field-label" for="nova-soul">Nova's soul — how she is (you can edit this; it shapes how she talks to you)</label>
       <textarea id="nova-soul" class="field" rows="4" maxlength="600" placeholder="Loves space, good music and clever code. Laughs easily and teases gently."></textarea>
+      <h3>Footprint (Max)</h3>
+      <div id="footprint-ids">
+        <p class="muted small">Yours only: what Max → Footprint audits. One per line. Kept on this PC.</p>
+        <label class="field-label" for="footprint-usernames">Your usernames</label>
+        <textarea id="footprint-usernames" class="field" rows="2" placeholder="yourhandle" spellcheck="false"></textarea>
+        <label class="field-label" for="footprint-emails">Your emails</label>
+        <textarea id="footprint-emails" class="field" rows="2" placeholder="you@example.com" spellcheck="false"></textarea>
+        <label class="field-label" for="footprint-phones">Your phone numbers</label>
+        <textarea id="footprint-phones" class="field" rows="1" placeholder="+1 555 123 4567" spellcheck="false"></textarea>
+        <label class="field-label" for="footprint-domains">Your domains and IPs</label>
+        <textarea id="footprint-domains" class="field" rows="2" placeholder="example.com" spellcheck="false"></textarea>
+        <label class="row"><input type="checkbox" id="footprint-authorized"> I own these domains and IPs, or I'm authorized to check them</label>
+        <div class="row"><button class="box" id="footprint-save">Save</button></div>
+      </div>
       <h3>Location</h3>
       <p class="muted small" id="location-info"></p>
       <div class="row"><input id="location-city" class="field" maxlength="80" placeholder="Your city, e.g. Da Nang or Sydney, Australia" autocomplete="off">
@@ -977,6 +992,15 @@
       <h3>What Nova remembers</h3>
       <p class="muted small"><span>Say “Hey Nova, remember …” to add, “forget …” to remove.</span> <span id="facts-where">Kept on this PC only.</span></p>
       <ul id="facts" class="memory-list"></ul>
+    </div>
+    <div class="card" id="screen-tv-card">
+      <h3>Screen &amp; TV</h3>
+      <p class="muted small">Screen assist reads your screen or a file and can point, pin notes and act on it. The TV shows Nova's replies and photos.</p>
+      <div class="row wrap">
+        <button class="box on" id="set-screen" type="button">Screen assist</button>
+        <button class="box" id="set-tv-ask" type="button">What can you show on my TV?</button>
+        <button class="box" id="set-tv-setup" type="button">Set up a TV</button>
+      </div>
     </div>
     <div class="card">
       <h3>Look</h3>

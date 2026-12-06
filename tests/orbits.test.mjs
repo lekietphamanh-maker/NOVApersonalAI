@@ -3,7 +3,7 @@
 // module only reads the core's box and draws beside it, so the test stubs just the DOM and a 2D context.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { orbitPoint, createOrbits, orbRadius, ringGeometry } from "../ui/orbits.js";
+import { orbitPoint, createOrbits, orbRadius, orbScale, ringGeometry } from "../ui/orbits.js";
 
 globalThis.performance ??= { now: () => 0 };
 let rafCb = null;
@@ -14,7 +14,7 @@ globalThis.devicePixelRatio = 1;
 
 function makeContext() {
   return { setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {},
-    beginPath() {}, ellipse() {}, stroke() {}, arc() {}, fill() {}, strokeStyle: "", fillStyle: "", lineWidth: 0 };
+    beginPath() {}, ellipse() {}, stroke() {}, arc() {}, fill() {}, createRadialGradient: () => ({ addColorStop() {} }), strokeStyle: "", fillStyle: "", lineWidth: 0 };
 }
 function makeEl(tag) {
   const el = { tag, className: "", type: "", innerHTML: "", children: [], listeners: {},
@@ -73,27 +73,29 @@ test("setActive marks the layer so the dots grow and brighten when Nova wakes", 
   assert.ok(layer.classList.toggles.some(([name, on]) => name === "active" && !on));
 });
 
-test("every ring keeps its nearest point well clear of the orb on common window sizes", () => {
-  for (const [width, height] of [[1280, 720], [1920, 1080], [900, 600], [700, 520]]) {
-    const radius = orbRadius(width, height);
+test("six rings keep a clear gap from each other and from the orb on common window sizes", () => {
+  for (const [width, height] of [[1280, 720], [1920, 1080], [1400, 800], [900, 600], [700, 520]]) {
+    const spaceX = width / 2 - 44, spaceY = height / 2 - 70;
+    const scale = orbScale(width, height, 6, spaceY);
+    const radius = orbRadius(width * scale, height * scale);
+    let previous = null;
     for (let index = 0; index < 6; index++) {
-      const { rx, ry } = ringGeometry(index, 6, radius, width / 2 - 44, height / 2 - 44);
-      assert.ok(Math.min(rx, ry) >= radius * 1.4, `${width}x${height} ring ${index}: ${Math.min(rx, ry)} vs orb ${radius}`);
+      const ring = ringGeometry(index, 6, radius, spaceX, spaceY);
+      assert.ok(Math.min(ring.rx, ring.ry) >= radius * 1.5, `${width}x${height} ring ${index} touches the orb`);
+      if (previous) {
+        assert.ok(ring.ry - previous.ry > 23.99 && ring.rx - previous.rx > 23.99, `${width}x${height} rings ${index - 1}/${index} bunch up`);
+        assert.equal(ring.tilt, previous.tilt, "one shared tilt, so nested rings never cross");
+      }
+      previous = ring;
     }
+    if (scale > 0.55) assert.ok(previous.ry <= spaceY + 0.5, `${width}x${height}: the outer ring leaves the window`);
   }
 });
 
-test("rings grow outward and stay inside the space they are given", () => {
-  const radius = 140;
-  let previous = 0;
-  for (let index = 0; index < 6; index++) {
-    const { rx, ry } = ringGeometry(index, 6, radius, 2000, 2000);
-    assert.ok(ry > previous);
-    previous = ry;
-    assert.ok(rx > ry);
-  }
-  const squeezed = ringGeometry(5, 6, radius, 330, 250);  // little space: the outer ring takes what there is
-  assert.ok(squeezed.rx <= 330 && squeezed.ry <= 250);
-  const inner = ringGeometry(0, 6, radius, 330, 250);
-  assert.ok(squeezed.ry - inner.ry > 20, "rings stay apart even when squeezed");
+test("a short window shrinks the orb instead of squeezing the rings together", () => {
+  assert.equal(orbScale(1920, 1000, 6, 430), 1);
+  const scale = orbScale(1400, 572, 6, 278);
+  assert.ok(scale < 1 && scale >= 0.55);
+  const radius = orbRadius(1400 * scale, 572 * scale);
+  assert.ok(radius * 1.55 + 5 * 24 <= 278);
 });

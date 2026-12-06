@@ -185,3 +185,30 @@
   .shannon-spots { width: auto; right: 16px; bottom: auto; max-height: 26%; top: 60px; }
   .lab-shannon .rea-bottom { left: 16px; }
 }
+
+/* Max → Footprint */
+.lab-footprint { --fp: 255, 59, 92; }
+.footprint-body { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 18px; padding: 12px 22px 22px; min-height: 0;
+  overflow: hidden; flex: 1; }
+.footprint-side { padding-bottom: 120px; }  /* clear of the docked room in the corner */
+.footprint-side, .footprint-main { display: grid; grid-auto-rows: max-content; gap: 12px; overflow-y: auto; min-height: 0; }
+.footprint-box { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(var(--fp), 0.35); background: rgba(var(--fp), 0.04); }
+.footprint-box h3, .footprint-section h3 { margin: 0; font: 600 11px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase;
+  color: rgb(var(--fp)); }
+.footprint-status { margin: 0; color: #fff; font: 500 14px/1.5 var(--sans); }
+.footprint-note { margin: 0; padding: 8px 10px; border-left: 3px solid var(--warn); background: rgba(255, 181, 71, 0.07); }
+.footprint-result { display: grid; gap: 14px; }
+.footprint-graph { margin: 0; max-width: 560px; border: 1px solid var(--line-strong); background: rgba(4, 6, 8, 0.7); }
+.footprint-section ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.footprint-section li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.footprint-fix { flex-direction: column; padding: 8px 10px; border-left: 3px solid var(--line-strong); }
+.footprint-fix.high { border-color: rgb(var(--fp)); }
+.footprint-fix.medium { border-color: var(--warn); }
+.footprint-score { min-width: 34px; padding: 2px 6px; text-align: center; font: 600 11px/1.4 var(--mono); border: 1px solid; }
+.footprint-score.high { color: #a3f7bf; } .footprint-score.medium { color: var(--warn); } .footprint-score.low { color: var(--muted); }
+.footprint-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.footprint-cases li { display: flex; gap: 6px; align-items: stretch; }
+.footprint-case { flex: 1; display: grid; gap: 2px; text-align: left; padding: 6px 8px; color: var(--text); cursor: pointer;
+  background: transparent; border: 1px solid var(--line); }
+.footprint-case:hover, .footprint-case:focus-visible { border-color: rgb(var(--fp)); }
+@media (max-width: 760px) { .footprint-body { grid-template-columns: 1fr; overflow-y: auto; } }
