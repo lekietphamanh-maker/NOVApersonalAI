@@ -17,6 +17,7 @@ import creative_mode
 import gmail_tools
 import piper_voice
 import web_search
+import agent as agent_module
 from agent import Agent
 from memory import Memory
 from tools import execute_tool
@@ -158,6 +159,23 @@ class AgentToolTests(unittest.TestCase):
         self.assertNotIn("creative_mode", offered[0])
         self.assertIn("creative_mode", offered[1])
         self.assertNotIn("ask_claude", offered[1])
+
+    def test_the_local_brain_is_reminded_of_its_rules_in_a_long_chat_and_memory_is_not(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            memory = Memory(Path(folder) / "m.sqlite3")
+            agent = Agent(model="test", memory=memory)
+            sent: list = []
+            agent._chat = lambda messages, _tools: sent.append(messages) or {"message": {"role": "assistant", "content": "ok"}}
+            for turn in range(6):
+                agent.ask(f"question {turn}", lambda *_: False)
+            saved = memory.recent_messages(limit=24)
+        last_user = [[m["content"] for m in messages if m["role"] == "user"][-1] for messages in sent]
+        reminded = [agent_module.RULES_REMINDER in text for text in last_user]
+        self.assertEqual(reminded, [False] * 4 + [True] * 2, "from the fifth question on")
+        earlier_turns = [m["content"] for m in sent[-1] if m["role"] == "user"][:-1]
+        self.assertFalse(any(agent_module.RULES_REMINDER in text for text in earlier_turns), "only the newest")
+        self.assertFalse(any(agent_module.RULES_REMINDER in m["content"] for m in saved),
+                         "memory keeps what the owner said")
 
 
 class FakeGmail:

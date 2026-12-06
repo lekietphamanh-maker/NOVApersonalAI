@@ -82,6 +82,67 @@ class CreativePageTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_the_pen_writes_casts_a_drawn_circle_and_morphs(self) -> None:
+        import math
+
+        from playwright.sync_api import sync_playwright
+
+        server = creative_mode.CreativeServer()
+        self.addCleanup(server.stop)
+        url = server.start()
+        path = os.environ.get("NOVA_BROWSER") or (None if sys.platform == "win32" else "/opt/pw-browsers/chromium")
+        with sync_playwright() as playwright:
+            options = {"headless": True, "args": GL_ARGS + CAMERA_ARGS}
+            browser = (playwright.chromium.launch(executable_path=path, **options) if path
+                       else playwright.chromium.launch(channel="msedge", **options))
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 720})
+                errors: list[str] = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.set_default_timeout(60000)
+                page.route("**/vendor/models/**", lambda route: route.abort())
+                page.goto(url)
+                page.wait_for_function("window.creative && window.creative.objects.length === 1")
+                pen = lambda: page.evaluate("window.creative.pen")  # noqa: E731
+
+                def draw(points: list[tuple[float, float]]) -> None:
+                    page.mouse.move(*points[0])
+                    page.mouse.down()
+                    for point in points[1:]:
+                        page.mouse.move(*point)
+                    page.mouse.up()
+
+                server.send({"action": "pen"})
+                page.wait_for_function("window.creative.pen.on")
+                self.assertIn("on", page.get_attribute("#pen", "class") or "")
+                # a circle round (500, 380), started at the right and drawn clockwise
+                draw([(500 + 110 * math.cos(i / 40 * math.tau), 380 + 110 * math.sin(i / 40 * math.tau)) for i in range(41)])
+                self.assertEqual(pen(), {"on": True, "strokes": 1, "sigil": "sphere"}, "it waits for a fist")
+                self.assertEqual(page.evaluate("window.creative.objects.length"), 1, "writing grabs nothing")
+                page.keyboard.press("Enter")
+                self.assertEqual(pen(), {"on": True, "strokes": 0, "sigil": None}, "the drawn circle became the hologram")
+                self.assertEqual(page.evaluate("[window.creative.objects.length, window.creative.objects[1].name]"), [2, "sphere"])
+                where = page.evaluate("""(() => { const v = window.creative.objects[1].position.clone();
+                    v.project(window.creative.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()""")
+                self.assertLess(math.dist(where, (500, 380)), 25, "it stands where it was drawn")
+
+                draw([(200 + step * 20, 600) for step in range(15)])  # a line is writing, not a sigil
+                self.assertEqual(pen(), {"on": True, "strokes": 1, "sigil": None})
+                page.keyboard.press("Backspace")
+                self.assertEqual(pen()["strokes"], 0, "Backspace takes the stroke back")
+                draw([(200 + step * 20, 600) for step in range(15)])
+                server.send({"action": "erase"})
+                page.wait_for_function("window.creative.pen.strokes === 0")
+
+                page.evaluate("window.creative.morphObject(window.creative.objects[1], 'cone')")
+                self.assertEqual(page.evaluate("[window.creative.objects[1].name, window.creative.objects[1].children.length]"),
+                                 ["cone", 1])
+                server.send({"action": "pen", "on": False})
+                page.wait_for_function("!window.creative.pen.on")
+                self.assertEqual(errors, [])
+            finally:
+                browser.close()
+
     def test_holograms_throw_turn_to_particles_reshape_recolour_and_loop(self) -> None:
         from playwright.sync_api import sync_playwright
 

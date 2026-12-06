@@ -11,7 +11,7 @@
   :root { --accent-rgb: 255, 176, 64; --accent: rgb(var(--accent-rgb)); --text: #e9eef2; --dim: #b4bec7; --muted: #74818d;
     --mono: "JetBrains Mono", Consolas, ui-monospace, monospace; --line: rgba(255, 255, 255, 0.22); }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); font: 13px/1.5 "Segoe UI", system-ui, sans-serif; }
-  #camera, #lens, #scene, #occlude, #hud { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #camera, #lens, #scene, #occlude, #ink, #hud { position: fixed; inset: 0; width: 100%; height: 100%; }
   /* Your hand, cut out of the camera picture and laid over the holograms, so a hand in front hides what is behind it.
      Same dimming as the camera, so it matches the picture under it. */
   #occlude { pointer-events: none; filter: saturate(0.6) brightness(0.62) contrast(1.12); }
@@ -37,7 +37,7 @@
   #tint { position: fixed; inset: 0; pointer-events: none;
     background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.65) 100%),
                 repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px); }
-  #hud { pointer-events: none; }
+  #hud, #ink { pointer-events: none; }
   /* HUD frame corners */
   .corner { position: fixed; width: 26px; height: 26px; border: 2px solid rgba(var(--accent-rgb), 0.7); pointer-events: none; }
   .corner.tl { top: 10px; left: 10px; border-right: 0; border-bottom: 0; } .corner.tr { top: 10px; right: 10px; border-left: 0; border-bottom: 0; }
@@ -106,6 +106,7 @@
 <div id="tint"></div>
 <canvas id="scene"></canvas>
 <canvas id="occlude"></canvas>
+<canvas id="ink"></canvas>
 <canvas id="hud"></canvas>
 <div id="holo-tip" hidden>HOLO AR · open your palm and the hologram stands on it · hold the palm still for its menu,
   touch an item with your other hand · say "Iris, spin it" or "anchor it to the cup"</div>
@@ -129,6 +130,7 @@
   <button id="occlusion" class="on" title="Your hand hides holograms behind it (O)">Hand in front</button>
   <button id="edit" title="Reshape the hologram from its corners, pick its colour, turn it with a fist (G)">Edit</button>
   <button id="record" title="Record: grab a hologram and move it; let go and it repeats the path (R)">Record path</button>
+  <button id="pen" title="Pen: pinch to write on the screen; draw a circle, square or triangle and make a fist to cast it as a hologram (P)">Pen</button>
   <button id="clear">Clear</button>
   <button id="objects" class="on" title="Name and track objects you show the camera">Objects</button>
   <span class="gap"></span>
@@ -176,6 +178,11 @@
   a knot; <b>open your hand</b> and it comes back.<br>
   <b>Edit</b> (G): pinch a corner handle to reshape the hologram, pinch the colour wheel on the left to recolour it,
   make a fist and move it to turn it.<br>
+  <b>Pen</b> (P): pinch and move to write on the screen. Draw a <b>circle, square or triangle</b> in one stroke and
+  <b>make a fist</b> (or press Enter) to cast it: a sphere, cube or cone appears where you drew it, at its size.
+  Backspace takes back the last stroke; Clear wipes it all.<br>
+  <b>Morph</b>: hold a hologram with one hand and show <b>1 to 4 fingers</b> with the other: 1 cylinder, 2 ring,
+  3 cone, 4 cube.<br>
   <b>Record path</b> (R): grab a hologram and move it; let go and it repeats the move on a loop. Grab it to stop.<br>
   <b>Move your head</b>: with <b>3D: Window</b> (H) the screen is a window and the holograms sit behind it; lean in,
   step aside or look from below and they move like real things. Sit as usual for the first seconds: Nova learns your distance.<br>

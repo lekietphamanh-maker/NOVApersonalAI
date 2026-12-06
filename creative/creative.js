@@ -17,6 +17,8 @@ import { createDistanceBaseline, eyeFromHead, screenHalfSize, windowFrustum } fr
 import { PALM_MENU, createFingerPicker, createPalmHold, handSilhouette, isFist, isOpenPalm, objectAnchor, palmAnchor, palmCenter,
   touchedItem } from "./holoar.js";
 import { createHoloTools } from "./holotools.js";
+import { MORPHS, bounds, createInk, createSteadyCount, raisedFingers, recognize } from "./airpen.js";
+import { detachCloud } from "./particles.js";
 
 // Holograms take Nova's color, passed as #accent=r, g, b; gold by default.
 const ACCENT_RGB = (() => {
@@ -364,6 +366,93 @@ function swipeToSpin(pointer, dt) {
   pointer.lastTip = { ...tip };
 }
 
+// ---------- air pen, air sigils and finger-count morphs ----------
+// Pen (P): a pinch writes on the screen instead of grabbing. A circle, square or triangle drawn as one stroke waits
+// for a fist (or Enter) and becomes a sphere, cube or cone where it was drawn, at its size.
+const ink = createInk(document.getElementById("ink"), ACCENT_RGB);
+const pen = { on: false, sigil: null };   // sigil: the last stroke, when it is a shape: {stroke, shape, box, at}
+const SIGIL_WAIT_MS = 8000;               // a drawn shape waits this long for its fist
+const TINY_STROKE_PX = 24;                // a fist closing can brush the thumb past the index: not a stroke
+const CAST_SIZES = { sphere: 1.9, cube: 1.4, cone: 1.6 };  // each shape's size at scale 1, in world units
+
+function setPen(on) {
+  pen.on = on;
+  if (on && handMusic.on) setHandMusic(false);  // both use the pinch
+  for (const pointer of pointers.values()) if (on && pointer.grab) endGrab(pointer);
+  document.getElementById("pen").classList.toggle("on", on);
+  setStatus(on ? "Pen on: pinch to write. Draw a circle, square or triangle, then make a fist to cast it." : "Pen off.");
+}
+
+function penUp(key) {
+  const stroke = ink.end(key);
+  if (!stroke) return;
+  const box = bounds(stroke);
+  if (Math.max(box.width, box.height) < TINY_STROKE_PX) { ink.remove(stroke); return; }
+  const sigil = recognize(stroke);
+  pen.sigil = sigil ? { stroke, shape: sigil.shape, box, at: performance.now() } : null;
+}
+
+function castSigil() {
+  const sigil = pen.sigil;
+  if (!sigil) return false;
+  pen.sigil = null;
+  ink.remove(sigil.stroke);
+  const object = addShape(sigil.shape);
+  const centre = screenToWorld({ x: sigil.box.cx, y: sigil.box.cy }, 0);
+  const edge = screenToWorld({ x: sigil.box.cx + Math.max(sigil.box.width, sigil.box.height) / 2, y: sigil.box.cy }, 0);
+  object.position.copy(centre);
+  object.scale.setScalar(THREE.MathUtils.clamp((2 * centre.distanceTo(edge)) / CAST_SIZES[sigil.shape], 0.3, 4));
+  return true;
+}
+
+function erase() { ink.clear(); pen.sigil = null; }
+
+function updatePen(now) {
+  if (pen.sigil && now - pen.sigil.at > SIGIL_WAIT_MS) pen.sigil = null;  // the drawing stays; it just won't cast
+  if (!pen.sigil) return;
+  const fist = trackedHands().find(([, pointer]) => isFist(pointer.landmarks));
+  if (!fist) return;
+  const brushed = ink.end(fist[0]);  // a fist starting a pinch on its way closed
+  if (brushed) ink.remove(brushed);
+  castSigil();
+}
+
+/** Show a stroke's shape and what casting it makes, beside it. */
+function drawSigilHint(now) {
+  if (!pen.sigil) return;
+  const { box, shape, at } = pen.sigil;
+  hudContext.globalAlpha = Math.min(1, (SIGIL_WAIT_MS - (now - at)) / 1000);
+  hudContext.fillStyle = `rgba(${ACCENT_RGB}, 0.95)`;
+  hudContext.font = "600 12px Segoe UI, system-ui, sans-serif";
+  hudContext.fillText(`${shape.toUpperCase()} · MAKE A FIST TO CAST`, box.x, box.y - 10);
+  hudContext.globalAlpha = 1;
+}
+
+// While one hand holds a hologram, the other hand's fingers morph it: 1 cylinder, 2 ring, 3 cone, 4 box. A fist and an
+// open palm already mean something (the particle well, the palm menu), so 0 and 5 change nothing.
+const morphCount = createSteadyCount();
+
+function morphObject(object, kind) {
+  detachCloud(object);
+  for (const part of [...object.children]) object.remove(part);
+  const part = hologramMesh(SHAPES[kind]());
+  Object.assign(part.userData, { home: part.position.clone(), direction: new THREE.Vector3(0, 0, 1) });
+  object.add(part);
+  object.name = kind;
+  Object.assign(object.userData, { explode: 0, explodeTarget: 0 });
+  holoTools.syncLook(object);
+}
+
+function updateMorph() {
+  const hands = trackedHands();
+  const lead = hands.find(([, pointer]) => pointer.grab && !pointer.grab.special && !pointer.grab.object.userData.pair);
+  const tool = lead && hands.find(([key, pointer]) => key !== lead[0] && !pointer.grab && !pointer.pinching);
+  if (!tool || holoTools.state.edit) { morphCount.reset(); return; }
+  const kind = MORPHS[morphCount.update(raisedFingers(tool[1].landmarks))];
+  const object = lead[1].grab.object;
+  if (kind && object.name !== kind) morphObject(object, kind);
+}
+
 // ---------- mouse fallback ----------
 const mouse = { point: { x: 0, y: 0 }, pinching: false, palm: 1, roll: 0, grab: null };
 pointers.set("mouse", mouse);
@@ -371,11 +460,16 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   mouse.point = { x: event.clientX, y: event.clientY };
   if (clickOrb(mouse.point) || clickPalmMenu(mouse.point)) return;
   mouse.pinching = true;
-  startGrab(mouse);
+  if (pen.on) ink.begin("mouse", mouse.point);
+  else startGrab(mouse);
 });
-addEventListener("pointermove", (event) => { mouse.point = { x: event.clientX, y: event.clientY }; });
+addEventListener("pointermove", (event) => {
+  mouse.point = { x: event.clientX, y: event.clientY };
+  ink.extend("mouse", mouse.point);  // only while the mouse is writing
+});
 addEventListener("pointerup", () => {
   if (!mouse.pinching) return;
+  if (ink.drawing("mouse")) { mouse.pinching = false; penUp("mouse"); return; }
   applyGrabs();  // a fling and its release can land between two frames: follow the pointer first, or a throw reads as still
   mouse.pinching = false;
   endGrab(mouse);
@@ -478,8 +572,12 @@ function track(now, dt) {
     const wasPinching = pointer.pinching;
     pointer.pinching = isPinching(pointer.landmarks, wasPinching);
     pointers.set(key, pointer);
-    // While Hand Music is on, a pinch plays notes instead of grabbing holograms.
-    if (!handMusic.on) {
+    // While Hand Music is on, a pinch plays notes instead of grabbing holograms; with the pen on, it writes.
+    if (pen.on) {
+      if (pointer.pinching && !wasPinching) ink.begin(key, pointer.point);
+      else if (pointer.pinching) ink.extend(key, pointer.point);
+      else if (wasPinching) penUp(key);
+    } else if (!handMusic.on) {
       const pickingFromMenu = holoAr.menu.open && holoAr.menu.hand === key;  // its pinch picks ANCHOR, not a hologram
       if (pointer.pinching && !wasPinching && !pickingFromMenu) startGrab(pointer);
       if (!pointer.pinching && wasPinching) endGrab(pointer);
@@ -487,7 +585,7 @@ function track(now, dt) {
     }
   });
   for (const [key, pointer] of pointers) {
-    if (!seen.has(key)) { endGrab(pointer); pointers.delete(key); } // hand left the picture
+    if (!seen.has(key)) { penUp(key); endGrab(pointer); pointers.delete(key); } // hand left the picture
   }
   if (objectDetector && detectObjects && frameCount % 2 === 1) trackObjects(now, videoSize);
   if (faceLandmarker && frameCount++ % 3 === 0) {
@@ -1239,6 +1337,7 @@ function drawHud(now) {
   drawHandMusicZones();
   drawPalmMenu(now);
   holoTools.draw(hudContext, now, pointers);
+  drawSigilHint(now);
   hudContext.lineWidth = 2;
   for (const [key, pointer] of pointers) {
     if (key === "mouse" || !pointer.screen) continue;
@@ -1300,6 +1399,8 @@ function frame(now) {
   drawOcclusion();
   updateOrb(now, dt);
   updatePalmMenu(now);
+  updatePen(now);
+  updateMorph();
   drawHud(now);
   if (objectDetector) reportSeen(now);
   if (frameCount % 15 === 0 && window.creative.tracking) {
@@ -1313,8 +1414,9 @@ function resize() {
   view.width = innerWidth;
   view.height = innerHeight;
   renderer.setSize(view.width, view.height);
-  hud.width = occluder.width = view.width;
-  hud.height = occluder.height = view.height;
+  hud.width = occluder.width = ink.canvas.width = view.width;
+  hud.height = occluder.height = ink.canvas.height = view.height;
+  ink.redraw();
   camera.aspect = view.width / view.height;
   camera.updateProjectionMatrix();
   lensRenderer.resize(view.width, view.height);
@@ -1328,7 +1430,10 @@ function runCommand(command) {
   if (command.action === "add") addShape(command.shape);
   else if (command.action === "explode") setExplode(focus, true);
   else if (command.action === "assemble") setExplode(focus, false);
-  else if (command.action === "clear") [...objects].forEach(removeObject);
+  else if (command.action === "clear") { [...objects].forEach(removeObject); erase(); }
+  else if (command.action === "pen") setPen(command.on !== false);
+  else if (command.action === "erase") erase();
+  else if (command.action === "cast") castSigil();
   else if (command.action === "snapshot") sendSnapshot(false); // "Hey Nova, what am I holding?"
   else if (command.action === "photo") startPhoto();             // "Hey Nova, take a photo"
   else if (command.action === "lens") setLens(command.lens);
@@ -1370,6 +1475,7 @@ document.getElementById("anchor").addEventListener("click", () => setAnchor(holo
 document.getElementById("occlusion").addEventListener("click", () => setOcclusion(!holoAr.occlusion));
 document.getElementById("edit").addEventListener("click", () => holoTools.setEdit(!holoTools.state.edit));
 document.getElementById("record").addEventListener("click", () => holoTools.toggleRecord());
+document.getElementById("pen").addEventListener("click", () => setPen(!pen.on));
 document.getElementById("clear").addEventListener("click", () => runCommand({ action: "clear" }));
 document.getElementById("toggle-help").addEventListener("click", () => { document.getElementById("help").hidden ^= true; });
 document.getElementById("exit").addEventListener("click", exitCreative);
@@ -1404,6 +1510,9 @@ addEventListener("keydown", (event) => {
   else if (event.key.toLowerCase() === "l") setLens(LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length]);
   else if (event.key.toLowerCase() === "k") setKissCam(!kissCamOn);
   else if (event.key.toLowerCase() === "m") setHandMusic(!handMusic.on);
+  else if (event.key.toLowerCase() === "p") setPen(!pen.on);
+  else if (event.key === "Enter") castSigil();
+  else if (event.key === "Backspace" && pen.on) { ink.undo(); pen.sigil = null; }
 });
 document.getElementById("photo").addEventListener("click", startPhoto);
 document.getElementById("camera-retry").addEventListener("click", () => startTracking());
@@ -1430,7 +1539,8 @@ window.creative = { objects, addShape, runCommand, pointers, tracking: false, tr
   get scanLabel() { return scanLabel; }, get lens() { return lens; }, get kissCamOn() { return kissCamOn; },
   get photo() { return { ...photo }; }, get faces() { return faces.length; }, setLens, startPhoto,
   get holoAr() { return { anchor: holoAr.anchor, occlusion: holoAr.occlusion, menu: holoAr.menu.open } }, setAnchor,
-  holoTools, get style() { return style; }, applyStyle, get focus() { return focus; }, camera };
+  holoTools, get style() { return style; }, applyStyle, get focus() { return focus; }, camera,
+  get pen() { return { on: pen.on, strokes: ink.count, sigil: pen.sigil?.shape ?? null }; }, setPen, castSigil, morphObject };
 resize();
 addShape("reactor");
 setOcclusion(holoAr.occlusion);

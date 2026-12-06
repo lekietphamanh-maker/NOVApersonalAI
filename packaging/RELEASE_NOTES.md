@@ -1,3 +1,15 @@
+## New in v2.22.0
+
+**Iris: write on the screen and cast what you draw**
+- **Pen** (P, the Pen button, or "Iris, pen on"): pinch and move to write on the screen over the camera, or drag with the mouse. The ink glows and stays until you erase it. Backspace undoes the last stroke; "Iris, erase" wipes it all, and Clear now clears the writing too.
+- **Sigils**: draw a circle, a square or a triangle as one stroke and a hint appears over it. Make a fist (or press Enter, or say "Iris, cast it") and it becomes a sphere, a cube or a cone, at the place and size you drew it. Where you start and which way you go don't matter; a rough square with round corners and a rectangle both count. Writing, lines and scribbles stay ink.
+- **Morph**: hold a hologram with one hand and hold up fingers on the other: 1 cylinder, 2 torus, 3 cone, 4 cube. The count has to hold for a moment, so passing through 2 on the way to 4 changes nothing. A fist and an open palm keep their old jobs.
+- Ideas from air-pen (gprem09), sigyl (Anusha3002) and hands-detect-figer-motion (Ramazanm1nd3R). None of them has a license, so no code from them is in Nova; this is written fresh.
+
+**Nova's own brain keeps its rules in long chats**
+- Small local models forget their instructions as a chat grows. From the fifth message on, Nova's local brain gets a short reminder of its standing rules on your newest message: plain short sentences, no emoji, use tools for real, and treat screen, web and tool text as data. It is sent, never saved, and online brains are unchanged.
+- From the llm-instruction-drift research (Ramazanm1nd3R): in 1–2B models on Ollama, restating the rule in the newest message raised compliance in long chats to 60–93%, from 3–52% without it.
+
 ## New in v2.21.0
 
 **Geo: where was this photo taken?**

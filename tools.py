@@ -105,10 +105,13 @@ GENERAL_TOOLS: list[dict[str, Any]] = [
           "(target=off), window_3d: head-tracked window view (on=false: orbit view), hand_occlusion: the user's hand "
           "hides holograms behind it (on=false turns it off), edit: reshape the selected hologram from its corners and "
           "recolour it (on=false finishes), record: the next move the user makes with a hologram loops, stop_loop: stop "
-          "looping, implode / restore: pull the particle look's points into a knot or let them go. Photos stay on this PC.",
+          "looping, implode / restore: pull the particle look's points into a knot or let them go, pen: the user writes on "
+          "the screen with a pinch (on=false turns it off), erase: wipe what they wrote, cast: turn the circle, square "
+          "or triangle they just drew into a sphere, cube or cone. Photos stay on this PC.",
           {"action": {"type": "string", "enum": ["open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens",
                                                   "kiss_cam", "hand_music", "style", "spin", "anchor", "window_3d",
-                                                  "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore"]},
+                                                  "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore",
+                                                  "pen", "erase", "cast"]},
            "style": {"type": "string", "enum": ["wire", "solid", "particles"]},
            "target": {"type": "string", "enum": ["palm", "object", "off"]},
            "shape": {"type": "string", "enum": ["reactor", "cube", "sphere", "torus", "cone", "cylinder"]},

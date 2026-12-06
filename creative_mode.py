@@ -20,7 +20,8 @@ import app_window
 PREFERRED_PORT = 8765
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
 ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style",
-           "spin", "anchor", "window_3d", "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore")
+           "spin", "anchor", "window_3d", "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore", "pen",
+           "erase", "cast")
 # Iris's holo AR: where the selected hologram stands.
 ANCHORS = {"palm": "It now stands on your open palm and follows your hand; pinch it to take it off.",
            "object": "It now floats above the object you're showing the camera.",
@@ -34,6 +35,8 @@ SWITCHES = {
     "window_3d": ("Window 3D is on: the screen is a window and the holograms move with your head.",
                   "Window 3D is off: the camera circles the holograms."),
     "hand_occlusion": ("Your hand now hides the holograms behind it.", "Holograms now show over your hand."),
+    "pen": ("The pen is on: pinch and move to write on the screen. Draw a circle, square or triangle and make a fist "
+            "to turn it into a sphere, cube or cone.", "The pen is off; what you wrote stays until you clear it."),
     "edit": ("Edit is on: pinch a corner handle to reshape the hologram, pinch the colour wheel to recolour it, make a "
              "fist and move it to turn it.", "Edit is off; the new shape stays."),
 }
@@ -365,7 +368,9 @@ def run_tool(server: CreativeServer, arguments: object) -> str:
         return ANCHORS[target]
     server.send({"action": action})
     return {"explode": "Exploded the selected object into its parts.", "assemble": "Put the selected object back together.",
-            "clear": "Cleared all objects.", "spin": "Spun the selected hologram.",
+            "clear": "Cleared all objects and anything written.", "spin": "Spun the selected hologram.",
+            "erase": "Wiped what was written on the screen.",
+            "cast": "Cast the shape just drawn into a hologram, if it was a circle, square or triangle.",
             "record": "Recording: grab a hologram and move it; when you let go it repeats the move on a loop.",
             "stop_loop": "Stopped the loop; the holograms stay where they are.",
             "implode": "Pulled the hologram's particles into a knot (in the particle look).",
