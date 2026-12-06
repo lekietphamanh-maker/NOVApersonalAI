@@ -23,6 +23,19 @@ test("the release velocity is how fast the hologram moved just before it was let
   assert.equal(speedOf(tracker.velocity()), 0);
 });
 
+test("a flick from rest reads at full speed, and a slow PC's frames still read as a throw", () => {
+  const flick = createThrowTracker();
+  flick.add(0, { x: 0, y: 0, z: 0 });            // at rest, just outside the window
+  flick.add(0.15, { x: 0.4, y: 0, z: 0 });
+  flick.add(0.2, { x: 0.8, y: 0, z: 0 });
+  assert.ok(Math.abs(flick.velocity().x - 8) < 1e-9, "the rest before the flick does not slow it");
+  const slow = createThrowTracker();             // 3 fps, and two frames landing 2 ms apart
+  slow.add(0, { x: 0, y: 0, z: 0 });
+  slow.add(0.3, { x: 1.5, y: 0, z: 0 });
+  slow.add(0.302, { x: 1.5, y: 0, z: 0 });
+  assert.ok(Math.abs(slow.velocity().x - 1.5 / 0.302) < 1e-9, "a window of next to no time reaches back a frame");
+});
+
 test("a thrown hologram falls, bounces off the walls and comes to rest on the bottom edge", () => {
   let body = { x: 0, y: 1, z: 0, vx: 12, vy: 3, vz: 0 };
   let hitWall = false, resting = false;

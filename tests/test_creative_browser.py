@@ -108,43 +108,43 @@ class CreativePageTests(unittest.TestCase):
                 center = page.evaluate("""(() => { const o = window.creative.objects[0]; const v = o.position.clone();
                     v.project(window.creative.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()""")
 
-                # world units per screen pixel at the holograms' depth, so a throw's speed can be set in world units/s
-                units_per_px = page.evaluate("""(() => { const c = window.creative.camera, z = 0;
-                    const at = (x) => window.creative.objects[0].position.clone().set(x, 0, z).project(c).x * innerWidth / 2;
-                    return 1 / (at(1) - at(0)); })()""")
+                # A throw at a known speed, released through the page's own tracker on 60 fps timestamps, so it reads
+                # the same however slowly this headless page renders (a few frames a second here).
+                release = """([index, vx, vy]) => {
+                    const tools = window.creative.holoTools, object = window.creative.objects[index];
+                    const pointer = { grab: { object } }, from = object.position.clone();
+                    tools.grabbed(pointer, object);
+                    const begin = performance.now() / 1000;
+                    for (let frame = 1; frame <= 6; frame++) {
+                        object.position.set(from.x + vx * frame / 60, from.y + vy * frame / 60, from.z);
+                        tools.moved(pointer, object, begin + frame / 60);
+                    }
+                    tools.released(pointer, pointer.grab, begin + 6 / 60);
+                }"""
 
-                def fling(start: list[float], dx_units_per_s: float, dy_units_per_s: float, seconds: float = 0.15) -> None:
-                    """Grab with the mouse, move at a steady speed for `seconds` and let go while still moving: a throw."""
-                    page.mouse.move(*start)
-                    page.mouse.down()
-                    page.wait_for_timeout(100)
-                    page.evaluate("""async ([x, y, vx, vy, seconds]) => {
-                        const begin = performance.now();
-                        let at = [x, y];
-                        while (performance.now() - begin < seconds * 1000) {
-                            await new Promise((done) => setTimeout(done, 12));
-                            const t = (performance.now() - begin) / 1000;
-                            at = [x + vx * t, y + vy * t];
-                            dispatchEvent(new PointerEvent("pointermove", { clientX: at[0], clientY: at[1] }));
-                        }
-                        await new Promise((done) => requestAnimationFrame(done));
-                        dispatchEvent(new PointerEvent("pointerup", { clientX: at[0], clientY: at[1] }));
-                    }""", [*start, dx_units_per_s / units_per_px, -dy_units_per_s / units_per_px, seconds])
-                    page.mouse.up()
-
-                # a gentle throw flies, falls and bounces, and stays
-                fling(center, 7, 1)
+                # a gentle throw (left, away from the bin) flies, falls and bounces, and stays
+                page.evaluate(release, [0, -8, 1])
                 self.assertEqual(state()["flying"], 1, "a quick release throws it")
                 page.wait_for_function("window.creative.holoTools.state.flying === 0", timeout=15000)
                 self.assertEqual(page.evaluate("window.creative.objects.length"), 1, "a gentle throw bounces back")
                 self.assertLess(where()[1], -0.5, "it fell to the bottom edge and rested")
 
-                # a hard fling off the left edge deletes it; so does a throw into the bin
+                # a hard mouse flick off the left edge deletes it (moves and release between two frames, as a fast
+                # PC's quick flick); so does a throw into the bin
                 server.send({"action": "add", "shape": "cube"})
                 page.wait_for_function("window.creative.objects.length === 2")
                 screen_of = """(i) => { const v = window.creative.objects[i].position.clone();
                     v.project(window.creative.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }"""
-                fling(page.evaluate(screen_of, 1), -45, 0, 0.1)
+                start = page.evaluate(screen_of, 1)
+                page.mouse.move(*start)
+                page.mouse.down()
+                page.wait_for_timeout(100)
+                page.evaluate("""([x, y]) => {
+                    for (let step = 1; step <= 4; step++)
+                        dispatchEvent(new PointerEvent("pointermove", { clientX: x - step * 300, clientY: y }));
+                    dispatchEvent(new PointerEvent("pointerup", { clientX: x - 1200, clientY: y }));
+                }""", start)
+                page.mouse.up()
                 page.wait_for_function("window.creative.objects.length === 1", timeout=5000)
                 bin_box = page.locator("#trash").bounding_box()
                 start = page.evaluate(screen_of, 0)
@@ -153,9 +153,8 @@ class CreativePageTests(unittest.TestCase):
                 page.mouse.down()
                 page.wait_for_timeout(100)
                 page.mouse.move((start[0] + target[0]) / 2, (start[1] + target[1]) / 2, steps=4)
-                page.wait_for_timeout(50)
-                self.assertGreater(float(page.evaluate("getComputedStyle(trash).getPropertyValue('--open')") or 0), 0,
-                                   "the lid lifts as a hologram comes near")
+                # the lid lifts as a hologram comes near
+                page.wait_for_function("parseFloat(getComputedStyle(trash).getPropertyValue('--open')) > 0", timeout=3000)
                 page.mouse.move(*target, steps=4)
                 page.mouse.up()
                 page.wait_for_function("window.creative.objects.length === 0", timeout=5000)

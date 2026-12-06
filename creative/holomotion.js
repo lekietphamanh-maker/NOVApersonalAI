@@ -9,6 +9,7 @@ const TAU = Math.PI * 2;
 
 // ---------- throwing ----------
 const SAMPLE_WINDOW_S = 0.12;   // release velocity: the average over the last moment of the grab
+const MIN_SPAN_S = 0.03;       // ...unless the window holds less time than this
 const STALE_S = 0.5;            // ...stretched back to the sample before it on a slow PC, but never past a pause
 export const THROW_MIN_SPEED = 3;  // world units/s: a slower release just lets go and the hologram floats there
 const GRAVITY = -9;
@@ -29,7 +30,10 @@ export function createThrowTracker() {
     },
     velocity() {
       if (samples.length < 2) return { x: 0, y: 0, z: 0 };
-      const first = samples[0], last = samples.at(-1), span = Math.max(1e-3, last.t - first.t);
+      // The older sample only when the window spans next to no time (one slow frame): otherwise it can be the hand
+      // still at rest before a flick, and the throw would read slow.
+      const last = samples.at(-1), recent = samples.find((sample) => last.t - sample.t <= SAMPLE_WINDOW_S);
+      const first = last.t - recent.t >= MIN_SPAN_S ? recent : samples[0], span = Math.max(1e-3, last.t - first.t);
       return { x: (last.x - first.x) / span, y: (last.y - first.y) / span, z: (last.z - first.z) / span };
     },
     clear() { samples = []; },

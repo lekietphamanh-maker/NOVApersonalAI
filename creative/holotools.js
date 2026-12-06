@@ -251,7 +251,7 @@ export function createHoloTools({ objects, project, screenToWorld, view, getFocu
       object.position.set(body.x, body.y, body.z);
       object.userData.flight = body.resting ? null : body;
       if (body.escaped) discard(object, "edge");
-      else if (inBin(project(object.position))) discard(object, "bin");
+      else if (body.vy < 0 && inBin(project(object.position))) discard(object, "bin");  // falling in, not sliding past
     }
   }
 

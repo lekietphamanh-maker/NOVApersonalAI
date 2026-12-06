@@ -30,6 +30,8 @@
 **Creative mode**
 - A **bin**: fling a hologram hard off an edge, or drop it on the bin (its lid opens as one comes near), and it is deleted.
 - The palm menu follows your fingers: touch thumb to index for anchor, middle for spin, ring for add, pinky for 3D.
+- A hologram thrown gently along the floor no longer slides into the bin and vanishes: the bin only catches one falling into it.
+- A quick flick from a still hand now throws at its real speed (it used to read about half as fast).
 
 **Removed**
 - Screen recording: screen_record.py, its tool and registration, the ffmpeg setup step, its Skills board entry, Iris's "Record" satellite and the tests for it.
