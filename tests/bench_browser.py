@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Iterator
 import unittest
 
-from ui_server import THREE_FILES
+from ui_server import FROM_CREATIVE
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "ui"
@@ -36,8 +36,8 @@ def browser_page(pages: dict[str, str], held: list[Any] | None = None, hold: dic
         if hold and held is not None and hold.get("on") and path == hold.get("path"):
             held.append(route)
             return
-        if path in THREE_FILES:  # served from creative mode's copy, as ui_server does
-            route.fulfill(body=(ROOT / "creative" / "vendor" / path.rsplit("/", 1)[1]).read_bytes(), content_type="text/javascript")
+        if path in FROM_CREATIVE:  # served from creative mode's copy, as ui_server does
+            route.fulfill(body=(ROOT / "creative" / FROM_CREATIVE[path]).read_bytes(), content_type="text/javascript")
             return
         target = (UI / path.lstrip("/")).resolve()
         if UI.resolve() in target.parents and target.is_file():

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nova Immersive</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #03070b; }
+  body.idle { cursor: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hint { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: 80vw; padding: 8px 14px;
+    border: 1px solid #4fd8ff55; border-radius: 10px; background: #03070bcc; color: #bfefff;
+    font: 14px/1.45 "Segoe UI", system-ui, sans-serif; text-align: center; transition: opacity 0.8s; }
+  #hint.gone { opacity: 0; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Immersive view"></canvas>
+<video id="camera" playsinline muted hidden></video>
+<div id="hint" class="gone" role="status"></div>
+<script type="module" src="immersive.js"></script>
+</body>
+</html>

@@ -458,6 +458,7 @@ export function createWorkplace(root, { act, toast, onOpenChange, onOpenMap = ()
   });
   root.querySelector("#wp-save").onclick = save;
   root.querySelector("#wp-close").onclick = requestClose;
+  root.querySelector("#wp-immersive").onclick = () => act("immersive", { on: true });
   root.querySelector("#wp-clear-marks").onclick = () => { items.forEach((item) => { item.marks = []; }); items = items.filter((item) => item.kind !== "nova"); changed(); draw(); };
   root.querySelector("#wp-open").addEventListener("toggle", async (event) => { if (event.target.open) listSaved((await act("workplace_list")).saved || []); });
   nameBox.addEventListener("input", changed);

@@ -134,6 +134,12 @@ CATALOG: tuple[Entry, ...] = (
           "Reading is local first; only the link, and the thumbnail if an online brain reads it, leave the PC.",
           ("make a project from this build video", "https://youtu.be/...", "what's in this build?"),
           ("analyze_build_video", "start_build_project"), where="paste the link to Nova"),
+    Entry("Make", "Immersive view", "Every monitor becomes a window into a 3D room behind the glass that moves with "
+          "your head (the webcam finds your face, on this PC only). The Workplace's builds, pictures and notes float in "
+          "it at different depths. With several monitors the room wraps around you; turn a side screen's angle with "
+          "[ and ] in its own window until the room lines up. Esc leaves it.",
+          ("go immersive", "show my board around me", "exit immersive"), ("immersive_view",),
+          where="WORKPLACE > Immersive, or say it"),
     Entry("Make", "Building mode", "A 3D electronics bench on a screen of its own: place a board (Arduino, ESP32, Pico, Blue Pill, "
           "Raspberry Pi 4) and parts, wire them pin to pin and press Run. Describe what you want and Nova builds it: she picks the "
           "board and parts, wires them, the bench checks the wiring (short circuits, 5 V into a 3.3 V pin), and the parts list "

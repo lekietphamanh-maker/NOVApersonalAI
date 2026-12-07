@@ -364,6 +364,11 @@ START_BUILD_PROJECT_TOOL = _tool(
     "analysis). Fill in whatever the owner told you: purpose (what it's for), budget, approach (buy a kit, source the "
     "parts, improvise), skill (how much they've built), timeline. The owner approves the save.",
     {"title": _TEXT, "purpose": _TEXT, "budget": _TEXT, "approach": _TEXT, "skill": _TEXT, "timeline": _TEXT}, ["title"])
+IMMERSIVE_TOOL = _tool(
+    "immersive_view", "Turn the immersive view on or off: every monitor becomes a window into a 3D room behind the glass "
+    "that moves with the owner's head (webcam), with the Workplace board's builds, pictures and notes in it. Use it when "
+    "the owner asks to go immersive, see their board or build in 3D around them, or to leave it. on: true to open, false "
+    "to close.", {"on": {"type": "boolean"}}, ["on"])
 BUILDING_TOOL = _tool(
     "building", "Work on the owner's Building mode bench (a 3D electronics workbench they wire up and run) while it's "
     "open. Its state and the library of boards and parts come with the question. action: read (the bench again), pins "
@@ -411,7 +416,7 @@ ARCHMANCER_TOOL = _tool(
 SKILL_TOOLS = [SKILLS_TOOL, DEEP_WORK_TOOL, BUILD_TOOL, REMINDER_TOOL, SEND_FILE_TOOL, REVERSE_TOOL, DISCOVER_TOOL, WORLD_TOOL,
                SATELLITE_TOOL, SHADOWBROKER_TOOL,
                ROUTE_TOOL, WIKIPEDIA_TOOL, NOTES_TOOL, DOCUMENT_TOOL, OBS_TOOL, VSCODE_TOOL, RUN_CODE_TOOL,
-               OPTIMIZE_PROMPT_TOOL, SEO_TOOL, IMAGE_TOOL, WORKPLACE_TOOL, ANALYZE_BUILD_VIDEO_TOOL, START_BUILD_PROJECT_TOOL,
+               OPTIMIZE_PROMPT_TOOL, SEO_TOOL, IMAGE_TOOL, WORKPLACE_TOOL, ANALYZE_BUILD_VIDEO_TOOL, START_BUILD_PROJECT_TOOL, IMMERSIVE_TOOL,
                BUILDING_TOOL, TRADING_TOOL, NETWORK_TOOL, ARCHMANCER_TOOL]
 
 
@@ -1050,6 +1055,8 @@ def _run_image(_name: str, arguments: dict[str, Any], context: ToolContext) -> s
 register([SEO_TOOL], _run_seo)
 register([WORKPLACE_TOOL], lambda _name, arguments, context: context.workplace(str(arguments.get("action") or "read"), arguments)
          if context.workplace is not None else "The Workplace isn't open.")
+register([IMMERSIVE_TOOL], lambda name, arguments, context: context.immersive(arguments.get("on") is not False)
+         if context.immersive is not None else "The immersive view isn't available here.")
 register([ANALYZE_BUILD_VIDEO_TOOL, START_BUILD_PROJECT_TOOL], lambda name, arguments, context: context.build_video(name, arguments, context.approve)
          if context.build_video is not None else "Build videos aren't available here.")
 register([BUILDING_TOOL], lambda _name, arguments, context: context.building(str(arguments.get("action") or "read"), arguments)

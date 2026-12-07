@@ -110,7 +110,11 @@ class _Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self) -> None:  # noqa: N802 - http.server naming
-        if self.path.split("?")[0] == "/commands":
+        route = self.path.split("?")[0]
+        if route.startswith("/immersive/") and self.server_state.immersive is not None:
+            self.server_state.immersive.handle_get(self, route)
+            return
+        if route == "/commands":
             body = json.dumps(self.server_state.take_commands()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -126,6 +130,9 @@ class _Handler(SimpleHTTPRequestHandler):
         (/snapshot). JSON only: a web page from elsewhere can't send that without a CORS preflight, which this
         server never answers."""
         route = self.path.split("?")[0]
+        if route.startswith("/immersive/") and self.server_state.immersive is not None:
+            self.server_state.immersive.handle_post(self, route)
+            return
         length = int(self.headers.get("Content-Length") or 0)
         limit = {"/snapshot": SNAPSHOT_BYTES, "/photo": PHOTO_BYTES}.get(route, 4096)
         if (route not in ("/control", "/seen", "/snapshot", "/photo") or self.headers.get("Content-Type") != "application/json"
@@ -211,6 +218,7 @@ class CreativeServer:
         self.describe: Callable[[bytes], str] | None = None
         self._photo: tuple[Path, bytes] | None = None
         self._photo_ready = threading.Event()
+        self.immersive = None  # immersive.ImmersiveView: its pages live here, next to the camera tracking they share
 
     @property
     def url(self) -> str:

@@ -67,6 +67,8 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("vscode",), r"vs ?code|visual studio|code editor|open (the |my )?(project|code|repo)"),
     (("route",), r"route|directions?|way (to|from)|get (to|from)|fastest|quickest|drive to|ride to|walk to|"
                  r"how far|from .+ to|đường|chỉ đường"),
+    (("immersive_view",), r"immersive|immerse|around me|in 3d|3d room|behind the (screen|glass)|wrap(ped)? around|"
+                          r"head[- ]?track|all (my )?(screens|monitors)"),
     (("analyze_build_video", "start_build_project"),
      r"https?://|youtu|instagram|\breel\b|tiktok|vimeo|\bbuild\b|building|mechanism|mechanical|diy|3d model|"
      r"how (it'?s |to )?(made|built)"),

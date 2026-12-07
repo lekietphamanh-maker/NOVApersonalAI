@@ -20,7 +20,10 @@ from urllib.parse import parse_qs, urlsplit
 
 PREFERRED_PORT = 8770
 PING_SECONDS = 2.0
-THREE_FILES = ("/three/three.module.js", "/three/three.core.js")
+# Files the HUD borrows from creative/ so the app ships each once: three.js, and the build-model meshes it shares with
+# the immersive view.
+FROM_CREATIVE = {"/three/three.module.js": "vendor/three.module.js", "/three/three.core.js": "vendor/three.core.js",
+                 "/shared/model-build.js": "model-build.js"}
 MAX_ACTION_BYTES = 28_000_000  # an action can carry a photo: one to locate is up to 20 MB (27 MB as a data URL)
 
 
@@ -97,14 +100,13 @@ class _Handler(SimpleHTTPRequestHandler):
         if url.path.startswith("/tiles/"):
             self._tile(url)
             return
-        if url.path in THREE_FILES:
-            self._three(url.path)
+        if url.path in FROM_CREATIVE:
+            self._from_creative(FROM_CREATIVE[url.path])
             return
         super().do_GET()
 
-    def _three(self, path: str) -> None:
-        """three.js for the 3D Roommaster avatars: creative mode's own copy, so the app ships it once."""
-        data = (ui_folder().parent / "creative" / "vendor" / path.rsplit("/", 1)[1]).read_bytes()
+    def _from_creative(self, relative: str) -> None:
+        data = (ui_folder().parent / "creative" / relative).read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", "text/javascript")
         self.send_header("Content-Length", str(len(data)))

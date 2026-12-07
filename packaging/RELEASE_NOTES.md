@@ -1,3 +1,11 @@
+## New in v2.25.0
+
+**Immersive view: your screens become a window onto a room**
+- Say **"go immersive"** or press **Immersive** in the Workplace. Every monitor goes full screen and together they look into one 3D room behind the glass. The webcam follows your head, so the room shifts with true depth as you move — lean left and you see around the side of a model.
+- What's on your **Workplace board** lives inside it: a 3D model (from a build video) spins on a pad just behind the main screen, and your pictures, notes and Nova's notes float at different depths. With nothing on the board it shows your last build.
+- **Several monitors wrap around you.** Side monitors join the same room at their edge. If one is angled toward you, click it and press **[** or **]** until the room's lines meet across the seam; Nova remembers the angle.
+- Leave with **Esc** or **"exit immersive"**. The webcam is used only for your head position on this PC; nothing is recorded or sent. Gestures pause while it runs and come back when you leave.
+
 ## New in v2.24.0
 
 **Paste a build video, get a 3D model and a project**

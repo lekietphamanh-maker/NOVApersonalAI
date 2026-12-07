@@ -50,6 +50,7 @@ class ToolContext:
     make_image: Callable[[str], str] | None = None  # api_brains.make_image on the owner's OpenAI API brain
     workplace: Callable[[str, dict[str, Any]], str] | None = None  # the open Workplace board (workplace.WorkplaceBoard.act)
     build_video: Callable[[str, dict[str, Any], Callable[[str, dict[str, Any]], bool]], str] | None = None  # paste a build video → 3D model + project
+    immersive: Callable[[bool], str] | None = None  # the immersive view on/off (immersive.ImmersiveView)
     building: Callable[[str, dict[str, Any]], str] | None = None  # the open Building mode bench (building.BuildingBench.act)
     trading: Callable[[str, dict[str, Any]], str] | None = None  # paper trading (trading.TradingDesk.answer)
     network: Callable[[str, dict[str, Any]], str] | None = None  # home network (network.NetworkPanel.answer)

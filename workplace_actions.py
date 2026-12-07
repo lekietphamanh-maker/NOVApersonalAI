@@ -7,6 +7,8 @@ import secrets
 from typing import Any, Callable
 
 import api_brains
+import build_video
+import immersive
 import vision
 import workplace
 from agent import SCREEN_MARKER
@@ -73,6 +75,24 @@ class WorkplaceActions:
     def _act_workplace_sync(self, args: dict[str, Any]) -> None:
         self.workplace_board.sync(bool(args.get("open")), str(args.get("name") or ""), args.get("items"), args.get("selected"))
         self.agent.workplace = self._workplace_act if self.workplace_board.open else None
+        self.immersive.refresh()  # the immersive room shows the board as it is now
+
+    # ---------- the immersive view: the board as a room behind every screen ----------
+
+    def _immersive_content(self) -> list[dict[str, Any]]:
+        items = list(self.workplace_board.items) if self.workplace_board.open else []
+        last = build_video.model_spec(self._last_build) if self._last_build is not None else None
+        return immersive.scene_items(items, last)
+
+    def _immersive_tool(self, on: bool) -> str:
+        if not on:
+            return self.immersive.stop()
+        self._hand_camera_to_creative()  # the main screen's page follows your head with the webcam
+        self.creative.start()
+        return self.immersive.start()
+
+    def _act_immersive(self, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "message": self._immersive_tool(args.get("on") is not False)}
 
     def _act_workplace_save(self, args: dict[str, Any]) -> dict[str, Any]:
         name = self.workplace_board.save(str(args.get("name") or ""), args.get("items"))

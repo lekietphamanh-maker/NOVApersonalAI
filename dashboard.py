@@ -36,6 +36,7 @@ import data_folder  # noqa: E402 - before every module below reads where Nova's 
 data_folder.unify()
 
 import app_window
+import immersive
 import claude_expert
 import cloud_brain
 import edge0_local
@@ -379,6 +380,12 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.agent.open_workplace = self._open_workplace
         self._last_build = None  # the most recent build_video analysis, for start_build_project
         self.agent.build_video = self._build_video_tool
+        self.immersive = immersive.ImmersiveView(
+            page_url=lambda: self.creative.start().rsplit("/", 1)[0] + "/immersive.html", content=self._immersive_content,
+            angles=lambda: dict(self.settings.get("immersive_angles") or {}),
+            save_angles=lambda angles: self._save_setting("immersive_angles", angles))
+        self.creative.immersive = self.immersive
+        self.agent.immersive = self._immersive_tool
         self.building_bench = building.BuildingBench(_data_dir() / "builds", lambda event: self.ui.emit(event))
         self.agent.open_building = self._open_building
         self.trading_desk = trading.TradingDesk()
@@ -719,6 +726,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self.tool_server.shutdown()
         self.google_mcp.stop()
         self.telegram.stop(going=True)  # the cloud relay (if set up) answers from now on
+        self.immersive.stop()  # its fullscreen windows must not outlive Nova
         self.creative.stop()
         self.gestures.stop()
         self.heart.stop()
@@ -825,7 +833,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                "creative", "notes_save", "notes_load", "notes_new", "notes_delete", "map_expand", "read_screen", "audio_devices", "audio_save", "test_mic", "test_speaker",
                "test_voice", "install_whisper", "whisper_save", "install_vietnamese_voice", "location_city", "location_device", "location_forget", "open_photos", "second_brain", "second_brain_settings", "second_brain_now", "second_brain_ingest", "open_vault", "pc_sync", "wiki_here", "claude", "claude_settings", "telegram", "telegram_token", "telegram_token_forget", "telegram_unpair", "telegram_relay", "update_check", "update_auto", "update_install", "update_rollback", "discover_refresh", "discover_add", "discover_skip", "discover_settings", "discover_install_skill", "discover_drop_skill", "reverse_toggle", "free_cloud_settings", "free_cloud_signin", "brain_choose", "privacy", "downloads", "hotkey", "media", "tv_allow", "tv_show", "tv_clear", "tv_forget", "screens_info", "holokeys_settings", "approve", "set_model", "pull_model", "pull_vision", "settings", "brief", "brief_refresh",
                "open_url", "cancel_timer", "forget_fact",
-               "setup_everything", "setup_stop", "workplace_sync", "workplace_save", "workplace_list", "workplace_load",
+               "setup_everything", "setup_stop", "workplace_sync", "immersive","workplace_save", "workplace_list", "workplace_load",
                "workplace_delete", "workplace_file", "build_sync", "build_save", "build_list", "build_load", "build_delete", "build_anatomy", "trading", "network", "advance", "advance_widgets", "advance_board", "advance_apps", "app_open", "app_stop", "app_page", "app_add", "app_remove",
                "walkthrough_next", "walkthrough_stop", "heart", "library", "library_topic", "library_save",
                "library_delete", "library_open", "library_view", "gesture_add", "gesture_delete", "news", "news_run",
@@ -4095,7 +4103,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         if self.closing or self.creative_has_camera_since is None:
             return
         # The page asks for commands every 0.6 s; silence after the start-up grace means it was closed.
-        if time.monotonic() - self.creative_has_camera_since > 20 and not self.creative.active:
+        if time.monotonic() - self.creative_has_camera_since > 20 and not (self.creative.active or self.immersive.tracking):
             self.creative_has_camera_since = None
             self.gestures.pause(False)
             return

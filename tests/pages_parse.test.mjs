@@ -61,7 +61,9 @@ const DYNAMIC_IMPORT = /\bimport\(\s*(['"])([^'"`]+)\1\s*\)/g;
 
 function resolveImport(file, specifier) {
   if (specifier.startsWith(".")) return join(dirname(file), specifier);
-  if (specifier.startsWith("/three/")) return join("creative", "vendor", specifier.slice("/three/".length));  // ui_server.THREE_FILES
+  // ui_server.FROM_CREATIVE: files the HUD borrows from creative/
+  if (specifier.startsWith("/three/")) return join("creative", "vendor", specifier.slice("/three/".length));
+  if (specifier.startsWith("/shared/")) return join("creative", specifier.slice("/shared/".length));
   if (!file.startsWith("creative")) return null; // the HUD's CSP rules out an import map: bare names can't load there
   const prefix = Object.keys(CREATIVE_IMPORTS).find((key) => key.endsWith("/") ? specifier.startsWith(key) : specifier === key);
   return prefix && join("creative", CREATIVE_IMPORTS[prefix] + specifier.slice(prefix.length));
