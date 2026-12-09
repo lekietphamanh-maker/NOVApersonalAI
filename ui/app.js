@@ -1775,6 +1775,16 @@ async function screenMenu() {
     const byVoice = (state.settings || {}).ask_by_voice !== false;
     rows.unshift(row("Questions by voice", byVoice ? "When Nova has to ask yes or no she says it out loud: hold the talk key and answer. No pop-up." : "Questions pop up in the window with Yes and No buttons.",
       button(byVoice ? "Turn off" : "Turn on", () => act("autopilot", { ask_by_voice: !byVoice }), !byVoice)));
+    const apps = Object.assign(document.createElement("input"), {
+      type: "text", maxLength: 600, placeholder: "e.g. Notepad, Chrome, Excel",
+      value: ((state.settings || {}).screen_apps || []).join(", "),
+    });
+    apps.setAttribute("aria-label", "Apps Nova may drive on autopilot");
+    apps.onchange = () => act("autopilot", { screen_apps: apps.value });
+    rows.unshift(row("Apps Nova may drive", "On autopilot Nova works in these apps without asking; in any other window she asks first. Leave it empty for every app.", apps));
+    const secure = !!(state.settings || {}).secure_mode;
+    rows.unshift(row("Secure Mode", secure ? "On: every step asks, even on autopilot, and every answer stays on this PC. No online brain, no screenshots to Claude." : "Off: autopilot and your brain choice work as set.",
+      button(secure ? "Turn off" : "Turn on", () => act("autopilot", { secure: !secure }), !secure)));
     const askRisky = !!(state.settings || {}).ask_risky;
     rows.unshift(row("Ask before risky steps", askRisky ? "Nova asks out loud before money, sending, deleting, passwords and bank pages." : "Off: Nova does those too when you ask for them.",
       button(askRisky ? "Turn off" : "Turn on", () => act("autopilot", { ask_risky: !askRisky }), askRisky)));
@@ -1782,7 +1792,7 @@ async function screenMenu() {
       button(autopilot ? "Turn off" : "Turn on", () => act("autopilot", { on: !autopilot }), !autopilot)));
     rows.unshift(row("Screen assist", "Nova reads your app, points, scrolls, and works in it with your real mouse and keyboard. Esc stops her.",
       button(switches.assist ? "Turn off" : "Turn on", () => act("assist", { on: !switches.assist }), !switches.assist)));
-    if ((state.displays || []).length) rows.splice(5, 0, row("Read the screen", "Review the text before sharing it.", displayPicker));
+    if ((state.displays || []).length) rows.splice(7, 0, row("Read the screen", "Review the text before sharing it.", displayPicker));
   }
   modal("Screen", rows, [{ label: "Close", value: null, cancel: true }]);
 }

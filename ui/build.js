@@ -9,6 +9,27 @@ const SYNC_MS = 500;
 const START_TIMEOUT_MS = 60_000;
 const BENCH_KEYS = ["Escape", "Delete", "Backspace", "r", "R"];  // the bench's own, once the owner has clicked in it
 
+const SVG_DROP = "script, foreignObject, iframe, object, embed, use, animate, set, handler";
+
+/** The anatomy figure as an <svg> element with nothing in it that can run: no scripts, no event handlers, no
+ * outside links. building.py already escapes every label; this keeps that true whatever reaches the page. */
+export function cleanSvg(markup) {
+  const parsed = new DOMParser().parseFromString(String(markup || ""), "image/svg+xml");
+  const svg = parsed.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== "svg" || parsed.querySelector("parsererror")) return null;
+  svg.querySelectorAll(SVG_DROP).forEach((node) => node.remove());
+  for (const node of [svg, ...svg.querySelectorAll("*")]) {
+    for (const attribute of [...node.attributes]) {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim().toLowerCase();
+      if (name.startsWith("on") || ((name === "href" || name.endsWith(":href")) && !value.startsWith("#"))) {
+        node.removeAttribute(attribute.name);
+      }
+    }
+  }
+  return document.importNode(svg, true);
+}
+
 export function createBuild(root, { act, toast, onOpenChange }) {
   const host = root.querySelector("#build-bench"), nameBox = root.querySelector("#build-name"), reply = root.querySelector("#build-reply");
   const dirtyMark = root.querySelector("#build-dirty");
@@ -119,9 +140,11 @@ export function createBuild(root, { act, toast, onOpenChange }) {
   function showAnatomy(svg) {
     anatomyPanel.open = true;
     const holder = h("div", {});
-    holder.innerHTML = svg;  // our own generated markup, with every label escaped in building.py
-    const svgEl = holder.querySelector("svg");
-    if (svgEl) svgEl.style.cssText = "display: block; width: 100%; height: auto;";
+    const svgEl = cleanSvg(svg);
+    if (svgEl) {
+      svgEl.style.cssText = "display: block; width: 100%; height: auto;";
+      holder.append(svgEl);
+    }
     anatomyBody.replaceChildren(anatomyIntro, holder);
   }
 

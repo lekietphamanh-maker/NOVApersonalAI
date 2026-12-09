@@ -110,6 +110,19 @@ class _Session:
         return self.process.poll() is None
 
 
+_swept = threading.Event()
+
+
+def _sweep_stale_folders(root: Path | None = None) -> None:
+    """Once per run, before this run makes its own: working folders a killed Nova left behind (their MCP config held a
+    session token, dead now, but no reason to keep it). Only one Nova runs at a time, so none of them is in use."""
+    if _swept.is_set():
+        return
+    _swept.set()
+    for folder in Path(root or tempfile.gettempdir()).glob("nova-plan-*"):
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 class PlanBrain:
     plan = True  # the agent hands this one a whole turn: Claude Code runs the tool loop itself
     sees_screen = False  # screenshots stay with the API brain or the AI on this PC
@@ -122,6 +135,7 @@ class PlanBrain:
         self.effort = effort if effort in EFFORTS else DEFAULT_EFFORT
         self.tools = tools
         self.command, self.start = command, start
+        _sweep_stale_folders()
         self.folder = Path(tempfile.mkdtemp(prefix="nova-plan-"))  # Claude Code's working folder: empty, private
         self._session: _Session | None = None
         self._runner: Callable[[str, dict[str, Any]], str] | None = None  # the current question's tools, or None

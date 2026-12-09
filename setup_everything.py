@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.request import Request, urlopen
 
+from guards.downloads import signed_by
+
 OLLAMA_SETUP = "https://ollama.com/download/OllamaSetup.exe"
 SPARE_DISK_MB = 2048  # left free after a step, so the PC never fills up
 MANUAL = (
@@ -69,7 +71,7 @@ def winget_install(package: str, progress: Progress, what: str, run: Callable[..
 
 
 def install_ollama(progress: Progress, run: Callable[..., Any] = subprocess.run, opener: Callable[..., Any] = urlopen,
-                   platform: str = sys.platform) -> None:
+                   platform: str = sys.platform, signed: Callable[[Path, str], bool] = signed_by) -> None:
     """Ollama for this user (no administrator prompt on Windows): winget, or Ollama's own installer, silently."""
     if platform == "darwin":
         if brew() is None:
@@ -87,6 +89,8 @@ def install_ollama(progress: Progress, run: Callable[..., Any] = subprocess.run,
         setup = Path(scratch) / "OllamaSetup.exe"
         with opener(Request(OLLAMA_SETUP, headers={"User-Agent": "Nova"}), timeout=1800) as response, setup.open("wb") as file:
             shutil.copyfileobj(response, file)
+        if not signed(setup, "Ollama"):  # the address always serves the newest installer, so no fixed checksum
+            raise RuntimeError("the Ollama installer isn't signed by Ollama; it wasn't run")
         _command([str(setup), "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"], progress, "Installing Ollama", run=run)
 
 

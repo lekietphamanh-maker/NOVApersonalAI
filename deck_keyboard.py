@@ -22,6 +22,8 @@ KEYS: dict[str, int] = {
     ",": 0xBC, ".": 0xBE, "/": 0xBF,
 }
 EXTENDED = {0x2D, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B, 0x5D, 0x2C}  # arrows, Ins/Del, Win...
+# A deck on the network can't open a Run box or the admin menu (Win+R, Win+X): from there one line runs any command.
+BLOCKED = {("r", frozenset({"win"})), ("x", frozenset({"win"}))}
 MAX_KEYS = 64  # per request: what piled up while the previous request was on its way
 MAX_TEXT = 1000
 INPUT_KEYBOARD, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 1, 0x1, 0x2, 0x4
@@ -59,6 +61,8 @@ def key_events(key: str, mods: list[str] | tuple[str, ...] = ()) -> list[tuple[i
             raise ValueError(f"No {mod!r} modifier on the deck.")
         if MODIFIERS[mod] not in held and MODIFIERS[mod] != KEYS[key]:
             held.append(MODIFIERS[mod])
+    if (key, frozenset(mods) - {"shift"}) in BLOCKED:
+        raise ValueError("The deck doesn't press Win+R or Win+X; use the PC's own keyboard for those.")
     vk = KEYS[key]
     return [(code, True) for code in held] + [(vk, True), (vk, False)] + [(code, False) for code in reversed(held)]
 

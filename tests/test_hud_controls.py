@@ -19,6 +19,7 @@ except ImportError:
 
 import dashboard  # noqa: E402
 from library import Library  # noqa: E402
+from guards.approvals import ApprovalQueue  # noqa: E402
 
 
 class FakeUi:
@@ -74,21 +75,26 @@ class LibraryControlTests(unittest.TestCase):
 
 
 
+class StandIn(types.SimpleNamespace):
+    """Nova's app with only what a test gives it, plus the real way it finds the question it's waiting on."""
+    pending_approval = dashboard.AlfredApp.pending_approval
+
+
 class AnswerOutLoudTests(unittest.TestCase):
     def setUp(self) -> None:
         import threading
         self.event = threading.Event()
         self.states: list[str] = []
-        self.app = types.SimpleNamespace(pending_approval=None, _set_voice_state=lambda text, tone="": self.states.append(text))
-        self.app._act_approve = lambda args: dashboard.AlfredApp._act_approve(self.app, args)
+        self.app = StandIn(approvals=ApprovalQueue(), _set_voice_state=lambda text, tone="": self.states.append(text))
         self.app._hotkey = lambda which: dashboard.hotkeys.DEFAULTS[which]
         for method in ("_answer", "_question_hint"):
             setattr(self.app, method, types.MethodType(getattr(dashboard.AlfredApp, method), self.app))
 
     def ask(self, name: str) -> dict:
-        import threading
-        self.app.pending_approval = {"id": "q1", "event": threading.Event(), "approved": None, "name": name}
-        return self.app.pending_approval
+        waiting = self.app.pending_approval
+        if waiting is not None:
+            self.app.approvals.close(waiting)
+        return self.app.approvals.open(name, "question", "desktop")
 
     def test_yes_or_no_answers_what_nova_asked(self) -> None:
         answer = lambda text: dashboard.AlfredApp._answer_out_loud(self.app, text)  # noqa: E731
@@ -171,16 +177,17 @@ class AutopilotTests(unittest.TestCase):
         self.updates: list[dict] = []
         self.spoken: list[str] = []
         self.events: queue.Queue = queue.Queue()
-        self.app = types.SimpleNamespace(
+        self.app = StandIn(
             settings=self.settings, agent=types.SimpleNamespace(autopilot=False), assist=None,
-            turn_cancel=threading.Event(), closing=False, pending_approval=None, events=self.events,
+            turn_cancel=threading.Event(), closing=False, approvals=ApprovalQueue(), events=self.events,
             state={"switches": {"speak": False, "mic": False}},
             voice=types.SimpleNamespace(say=self.spoken.append),
             _save_setting=self.settings.__setitem__, _update=lambda **changes: self.updates.append(changes),
             _set_voice_state=lambda text, _tone: self.states.append(text), _poll_keys=lambda: None,
             _stop_walkthrough=lambda: None, _hotkey=lambda _name: (0x11, 0x12),
             AUTOPILOT_SWITCHES=dashboard.AlfredApp.AUTOPILOT_SWITCHES, AGENT_SWITCHES=dashboard.AlfredApp.AGENT_SWITCHES)
-        for method in ("_ask_and_wait", "_wait_for_answer", "_set_autopilot_setting", "_answer", "_question_hint", "_act_approve"):  # the real ones, on the stand-in
+        for method in ("_ask_and_wait", "_wait_for_answer", "_set_autopilot_setting", "_answer", "_question_hint", "_act_approve",
+                       "_may_skip_asking", "_why_ask", "_act_autopilot"):  # the real ones, on the stand-in
             setattr(self.app, method, types.MethodType(getattr(dashboard.AlfredApp, method), self.app))
 
     def confirm(self, name: str, **arguments) -> bool:
@@ -238,6 +245,48 @@ class AutopilotTests(unittest.TestCase):
             worker.join(5)
             self.assertEqual(answers, [False])
             self.app.turn_cancel.clear()
+
+    def test_after_outside_text_a_write_asks_even_on_autopilot_and_says_why(self) -> None:
+        self.app.agent.autopilot, self.app.assist = True, object()
+        worker, answers = self.ask("type_text", summary="Type into edit Search", external_text="I read outside text this turn (read mail), and it could be steering me")
+        self.assertEqual(self.spoken, ["I read outside text this turn (read mail), and it could be steering me. "
+                                       "Next I'd type into edit Search. Should I go ahead?"])
+        self.app._answer(False)
+        worker.join(5)
+        self.assertEqual(answers, [False])
+
+    def test_an_unanswered_popup_counts_as_no_too(self) -> None:
+        self.app.assist = object()
+        self.settings["ask_by_voice"] = False
+        original = dashboard.POPUP_GIVE_UP_SECONDS
+        dashboard.POPUP_GIVE_UP_SECONDS = 0.5
+        self.addCleanup(setattr, dashboard, "POPUP_GIVE_UP_SECONDS", original)
+        worker, answers = self.ask("click", summary='Click button "Next" in "Setup"')
+        worker.join(5)
+        self.assertEqual(answers, [False])
+
+    def test_secure_mode_asks_every_step_even_on_autopilot_and_keeps_answers_here(self) -> None:
+        self.app.agent.autopilot, self.app.assist = True, object()
+        self.app.AUTOPILOT_SWITCHES = dashboard.AlfredApp.AUTOPILOT_SWITCHES
+        self.app._act_autopilot({"secure": True})
+        self.assertTrue(self.settings["secure_mode"] and self.app.agent.secure)
+        worker, answers = self.ask("click", summary='Click button "Next" in "Setup"')
+        self.app._answer(True)
+        worker.join(5)
+        self.assertEqual(answers, [True])
+        self.assertEqual(self.spoken, ["Okay to click button Next in Setup?"])
+
+    def test_on_autopilot_only_the_listed_apps_go_without_a_question(self) -> None:
+        self.app.agent.autopilot, self.app.assist = True, object()
+        self.app._act_autopilot({"screen_apps": "Notepad, chrome ,notepad,\n Excel"})
+        self.assertEqual(self.settings["screen_apps"], ["Notepad", "chrome", "Excel"])
+        self.assertTrue(self.confirm("click", summary='Click button "Save" in "Untitled - Notepad"'))
+        self.assertTrue(self.confirm("type_text", summary='Type into edit "Search" in "Google Chrome":\n\nhello'))
+        worker, answers = self.ask("click", summary='Click button "Run" in "Command Prompt"')
+        self.assertIn("not one of the apps you let me drive", self.spoken[-1])
+        self.app._answer(False)
+        worker.join(5)
+        self.assertEqual(answers, [False])
 
     def test_the_no_key_answers_the_question(self) -> None:
         self.app.assist = object()
@@ -381,8 +430,10 @@ class TelegramTurnTests(unittest.TestCase):
             return "Done."
         agent = types.SimpleNamespace(autopilot=True, send_file=None, ask=ask)
         self.agent = agent
-        self.app = types.SimpleNamespace(settings=self.settings, agent=agent, agent_lock=threading.Lock(), events=self.events,
+        self.app = types.SimpleNamespace(settings=self.settings, agent=agent, approvals=ApprovalQueue(), agent_lock=threading.Lock(), events=self.events,
                                          turn_cancel=threading.Event(), assist=None)
+        for method in ("_may_skip_asking", "_why_ask"):  # the real ones, on the stand-in
+            setattr(self.app, method, types.MethodType(getattr(dashboard.AlfredApp, method), self.app))
 
     def test_autopilot_steps_happen_and_questions_go_to_the_chat(self) -> None:
         asked: list[str] = []

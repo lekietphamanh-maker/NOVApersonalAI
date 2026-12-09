@@ -78,9 +78,15 @@ class InstallerTests(unittest.TestCase):
             def __exit__(self, *_):
                 return False
         with mock.patch.object(setup_everything, "winget", lambda: None):
-            setup_everything.install_ollama(lambda text: None, run, opener=lambda request, timeout: Download(), platform="win32")
+            setup_everything.install_ollama(lambda text: None, run, opener=lambda request, timeout: Download(), platform="win32",
+                                            signed=lambda path, publisher: publisher == "Ollama")
         self.assertEqual(Path(calls[0][0]).name, "OllamaSetup.exe")
         self.assertEqual(calls[0][1:], ["/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"])
+        calls.clear()
+        with mock.patch.object(setup_everything, "winget", lambda: None), self.assertRaisesRegex(RuntimeError, "isn't signed"):
+            setup_everything.install_ollama(lambda text: None, run, opener=lambda request, timeout: Download(), platform="win32",
+                                            signed=lambda path, publisher: False)
+        self.assertEqual(calls, [])  # an unsigned installer is never run
 
     def test_a_failed_command_says_its_last_line(self) -> None:
         def run(arguments, **_options):

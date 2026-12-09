@@ -45,6 +45,15 @@ class PairingTests(unittest.TestCase):
         self.assertFalse(pairing.allowed(answer["token"]))
         self.assertFalse(pairing.allowed(""))
 
+    def test_waiting_tvs_never_share_a_code(self) -> None:
+        pairing = screens.ScreenPairing(Path(tempfile.mkdtemp()) / "screens.json")
+        with patch.object(screens.secrets, "randbelow", side_effect=[1234, 1234, 1234, 4321]):
+            first, second = pairing.hello(), pairing.hello()
+        self.assertEqual((first["code"], second["code"]), ("2234", "5321"))
+        self.assertTrue(pairing.allow("5321"))
+        self.assertTrue(pairing.status(second["session"])["approved"])
+        self.assertEqual(pairing.status(first["session"]), {"approved": False})
+
     def test_slides_and_deck_buttons_are_checked(self) -> None:
         slide = screens.slide_payload("script", "  A   title ", "body", "javascript:alert(1)")
         self.assertEqual((slide["kind"], slide["title"], slide["image"]), ("text", "A title", ""))

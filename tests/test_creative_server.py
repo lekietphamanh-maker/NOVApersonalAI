@@ -13,12 +13,13 @@ class CreativeServerTests(unittest.TestCase):
         self.pressed: list[str] = []
         self.server.on_control = self.pressed.append
         self.base = self.server.start().rsplit("/", 1)[0]
+        self.key = {"Cookie": f"{creative_mode.KEY_COOKIE}={self.server.key}"}
 
     def tearDown(self) -> None:
         self.server.stop()
 
     def post(self, path: str, body: object, content_type: str = "application/json") -> int:
-        request = Request(self.base + path, data=json.dumps(body).encode(), headers={"Content-Type": content_type}, method="POST")
+        request = Request(self.base + path, data=json.dumps(body).encode(), headers={"Content-Type": content_type, **self.key}, method="POST")
         try:
             with urlopen(request, timeout=5) as response:
                 return response.status
@@ -43,7 +44,7 @@ class CreativeServerTests(unittest.TestCase):
 
     def test_what_the_camera_sees(self) -> None:
         self.assertIn("closed", self.server.seen())  # no page is open
-        with urlopen(self.base + "/commands", timeout=5):
+        with urlopen(Request(self.base + "/commands", headers=self.key), timeout=5):
             pass  # the page polls: creative mode is open
         self.assertEqual(self.post("/seen", ["cup (held)", "cell phone"]), 204)
         self.assertIn("cup (held), cell phone", creative_mode.run_tool(self.server, {"action": "look"}))
@@ -54,7 +55,7 @@ class CreativeServerTests(unittest.TestCase):
     def test_a_vision_model_names_what_you_show(self) -> None:
         import base64
         import threading
-        with urlopen(self.base + "/commands", timeout=5):
+        with urlopen(Request(self.base + "/commands", headers=self.key), timeout=5):
             pass
         photo = b"\xff\xd8\xff\xe0 a tiny jpeg"
         named = []
@@ -62,7 +63,7 @@ class CreativeServerTests(unittest.TestCase):
 
         def page_answers() -> None:  # the page sees the snapshot command and posts a photo
             for _ in range(50):
-                with urlopen(self.base + "/commands", timeout=5) as response:
+                with urlopen(Request(self.base + "/commands", headers=self.key), timeout=5) as response:
                     if any(command["action"] == "snapshot" for command in json.loads(response.read())):
                         self.post("/snapshot", {"image": "data:image/jpeg;base64," + base64.b64encode(photo).decode(), "guess": "cup"})
                         return
@@ -99,6 +100,7 @@ class PhotoTests(unittest.TestCase):
         self.saved: list = []
         self.server.on_photo = self.saved.append
         self.base = self.server.start().rsplit("/", 1)[0]
+        self.key = {"Cookie": f"{creative_mode.KEY_COOKIE}={self.server.key}"}
 
     def tearDown(self) -> None:
         self.server.stop()
@@ -106,7 +108,7 @@ class PhotoTests(unittest.TestCase):
     def post_photo(self, jpeg: bytes) -> tuple[int, dict]:
         import base64
         body = json.dumps({"image": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode(), "lens": "pixel"}).encode()
-        request = Request(self.base + "/photo", data=body, headers={"Content-Type": "application/json"}, method="POST")
+        request = Request(self.base + "/photo", data=body, headers={"Content-Type": "application/json", **self.key}, method="POST")
         try:
             with urlopen(request, timeout=10) as response:
                 return response.status, json.loads(response.read())
@@ -130,7 +132,7 @@ class PhotoTests(unittest.TestCase):
 
     def test_take_a_photo_lens_and_kiss_cam_on_request(self) -> None:
         import threading
-        with urlopen(self.base + "/commands", timeout=5):
+        with urlopen(Request(self.base + "/commands", headers=self.key), timeout=5):
             pass  # the page polls: creative mode is open
         seen: list = []
 
@@ -140,7 +142,7 @@ class PhotoTests(unittest.TestCase):
         def page() -> None:  # the open page: does what Nova asks; a photo after its countdown
             while not done.wait(0.05):
                 try:
-                    with urlopen(self.base + "/commands", timeout=5) as response:
+                    with urlopen(Request(self.base + "/commands", headers=self.key), timeout=5) as response:
                         commands = json.loads(response.read())
                 except OSError:
                     return  # the test is over

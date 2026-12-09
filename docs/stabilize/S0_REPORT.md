@@ -56,46 +56,46 @@ Reviewed on 2026-12-09 against main at `581113a`. No code was changed in this st
 
 Status: **open** = still in the code; **fixed**; **gone** = the code was removed; **by design** = kept on purpose, needs a documented guard; **re-check** = not verified in this pass, and the step that owns it verifies it first.
 
-| ID | Finding | Status on `581113a` | Owner step |
+| ID | Finding | Status (S4 updates marked) | Owner step |
 |---|---|---|---|
-| F-A1 | Agent installer read capped at 2 MB, no truncation check | open (`cloud_agents.py:86`) | S4 |
-| F-A2 | Ollama installer, no hash | open (`setup_everything.py:22,87`) | S4 |
-| F-A3 | Whisper / Piper bundles: no hash, `extractall` with no filter | open (`whisper_engine.py:113`, `piper_voice.py:89`) | S4 |
+| F-A1 | Agent installer read capped at 2 MB, no truncation check | **fixed S4** (`cloud_agents.py` reads one byte past the cap and refuses an oversized script) | S4 |
+| F-A2 | Ollama installer, no hash | **fixed S4** (installer must carry a valid Authenticode signature from Ollama: `guards/downloads.signed_by`) | S4 |
+| F-A3 | Whisper / Piper bundles: no hash, `extractall` with no filter | **fixed S4** (pinned SHA-256 per bundle + `safe_unzip` refuses paths outside the folder and zip bombs) | S4 |
 | F-A4 | ffmpeg installer | gone (`screen_record.py` removed) | — |
 | F-A5 | Docker secret in process arguments | gone (no `SECRET=` in `separate_apps.py`) | — |
-| F-B1 | Creative server has no token | open: JSON + no-preflight only (`creative_mode.py:128`) | S4 |
-| F-B2 | `/api/show` no token | open (`ui_server.py:82`) | S4 |
-| F-B3 | `/api/replace` no token | open (`ui_server.py:153`) | S4 |
-| F-B4 | Phone setup server is plain HTTP on the LAN | open (`phone_bridge.py:192,211`) | S4 |
-| F-B5 | TV pairing: 4-digit code | open (`screens.py:67`); token storage to re-check | S4 |
-| F-B6 | Gmail OAuth answers 200 on wrong state | re-check | S4 |
-| F-C1 | Plaintext secret stores | partly fixed: `claude_expert`, `cloud_relay` use `secret_store`; `google_mcp.py:49,52` still plaintext | S4 |
-| F-C2 | Plan-brain MCP token left in a temp folder | open (`plan_brain.py:125,159`) | S4 |
-| F-C3 | `claude_expert` portable-edition key bypass | open (`claude_expert.py:38`) | S4 |
-| F-C4 | Telegram token in the URL | open (`telegram_remote.py:101,122`). The API requires it; the guard is never logging it | S4 |
-| F-D1 | Router: "ask Claude about my password" goes online | **open** (`brain_router.py:114`, checked before privacy) | S4 |
-| F-D2 | First run switches on autopilot + screen assist | open (`dashboard.py` `_always_on_defaults`) | S4 |
-| F-D3 | Camera/mic auto-granted in the HUD window | open (`app_window.py:48`) | S4 |
-| F-D4 | Model-supplied `ShellExecuteW` target, regex guard | open (`assist_helper.py:196`) | S4 |
-| F-D5 | macOS `osascript` interpolation | re-check | S4 |
-| F-D6 | Phone deck can press Win+R | by design (`deck_keyboard.py`) | S4 (guard) |
-| F-D7 | `NOVA_BROWSER` env overrides the browser binary | open (`web_tasks.py:46`) | S4 |
+| F-B1 | Creative server has no token | **fixed S4** (per-run key: HttpOnly SameSite=Strict cookie for POSTs, `/commands` and `/immersive/*`; loopback Host only) | S4 |
+| F-B2 | `/api/show` no token | **fixed S4** (`X-Nova-Show` handoff key from a 0600 file in the data folder) | S4 |
+| F-B3 | `/api/replace` no token | **fixed S4** (`X-Nova-Handoff` key; 401 without it) | S4 |
+| F-B4 | Phone setup server is plain HTTP on the LAN | by design (a phone can't trust HTTPS before it has the CA); setup page now tells the owner to compare the CA fingerprint Nova shows | S4 |
+| F-B5 | TV pairing: 4-digit code | **fixed S4** (codes are unique among waiting TVs, so Allow can't match a look-alike; TV tokens are read-only) | S4 |
+| F-B6 | Gmail OAuth answers 200 on wrong state | **fixed** (wrong state answers 404 and the wait goes on) | S4 |
+| F-C1 | Plaintext secret stores | **fixed S4** (`google_mcp` key in `secret_store`; the mcp-remote headers file stays 0600 because mcp-remote reads it) | S4 |
+| F-C2 | Plan-brain MCP token left in a temp folder | **fixed S4** (stale `nova-plan-*` folders swept once per run) | S4 |
+| F-C3 | `claude_expert` portable-edition key bypass | **fixed S4** (`available()` is False on the USB Edition; API-brain keys refused there too) | S4 |
+| F-C4 | Telegram token in the URL | **fixed S4** (token never in error text; `guards/redact` strips bot tokens from relay errors and logs) | S4 |
+| F-D1 | Router: "ask Claude about my password" goes online | **fixed S4** (privacy checked before "ask Claude" in `Router.choose`) | S4 |
+| F-D2 | First run switches on autopilot + screen assist | by design (owner's choice in the plan); Secure Mode and the app allow-list now limit it | S4 |
+| F-D3 | Camera/mic auto-granted in the HUD window | by design (that profile only loads loopback pages) | S4 |
+| F-D4 | Model-supplied `ShellExecuteW` target, regex guard | **fixed S4** (`assist_helper.open_refusal`: only http/https/mailto/ms-settings, no UNC, no control chars) | S4 |
+| F-D5 | macOS `osascript` interpolation | **fixed S4** (`mac.applescript_string` quotes every interpolated value) | S4 |
+| F-D6 | Phone deck can press Win+R | **fixed S4** (Win+R and Win+X refused on the deck) | S4 (guard) |
+| F-D7 | `NOVA_BROWSER` env overrides the browser binary | **fixed S4** (`NOVA_BROWSER` ignored in the frozen build) | S4 |
 | F-D8 | Password field fillable | **fixed** (`web_tasks.py:31` skips password fields) | — |
 | F-E1–E3 | Update pipeline | gone (removed in `1e2c29c`) | — |
 | F-F1 | `except Exception: pass` clusters | partly (9 left in `dashboard.py`) | S5 |
 | F-F2 | Settings writes hide failures | re-check | S5 |
-| F-F3 | Approval wait never times out in pop-up mode | open (`dashboard.py:3435`) | S4 |
+| F-F3 | Approval wait never times out in pop-up mode | **fixed S4** (pop-up gives up after `POPUP_GIVE_UP_SECONDS` and counts as no) | S4 |
 | F-F4 | Event queue drained on the UI thread | re-check | S5 |
 | F-F5 | `execute_tool` only catches `NotHere` | open | S5 |
 | F-F6 | `nova_mcp` unguarded `int(Content-Length)` | open (`nova_mcp.py:106`) | S5 |
 | F-F7 | `plan_brain` `wait(timeout=10)` uncaught | open (`plan_brain.py:252`) | S5 |
 | F-F8 | OBS `recv()` with no timeout | open (`app_control.py:204,211`) | S5 |
 | F-F9 | `discover._search` assumes a dict | re-check | S5 |
-| F-F10 | Image URL from the provider trusted | re-check (`api_brains.py:275`) | S4 |
+| F-F10 | Image URL from the provider trusted | **fixed S4** (`guards/address.check_url` on provider image URLs) | S4 |
 | F-F11 | `restart_ollama` ignores kill failures | re-check | S5 |
 | F-F12 | AiSOC rationale swallows crashes | gone | — |
 | F-F13 | Six swallowed exceptions in `second_brain` | re-check | S5 |
-| F-G1 | 300-round screen loop | open (`agent.py:102`); S4 loop guard + S10 | S4/S10 |
+| F-G1 | 300-round screen loop | partly fixed S4 (`guards/loop_guard` stops repeats, polling and cycles); round cap left to S10 | S4/S10 |
 | F-G2 | Pipeline fix loop | gone | — |
 | F-G3 | `DeepWork.running` race | open (`claude_code.py:127,136`) | S5 |
 | F-G4 | `Discover` load/save race | re-check | S5 |
@@ -104,7 +104,7 @@ Status: **open** = still in the code; **fixed**; **gone** = the code was removed
 | F-G7 | `location.with_time_limit` leaks threads | re-check | S5 |
 | F-G8 | Non-atomic saves | open (`second_brain.py:172,219` and others) | S5 |
 | F-G9 | Recorder truncation | gone | — |
-| F-G10 | 10-year local CA, no expiry check | open (`local_tls.py:57`) | S4 |
+| F-G10 | 10-year local CA, no expiry check | **fixed S4** (5-year CA renewed 30 days before its end; server cert re-issued when the CA changes and never outlives it) | S4 |
 | F-G11 | CLI loop catches only `OllamaError` | re-check | S5 |
 | F-G12 | Speaker threads never shut down | open (`voice.py:651,668`) | S9 |
 | F-G13 | Long blocking waits with no cancel | re-check | S9 |
@@ -116,8 +116,8 @@ Status: **open** = still in the code; **fixed**; **gone** = the code was removed
 | F-I1 | One null lookup kills the HUD | re-check | S5 |
 | F-I2 | Uncaught `JSON.parse` on the event stream | open (`ui/app.js:384`) | S5 |
 | F-I3 | Unhandled rejection in the TV photo drop | re-check | S5 |
-| F-I4 | Anatomy SVG via `innerHTML` | open (`ui/build.js:122`) | S4 |
-| F-I5 | Creative iframe without `sandbox` | open | S4 |
+| F-I4 | Anatomy SVG via `innerHTML` | **fixed S4** (`cleanSvg`: no scripts, handlers, foreignObject or outside links) | S4 |
+| F-I5 | Creative iframe without `sandbox` | **fixed S4** (`sandbox="allow-scripts allow-same-origin"`; parent checks the 127.0.0.1 origin) | S4 |
 | F-I6 | `modal()` promise leak | re-check | S5 |
 | F-I7 | `build.js` reaches into bench privates | re-check | S15 |
 | F-I8 | Always-on animation loops | partly fixed (shared frame clock, task 170) | S5 |
@@ -126,7 +126,10 @@ Status: **open** = still in the code; **fixed**; **gone** = the code was removed
 | F-I11 | Shannon sim timers | gone | — |
 | F-I12 | Ticker match picks the word "I" | open (`ui/trading.js:254`) | S14 |
 | F-I13 | Help text pipes a remote script to the shell | open (`ui/index.html:603`) | S13 |
-| F-I14 | `window.alfred` debug handle | open (`ui/app.js:2379`, used by tests) | S4 |
-| F-I15 | Directory listing on the UI server | re-check | S4 |
+| F-I14 | `window.alfred` debug handle | by design (only in-page scripts reach it, and they already hold the token) | S4 |
+| F-I15 | Directory listing on the UI server | **fixed S4** (directory listing off on the UI and creative servers) | S4 |
 
-**Totals:** about 30 open, 2 fixed, 9 gone, 3 by design, the rest to re-check in their owner step.
+**Totals at S0:** about 30 open, 2 fixed, 9 gone, 3 by design, the rest to re-check in their owner step.
+**After S4:** every S4-owned finding is fixed or recorded as by design; F-G1 finishes in S10.
+
+S4 also added: one approval queue for the PC, phone and Telegram with a hash-chained ledger (`guards/approvals.py`, `guards/audit_log.py`; only an owner channel can answer), the execute guard (`guards/execute.py`), Secure Mode, and the app allow-list for autopilot (`guards/screen_apps.py`).

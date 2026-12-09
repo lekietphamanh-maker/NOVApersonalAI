@@ -9,7 +9,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import calculator
 import claude_expert
@@ -131,9 +131,10 @@ class CreativeModeTests(unittest.TestCase):
             self.assertIn("Added a sphere", creative_mode.run_tool(server, {"action": "add", "shape": "sphere"}))
             self.assertIn("Unknown shape", creative_mode.run_tool(server, {"action": "add", "shape": "dragon"}))
             self.assertIn("invalid", creative_mode.run_tool(server, {"action": "fly"}))
-            with urlopen(f"{base}/commands") as response:
+            key = {"Cookie": f"{creative_mode.KEY_COOKIE}={server.key}"}  # what the page got when Nova opened it
+            with urlopen(Request(f"{base}/commands", headers=key)) as response:
                 self.assertEqual(json.load(response), [{"action": "add", "shape": "sphere"}])
-            with urlopen(f"{base}/commands") as response:
+            with urlopen(Request(f"{base}/commands", headers=key)) as response:
                 self.assertEqual(json.load(response), [])
         finally:
             server.stop()
@@ -157,8 +158,8 @@ class AgentToolTests(unittest.TestCase):
             agent.creative = object()
             agent.ask("open the camera", lambda *_: False)
         self.assertNotIn("creative_mode", offered[0])
-        self.assertIn("creative_mode", offered[1])
-        self.assertNotIn("ask_claude", offered[1])
+        self.assertIn("creative_mode", offered[-1])  # the second ask (a reply with no tool is sent back, same tools)
+        self.assertNotIn("ask_claude", offered[-1])
 
     def test_the_local_brain_is_reminded_of_its_rules_in_a_long_chat_and_memory_is_not(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

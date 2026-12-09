@@ -64,7 +64,10 @@ class ScreenPairing:
             self._pending = {key: value for key, value in self._pending.items() if now - value["at"] < PAIRING_SECONDS}
             while len(self._pending) >= MAX_PENDING:
                 self._pending.pop(next(iter(self._pending)))
-            session, code = secrets.token_urlsafe(18), f"{secrets.randbelow(9000) + 1000}"
+            # Codes are unique among pending TVs, so Allow can never pick a look-alike request.
+            taken = {value["code"] for value in self._pending.values()}
+            code = next(c for c in iter(lambda: f"{secrets.randbelow(9000) + 1000}", None) if c not in taken)
+            session = secrets.token_urlsafe(18)
             self._pending[session] = {"code": code, "at": now, "token": ""}
         self.on_request(code)
         return {"session": session, "code": code}

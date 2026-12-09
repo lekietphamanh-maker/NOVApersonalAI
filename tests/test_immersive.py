@@ -218,7 +218,7 @@ class HttpTests(unittest.TestCase):
 
     def request(self, method, path, body=None, host=None, content_type="application/json"):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        headers = {"Host": host or f"127.0.0.1:{self.port}"}
+        headers = {"Host": host or f"127.0.0.1:{self.port}", "Cookie": f"{creative_mode.KEY_COOKIE}={self.server.key}"}
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -237,7 +237,24 @@ class HttpTests(unittest.TestCase):
 
     def test_a_rebound_hostname_is_refused(self):
         self.assertEqual(self.request("GET", "/immersive/scene", host="evil.example:80")[0], 403)
-        self.assertEqual(self.request("POST", "/immersive/exit", {}, host="evil.example:80")[0], 400)
+        self.assertEqual(self.request("POST", "/immersive/exit", {}, host="evil.example:80")[0], 403)
+
+    def test_without_the_key_nothing_is_read_or_pressed(self):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("GET", "/immersive/scene", headers={"Host": f"127.0.0.1:{self.port}"})
+        self.assertEqual(connection.getresponse().status, 401)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("POST", "/immersive/exit", body=b"{}", headers={
+            "Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json", "Cookie": "nova_creative=guess"})
+        self.assertEqual(connection.getresponse().status, 401)
+
+    def test_opening_the_page_with_the_key_hands_over_the_cookie(self):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("GET", f"/immersive.html?k={self.server.key}&screen=0", headers={"Host": f"127.0.0.1:{self.port}"})
+        response = connection.getresponse()
+        response.read()
+        self.assertIn(f"{creative_mode.KEY_COOKIE}={self.server.key}", response.getheader("Set-Cookie"))
+        self.assertIn("SameSite=Strict", response.getheader("Set-Cookie"))
 
     def test_posts_must_be_json(self):
         self.assertEqual(self.request("POST", "/immersive/eye", {"eye": [0, 0, 1]}, content_type="text/plain")[0], 400)
@@ -245,7 +262,8 @@ class HttpTests(unittest.TestCase):
 
     def test_the_eye_reaches_the_other_screens_through_the_stream(self):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        connection.request("GET", "/immersive/stream", headers={"Host": f"127.0.0.1:{self.port}"})
+        connection.request("GET", "/immersive/stream", headers={"Host": f"127.0.0.1:{self.port}",
+                                                                "Cookie": f"{creative_mode.KEY_COOKIE}={self.server.key}"})
         response = connection.getresponse()
         self.assertEqual(response.getheader("Content-Type"), "text/event-stream")
         received = []

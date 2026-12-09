@@ -111,14 +111,15 @@ class Router:
             return "local", "screen"  # the turn carries what is on the owner's screen
         if time.monotonic() < self._offline_until:
             return "local", "offline"
+        # "Privately" and secrets come before "ask Claude": naming Claude doesn't send a password online unasked.
+        if PRIVATELY.search(text):
+            return "local", "personal"
+        if SECRETS.search(text):
+            return ("local", "personal") if private == "personal" else ("ask", "personal")
         if ASK_CLAUDE.search(text):
             return "online", "asked"
         if private == "personal":
             return ("local", "personal") if personal(text) else ("online", "online")
-        if PRIVATELY.search(text):
-            return "local", "personal"
-        if SECRETS.search(text):
-            return "ask", "personal"
         return "online", "online"
 
     def offline(self) -> None:

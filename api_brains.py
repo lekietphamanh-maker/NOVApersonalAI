@@ -286,6 +286,10 @@ def make_image(base_url: str, key: str, prompt: str, folder: Any, model: str = "
     if item.get("b64_json"):
         picture = base64.b64decode(item["b64_json"])
     elif item.get("url"):
+        from guards.address import check_url
+        problem = check_url(str(item["url"]), resolve=False)  # the provider's answer names the address: check it
+        if problem:
+            raise Unavailable(f"the image service pointed somewhere Nova won't fetch from ({problem})")
         try:
             with opener(Request(item["url"], headers={"User-Agent": "Nova"}), timeout=120) as response:
                 picture = response.read()

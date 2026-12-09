@@ -50,6 +50,14 @@ class GoogleMcpTests(unittest.TestCase):
     def call(self, request: dict) -> tuple[int, object]:
         return post(self.mcp.server.url, {"jsonrpc": "2.0", "id": 1, **request}, google_mcp.key())
 
+    def test_the_key_is_sealed_and_an_old_plain_key_moves_into_the_store(self) -> None:
+        google_mcp.key_path().parent.mkdir(parents=True, exist_ok=True)
+        google_mcp.key_path().write_text("p" * 40, encoding="utf-8")
+        self.assertEqual(google_mcp.key(), "p" * 40)  # the Claude apps set up with it keep working
+        self.assertFalse(google_mcp.key_path().exists())
+        self.assertEqual(google_mcp.key(), "p" * 40)
+        self.assertNotEqual(google_mcp.new_key(), "p" * 40)
+
     def test_the_key_is_kept_and_a_new_one_shuts_the_old_one_out(self) -> None:
         first = google_mcp.key()
         self.assertEqual(google_mcp.key(), first)

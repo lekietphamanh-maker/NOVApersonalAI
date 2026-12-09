@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import queue
 import re
+import sys
 import threading
 from typing import Any, Callable
 from urllib.parse import quote_plus, urlsplit
@@ -42,8 +43,9 @@ NUMBER_ITEMS = """(max) => {
 
 
 def launch(playwright: Any) -> Any:
-    """Edge, headless (NOVA_BROWSER: another Chromium's path, for tests)."""
-    path = os.environ.get("NOVA_BROWSER")
+    """Edge, headless. NOVA_BROWSER (another Chromium's path) is for tests from source only: the installed Nova ignores
+    it, so a changed environment variable can't swap the browser Nova drives."""
+    path = None if getattr(sys, "frozen", False) else os.environ.get("NOVA_BROWSER")
     if path:
         return playwright.chromium.launch(executable_path=path, headless=True)
     return playwright.chromium.launch(channel="msedge", headless=True)

@@ -182,6 +182,25 @@ class BuildingModeTests(unittest.TestCase):
         self.page.wait_for_function("window.calls.filter(c => c[0] === 'build_sync').at(-1)?.[1].open === true")
         self.assertEqual(self.page.evaluate("document.querySelector('#build-bench').bench.items.length"), 1)
 
+    def test_the_anatomy_figure_keeps_its_drawing_but_nothing_that_runs(self) -> None:
+        kept = self.page.evaluate("""async () => {
+          const { cleanSvg } = await import("/build.js");
+          window.ran = false;
+          const svg = cleanSvg('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" onload="window.ran=true">'
+            + '<script>window.ran=true</script><rect width="4" height="4" onclick="window.ran=true"/>'
+            + '<a href="javascript:window.ran=true"><text>pin D2</text></a><use xlink:href="https://evil.example/x.svg#a"/>'
+            + '<foreignObject><div>html</div></foreignObject></svg>');
+          document.body.append(svg);
+          svg.querySelector('rect').dispatchEvent(new MouseEvent('click'));
+          const bad = cleanSvg('<div onclick="x">not a figure</div>');
+          return { ran: window.ran, rects: svg.querySelectorAll('rect').length, text: svg.textContent,
+                   scripts: svg.querySelectorAll('script, foreignObject, use').length,
+                   handlers: [...svg.querySelectorAll('*'), svg].some((n) => [...n.attributes].some((a) => a.name.startsWith('on'))),
+                   href: svg.querySelector('a').getAttribute('href'), bad };
+        }""")
+        self.assertEqual(kept, {"ran": False, "rects": 1, "text": "pin D2", "scripts": 0, "handlers": False, "href": None,
+                                "bad": None})
+
     def test_nothing_in_the_page_complained(self) -> None:
         self.assertEqual(self.problems, [])
 

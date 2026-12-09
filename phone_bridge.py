@@ -17,12 +17,13 @@ import secrets
 import socket
 import sys
 import threading
-import uuid
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
+
+from guards.approvals import ApprovalQueue
 
 PORT = 8766       # the app, HTTPS
 SETUP_PORT = 8767  # the one-time setup page and the certificate download, plain HTTP
@@ -234,7 +235,7 @@ class PhoneBridge:
                  screen_state: Callable[[str, str], dict] | None = None, deck: Callable[[str], str] | None = None,
                  keyboard: Callable[[dict], str] | None = None, holokeys: Callable[[object], str] | None = None,
                  holokeys_settings: Callable[[], object] | None = None,
-                 holokeys_live: Callable[[], dict[str, Any]] | None = None) -> None:
+                 holokeys_live: Callable[[], dict[str, Any]] | None = None, approvals: ApprovalQueue | None = None) -> None:
         """ask(text, approve) runs one Nova turn; control(action) handles a button; transcribe(pcm) hears the phone.
         screens (screens.ScreenPairing) lets allowed TVs read screen_state(known cover, known slide); deck(action)
         runs one of screens.DECK_ACTIONS; keyboard({'keys': [...]} or {'text': ...}) types on the PC (deck_keyboard)."""
@@ -250,8 +251,7 @@ class PhoneBridge:
         self._control = control
         self._transcribe = transcribe
         self.token = load_token()
-        self._pending: dict[str, Any] | None = None
-        self._lock = threading.Lock()
+        self.approvals = approvals or ApprovalQueue()
         self._httpd: ThreadingHTTPServer | None = None
         self._setup: ThreadingHTTPServer | None = None
         self.address = "127.0.0.1"
@@ -349,20 +349,15 @@ class PhoneBridge:
 
     def _approve_on_phone(self, name: str, arguments: dict) -> bool:
         summary = arguments.get("summary") or (f"Save this task?\n\n{arguments['task']}" if "task" in arguments else name)
-        question = {"id": uuid.uuid4().hex, "summary": summary, "answer": threading.Event(), "approved": False}
-        with self._lock:
-            self._pending = question
-        question["answer"].wait(APPROVAL_TIMEOUT)
-        with self._lock:
-            self._pending = None
-        return question["approved"]
+        question = self.approvals.open(name, str(summary), "phone")
+        question["event"].wait(APPROVAL_TIMEOUT)
+        return self.approvals.close(question)
 
     def pending_question(self) -> dict[str, str]:
-        with self._lock:
-            return {"id": self._pending["id"], "summary": self._pending["summary"]} if self._pending else {}
+        question = self.approvals.first("phone")
+        return {"id": question["id"], "summary": question["summary"]} if question else {}
 
     def answer(self, question_id: str, approved: bool) -> None:
-        with self._lock:
-            if self._pending and hmac.compare_digest(self._pending["id"], question_id):
-                self._pending["approved"] = approved
-                self._pending["answer"].set()
+        question = self.approvals.first("phone")
+        if question and hmac.compare_digest(question["id"], str(question_id)):
+            self.approvals.answer(question["id"], approved, "phone")

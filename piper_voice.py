@@ -9,14 +9,15 @@ import re
 import shutil
 import subprocess
 import tempfile
-import zipfile
 from pathlib import Path
 from typing import Callable
 
 import kokoro_voice
+from guards.downloads import check_sha256, safe_unzip
 from whisper_engine import _download
 
 PIPER_ZIP = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
+PIPER_ZIP_SHA256 = "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea"  # checked on every download (guards.downloads)
 # Pinned: newer voice files use a phoneme format this Piper program cannot read.
 _VOICE_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/"
 # name -> (path inside the Piper voices repository, or "kokoro:<speaker>"; approximate download in MB)
@@ -85,8 +86,8 @@ def install(voice: str, progress: Callable[[str], None]) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             archive = Path(scratch) / "piper.zip"
             _download(PIPER_ZIP, archive, progress, "voice program")
-            with zipfile.ZipFile(archive) as bundle:
-                bundle.extractall(Path(scratch) / "unpacked")
+            check_sha256(archive, PIPER_ZIP_SHA256, "voice program")
+            safe_unzip(archive, Path(scratch) / "unpacked")
             program = next((Path(scratch) / "unpacked").rglob("piper.exe")).parent
             shutil.copytree(program, target / "piper", dirs_exist_ok=True)
     model = _model(voice)

@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import secret_store
+from guards.redact import redact
 
 API = "https://api.telegram.org"
 TOKEN_SHAPE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,50}$")
@@ -319,7 +320,7 @@ class TelegramRemote:
         try:
             result = relay.sync({**self.check_in(), "owner": owner["user_id"], "going": going}, timeout=5 if going else 20)
         except Exception as exc:  # the relay is a helper: Telegram on the PC works without it
-            self.status(f"Connected as @{self.name}. The relay for when the PC is off didn't answer ({exc}).")
+            self.status(f"Connected as @{self.name}. The relay for when the PC is off didn't answer ({redact(str(exc))}).")
             return
         if result.get("away") or result.get("delivered"):
             self.on_away(result)

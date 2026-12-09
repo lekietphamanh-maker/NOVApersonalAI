@@ -14,12 +14,14 @@ import tempfile
 import time
 import uuid
 import wave
-import zipfile
 from pathlib import Path
 from typing import Callable
 from urllib.request import Request, urlopen
 
+from guards.downloads import check_sha256, safe_unzip
+
 SERVER_ZIP = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip"
+SERVER_ZIP_SHA256 = "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a"  # checked on every download (guards.downloads)
 # key -> (model file, download URL, size in MB, can it hear languages other than English?)
 MODELS = {
     # Small English: the default. Quick on a CPU, good with accents; English only.
@@ -109,8 +111,8 @@ def install(progress: Callable[[str], None], model: str = DEFAULT_MODEL) -> None
         with tempfile.TemporaryDirectory() as scratch:
             archive = Path(scratch) / "whisper.zip"
             _download(SERVER_ZIP, archive, progress, "Whisper program")
-            with zipfile.ZipFile(archive) as bundle:
-                bundle.extractall(Path(scratch) / "unpacked")
+            check_sha256(archive, SERVER_ZIP_SHA256, "Whisper program")
+            safe_unzip(archive, Path(scratch) / "unpacked")
             server = next((Path(scratch) / "unpacked").rglob("whisper-server.exe"))
             for item in server.parent.iterdir():  # the server needs the DLLs beside it
                 shutil.copy2(item, target / item.name)

@@ -12,6 +12,7 @@ from memory import Memory
 from screen_assist import ScreenSession, risky_step, send_keys_spec
 from screen_elements import number_elements
 from tools import execute_tool
+from guards.execute import EXECUTE_NUDGES
 
 NOTEPAD = [
     {"role": "Button", "name": "Save", "rect": [100, 50, 180, 74]},
@@ -248,7 +249,7 @@ class AgentAutopilotTests(unittest.TestCase):
 
     def ask(self, replies: list[dict]) -> tuple[str, list[list[dict]]]:
         seen: list[list[dict]] = []
-        queued = iter(replies)
+        queued = iter(replies + replies[-1:] * EXECUTE_NUDGES)  # a closing reply with no tool is sent back to work
         self.agent._chat = lambda messages, tools: seen.append([dict(m) for m in messages]) or next(queued)
         return self.agent.ask("install it", lambda *_: True, screen=session_for(FakeAssist(NOTEPAD))), seen
 
@@ -292,7 +293,7 @@ class AgentAutopilotTests(unittest.TestCase):
         tool_results = [message["content"] for message in seen[-1] if message.get("role") == "tool"]
         self.assertEqual(len(tool_results), 3)
         self.assertTrue(tool_results[0].startswith("Clicked") and tool_results[1].startswith("Clicked"))
-        self.assertTrue(tool_results[2].startswith("Not run: you have done this exact step three times"))
+        self.assertTrue(tool_results[2].startswith("This step was refused: it repeats what was already tried (the same click 3 times"))
 
 
 if __name__ == "__main__":

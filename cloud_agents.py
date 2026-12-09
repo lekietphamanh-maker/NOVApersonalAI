@@ -81,9 +81,15 @@ def _quiet() -> dict[str, Any]:
     return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
 
 
+INSTALLER_MAX_BYTES = 2_000_000  # the agents' install scripts are a few KB; anything this big isn't one
+
+
 def _download(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=60) as response:
-        return response.read(2_000_000)
+        script = response.read(INSTALLER_MAX_BYTES + 1)
+    if len(script) > INSTALLER_MAX_BYTES:  # a cut-off script would run half an install
+        raise OSError(f"the installer at {url} is larger than {INSTALLER_MAX_BYTES // 1_000_000} MB, so it wasn't run")
+    return script
 
 
 def _run_own_installer(item: Agent, run: Callable[..., subprocess.CompletedProcess],
@@ -140,7 +146,7 @@ def connect(item: Agent, popen: Callable[..., Any] = subprocess.Popen) -> None:
     elif sys.platform == "darwin":
         import mac
         import shlex
-        mac.osascript(f'tell application "Terminal" to do script "{" ".join(shlex.quote(part) for part in line)}"')
+        mac.osascript(f'tell application "Terminal" to do script {mac.applescript_string(shlex.join(line))}')
     else:
         popen(["x-terminal-emulator", "-e", *line])
 

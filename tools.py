@@ -425,14 +425,29 @@ SKILL_TOOLS = [SKILLS_TOOL, DEEP_WORK_TOOL, BUILD_TOOL, REMINDER_TOOL, SEND_FILE
 
 
 
+def _open_web_page(target: str, approve: Callable[[str, dict[str, Any]], bool], web: Any) -> str:
+    """Public pages open at once. A page on this PC or the home network (a router, another PC) opens only after the
+    owner says yes, so a link in outside text can't walk Nova into it; metadata addresses and non-web schemes never."""
+    from guards.address import check_url
+    from web_tasks import web_address
+    url = web_address(target)
+    problem = check_url(url, fail_closed=False)
+    if problem and check_url(url, allow_private=True) is None:
+        summary = f"Open {url} in Nova's own browser: {problem}"
+        if not approve("web", {"summary": summary, "speak": f"{problem}. Should I open it?"}):
+            return "The owner declined; nothing was opened."
+    elif problem:
+        return f"Not opened: {problem}."
+    return web.open(url)
+
+
 def execute_web_tool(arguments: dict[str, Any], approve: Callable[[str, dict[str, Any]], bool], web: Any) -> str:
     action, target, text = str(arguments["action"]), str(arguments.get("target") or "").strip(), str(arguments.get("text") or "")
     if action in ("open", "search", "click", "fill", "press") and not target:
         return f"Not done: {action} needs a target."
     try:
         if action == "open":
-            from web_tasks import web_address
-            return web.open(web_address(target))
+            return _open_web_page(target, approve, web)
         if action == "search":
             return web.search(target)
         if action == "read":

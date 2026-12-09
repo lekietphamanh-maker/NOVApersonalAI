@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import json
 import queue
+import re
 import sys
 import threading
 import time
@@ -189,10 +190,29 @@ def _scroll(hwnd: int, x: int | None, y: int | None, clicks: int) -> None:
     mouse.scroll(coords=(int(x), int(y)), wheel_dist=int(clicks))
 
 
+# Addresses Start > Run would open but Nova never does: protocol handlers that have run code from a link (ms-msdt,
+# search-ms, ms-appinstaller ...) and programs on other computers (\\server\share). Web pages, mail and Settings are fine.
+_OPENABLE_SCHEMES = ("http", "https", "mailto", "ms-settings")
+
+
+def open_refusal(target: str) -> str:
+    """Why the helper won't open target ('' when it will)."""
+    target = target.strip()
+    if not target or len(target) > 300 or any(ord(character) < 32 for character in target):
+        return "that is not something Windows can open"
+    if target.startswith(("\\\\", "//")):
+        return "Nova doesn't open programs or files on other computers"
+    scheme = re.match(r"([a-z][a-z0-9+.-]*):", target, re.IGNORECASE)
+    if scheme and len(scheme.group(1)) > 1 and scheme.group(1).lower() not in _OPENABLE_SCHEMES:
+        return f"Nova doesn't open {scheme.group(1)}: links"
+    return ""
+
+
 def _open(target: str) -> None:
     """Open a program, a web address, a file or a folder the way Start > Run would."""
-    if not target.strip() or len(target) > 300 or any(ord(character) < 32 for character in target):
-        raise ValueError("that is not something Windows can open")
+    refusal = open_refusal(target)
+    if refusal:
+        raise ValueError(refusal)
     if ctypes.windll.shell32.ShellExecuteW(None, "open", target.strip(), None, None, 1) <= 32:
         raise ValueError(f"Windows could not open {target.strip()[:80]}")
 

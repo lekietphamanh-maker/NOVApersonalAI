@@ -27,6 +27,27 @@ FROM_CREATIVE = {"/three/three.module.js": "vendor/three.module.js", "/three/thr
 MAX_ACTION_BYTES = 28_000_000  # an action can carry a photo: one to locate is up to 20 MB (27 MB as a data URL)
 
 
+def handoff_key(folder: Path) -> str:
+    """A secret only Nova starts on this account can read: a second start shows or replaces the running Nova with it.
+    The live token can't be used for that (the second start never saw it); a web page can read neither."""
+    path = folder / "nova_handoff.key"
+    try:
+        key = path.read_text(encoding="utf-8").strip()
+        if len(key) >= 32:
+            return key
+    except OSError:
+        pass
+    key = secrets.token_urlsafe(32)
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(key, encoding="utf-8")
+    path.chmod(0o600)
+    return key
+
+
+def _same_key(given: str, key: str) -> bool:
+    return bool(key) and hmac.compare_digest(given.encode(), key.encode())
+
+
 def ui_folder() -> Path:
     return Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ui"
 
@@ -48,6 +69,10 @@ class _Handler(SimpleHTTPRequestHandler):
 
     def log_message(self, *_args) -> None:
         pass  # the windowed app has no console
+
+    def list_directory(self, path):  # noqa: ANN001 - http.server's signature
+        self.send_error(404)  # a folder's file list is nobody's business
+        return None
 
     def end_headers(self) -> None:
         # Map tiles may sit in the page's memory a while (they don't change); everything else is always fresh.
@@ -80,9 +105,10 @@ class _Handler(SimpleHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         if url.path == "/api/show":
-            # A second Nova start asks this one to show its window instead. Only with Nova's own header: a web page
-            # can't add one without a preflight (never answered), so it can't keep pulling the window to the front.
-            if self.server_state.on_show is not None and self.headers.get("X-Nova-Show") == "1":
+            # A second Nova start asks this one to show its window instead. Only with the handoff key: a web page
+            # can't read it, so it can't keep pulling the window to the front.
+            if self.server_state.on_show is not None and _same_key(self.headers.get("X-Nova-Show", ""),
+                                                                   self.server_state.handoff):
                 self.server_state.on_show()
             from build_info import BUILD, VERSION
             self._json(200, {"ok": True, "app": "alfred", "build": BUILD, "version": VERSION})
@@ -150,10 +176,11 @@ class _Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         body = self._drain_body()
-        if (urlsplit(self.path).path == "/api/replace" and self._loopback_host()
-                and self.headers.get("Content-Type") == "application/json"):
-            # A newer Nova is starting: this one quits so the new one takes over. JSON only, so a web page
-            # elsewhere can't trigger it without a CORS preflight (never answered).
+        if urlsplit(self.path).path == "/api/replace" and self._loopback_host():
+            # A newer Nova is starting: this one quits so the new one takes over. Only with the handoff key.
+            if not _same_key(self.headers.get("X-Nova-Handoff", ""), self.server_state.handoff):
+                self._json(401, {"error": "not this PC's Nova"})
+                return
             if self.server_state.on_replace is not None:
                 self.server_state.on_replace()  # before answering: the new Nova waits for the port to free up
             self._json(200, {"ok": True})
@@ -203,6 +230,7 @@ class UiServer:
         self.on_action = on_action
         self.snapshot = snapshot
         self.token = secrets.token_urlsafe(24)
+        self.handoff = ""  # handoff_key(data folder): set by the app; empty means no second start can show or replace
         self._clients: list[queue.Queue] = []
         # Shared with the owner of the state, so a change and its event can't interleave with a snapshot.
         self._lock = lock or threading.RLock()

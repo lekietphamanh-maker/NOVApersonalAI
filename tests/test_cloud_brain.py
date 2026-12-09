@@ -368,6 +368,10 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.choose("explain this", cloud_ready=True, screen_on=True), ("local", "screen"))
         self.assertEqual(router.choose("read my email", cloud_ready=True), ("local", "personal"))
         self.assertEqual(router.choose("ask Claude about my plans", cloud_ready=True), ("online", "asked"))
+        self.assertEqual(router.choose("ask Claude about my bank password", cloud_ready=True), ("local", "personal"))
+        self.assertEqual(router.choose("ask Claude about my bank password", cloud_ready=True, private="secrets"),
+                         ("ask", "personal"))
+        self.assertEqual(router.choose("ask Claude privately about this", cloud_ready=True), ("local", "personal"))
         self.assertEqual(router.choose("explain photosynthesis", cloud_ready=True), ("online", "online"))
         router.offline()
         self.assertEqual(router.choose("explain photosynthesis", cloud_ready=True), ("local", "offline"))

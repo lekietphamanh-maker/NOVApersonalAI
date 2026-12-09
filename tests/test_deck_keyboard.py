@@ -28,6 +28,14 @@ class KeyTests(unittest.TestCase):
             key_events("a", ["hyper"])
         self.assertEqual(set(MODIFIERS), {"ctrl", "shift", "alt", "win"})
 
+    def test_the_run_box_and_admin_menu_are_not_on_the_deck(self) -> None:
+        for mods in (["win"], ["win", "shift"]):
+            for key in ("r", "x"):
+                with self.subTest(key=key, mods=mods), self.assertRaisesRegex(ValueError, "Win\\+R or Win\\+X"):
+                    key_events(key, mods)
+        self.assertEqual(key_events("r", ["ctrl"]), [(0xA2, True), (0x52, True), (0x52, False), (0xA2, False)])
+        self.assertTrue(key_events("e", ["win"]))  # File Explorer is fine
+
     def test_nothing_is_pressed_unless_every_key_is_good(self) -> None:
         with patch.object(deck_keyboard, "_send") as send:
             with self.assertRaises(ValueError):

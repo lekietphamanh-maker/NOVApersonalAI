@@ -136,16 +136,22 @@ class ClaudeDoesTheScreenJobTests(unittest.TestCase):
 
     def test_privately_or_without_claude_the_pc_does_it(self) -> None:
         self.agent.cloud = FakeClaude()
-        self.assertEqual(self.agent.ask("privately save this file", lambda *_: True, screen=self.screen), "local answer")
+        self.assertTrue(self.agent.ask("privately save this file", lambda *_: True, screen=self.screen).startswith("local answer"))  # the PC answered
         self.agent.cloud, self.local_asked = None, False
-        self.assertEqual(self.agent.ask("save this file", lambda *_: True, screen=self.screen), "local answer")
+        self.assertTrue(self.agent.ask("save this file", lambda *_: True, screen=self.screen).startswith("local answer"))  # the PC answered
         self.agent.cloud, self.agent.screen_vision = FakeClaude(), False
-        self.assertEqual(self.agent.ask("save this file", lambda *_: True, screen=self.screen), "local answer")
+        self.assertTrue(self.agent.ask("save this file", lambda *_: True, screen=self.screen).startswith("local answer"))  # the PC answered
+        self.assertEqual(self.agent.cloud.sent, [])
+
+    def test_in_secure_mode_nothing_goes_to_claude(self) -> None:
+        self.agent.cloud, self.agent.secure = FakeClaude(), True
+        self.assertTrue(self.agent.ask("save this file", lambda *_: True, screen=self.screen).startswith("local answer"))
+        self.assertTrue(self.agent.ask("ask Claude what a black hole is", lambda *_: True).startswith("local answer"))
         self.assertEqual(self.agent.cloud.sent, [])
 
     def test_claude_unreachable_at_the_start_means_the_pc_does_it(self) -> None:
         self.agent.cloud = FakeClaude(Unavailable("this PC is offline", offline=True))
-        self.assertEqual(self.agent.ask("save this file", lambda *_: True, screen=self.screen), "local answer")
+        self.assertTrue(self.agent.ask("save this file", lambda *_: True, screen=self.screen).startswith("local answer"))  # the PC answered
         self.assertTrue(self.local_asked)
 
 

@@ -1,7 +1,7 @@
 """Nova's Gmail and Google Drive for the owner's own Claude apps (Claude Code, Claude Desktop) as an MCP server.
 
 Off until the owner turns it on in Settings. Then Nova serves an MCP endpoint on this PC only (127.0.0.1, a fixed port
-so the Claude apps' settings keep working) behind a long random key kept in Nova's folder. The tools are the same as
+so the Claude apps' settings keep working) behind a long random key kept in Nova's sealed store. The tools are the same as
 Nova's own: list and read unread mail, save drafts (never send), search, list and read Drive files (read-only). The
 Claude app asks the owner before each tool call, so Nova doesn't ask again.
 
@@ -13,15 +13,18 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import sys
 from pathlib import Path
 from typing import Any, Callable
 
+import secret_store
 from drive_tools import DRIVE_TOOL_NAMES, DRIVE_TOOLS, execute_drive_tool
 from nova_mcp import ToolServer
 
 SERVER_NAME = "nova-google"
 PORT = 47821
 MCP_REMOTE = "mcp-remote@0.16.0"  # pinned: Claude Desktop runs it with npx
+SECRET_NAME = "google_mcp_key"  # in secret_store; key_path() is where older builds kept it in plain text
 
 
 def _folder() -> Path:
@@ -38,23 +41,31 @@ def headers_path() -> Path:
 
 def key() -> str:
     """The key the Claude apps send; made once, so their settings keep working after Nova restarts."""
-    path = key_path()
-    try:
-        secret = path.read_text(encoding="utf-8").strip()
-    except OSError:
-        secret = ""
+    secret = secret_store.load_or_move(SECRET_NAME, _plain_key, key_path()) or ""
     if len(secret) < 32:
-        path.parent.mkdir(parents=True, exist_ok=True)
         secret = secrets.token_urlsafe(32)
-        path.write_text(secret, encoding="utf-8")
+        secret_store.save(SECRET_NAME, secret)
+    # mcp-remote (Claude Desktop's bridge) reads the header from a plain file; it is the one copy outside the store.
     headers = f"Authorization: Bearer {secret}\n"
     if not headers_path().is_file() or headers_path().read_text(encoding="utf-8") != headers:
+        headers_path().parent.mkdir(parents=True, exist_ok=True)
         headers_path().write_text(headers, encoding="utf-8")
+        if sys.platform != "win32":
+            headers_path().chmod(0o600)
     return secret
+
+
+def _plain_key() -> str | None:
+    """Where builds before the sealed store kept the key."""
+    try:
+        return key_path().read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
 
 
 def new_key() -> str:
     """A new key: every Claude app set up with the old one is shut out until it gets the new one."""
+    secret_store.forget(SECRET_NAME)
     key_path().unlink(missing_ok=True)
     return key()
 

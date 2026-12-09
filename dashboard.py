@@ -46,6 +46,9 @@ import calendar_tools
 import drive_tools
 import node_runtime
 import google_mcp
+from guards.redact import redact
+from guards.approvals import ApprovalQueue
+from guards.audit_log import AuditLog
 import world_monitor
 import routes
 import offline_wikipedia
@@ -90,6 +93,7 @@ import knowledge_galaxy
 from agent import SCREEN_STEP_TOOLS, Agent, OllamaError, _http_json
 import screen_assist
 from screen_assist import risky_step
+from guards.screen_apps import allowed_apps, outside_allowed
 from creative_mode import CreativeServer
 from fitness import HeartRateMonitor
 from gesture_control import BUILT_IN_POSES, GestureControl
@@ -129,7 +133,7 @@ import shannon_runner
 from lab_jobs import JobLog
 from timers import Timers
 from portable_ollama import start_if_configured, stop as stop_portable_ollama
-from ui_server import UiServer
+from ui_server import UiServer, handoff_key
 from visual_notes import (add_ideas, apply_command, clean_extras, delete_map, load_maps,
                           parse_spoken_visual_command, save_map, suggest_ideas)
 from walkthrough import Walkthrough, speakable_step
@@ -155,6 +159,7 @@ NEVER_ASK = SCREEN_STEP_TOOLS | {"web_search", "add_task", "library", "set_locat
                                 "make_document",
                                  "web", "send_file", "add_event", "reverse_engineer"}
 ASK_REMIND_SECONDS, ASK_GIVE_UP_SECONDS = 25, 90  # a question nobody answers is asked again, then counts as no
+POPUP_GIVE_UP_SECONDS = 300  # a pop-up nobody answers counts as no too, later: the owner may be reading it
 MODIFIER_KEYS = (0x10, 0x11, 0x12)  # Shift, Ctrl, Alt
 # What the owner's own gestures can do (SETTINGS → Gestures).
 GESTURE_ACTIONS = {"volume_up": "Volume up", "volume_down": "Volume down", "mute": "Mute", "play_pause": "Play / pause",
@@ -381,7 +386,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self._last_build = None  # the most recent build_video analysis, for start_build_project
         self.agent.build_video = self._build_video_tool
         self.immersive = immersive.ImmersiveView(
-            page_url=lambda: self.creative.start().rsplit("/", 1)[0] + "/immersive.html", content=self._immersive_content,
+            page_url=lambda: self.creative.start() and self.creative.page("immersive.html"), content=self._immersive_content,
             angles=lambda: dict(self.settings.get("immersive_angles") or {}),
             save_angles=lambda angles: self._save_setting("immersive_angles", angles))
         self.creative.immersive = self.immersive
@@ -440,9 +445,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                                       on_status=lambda text: self.events.put(("heart_status", text)))
         self.slide: dict[str, Any] | None = None  # what was slid onto the TV
         self.live_reply = ""  # the reply being written, for the TV's captions
+        self.approvals = ApprovalQueue(AuditLog(_data_dir() / "approvals.log"))
         self.screen_pairing = screens.ScreenPairing(_settings_path().parent / "screens.json",
                                                     on_request=lambda code: self.events.put(("tv_request", code)))
-        self.phone = PhoneBridge(ask=self._ask_from_phone, control=self._phone_control, transcribe=self.voice_transcribe,
+        self.phone = PhoneBridge(ask=self._ask_from_phone, approvals=self.approvals, control=self._phone_control, transcribe=self.voice_transcribe,
                                  screens=self.screen_pairing, screen_state=self._screen_state, deck=self._deck_action,
                                  keyboard=self._deck_keyboard, holokeys=self._holokeys,
                                  holokeys_settings=lambda: self.settings.get("holokeys"), holokeys_live=self._holokeys_live)
@@ -468,7 +474,6 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.hold_release: threading.Event | None = None
         self.escape_down = False
         self.keys_down: set[str] = set()  # hotkeys held at the last poll: each fires once per press
-        self.pending_approval: dict[str, Any] | None = None
         self.walkthrough: Walkthrough | None = None
         self.tray = None
         self.window_opened_at = 0.0
@@ -535,6 +540,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                          "ask_risky": bool(self.settings.get("ask_risky")),
                          "ask_by_voice": bool(self.settings.get("ask_by_voice", True)),
                          "screen_vision": bool(self.settings.get("screen_vision", True)),
+                         "secure_mode": bool(self.settings.get("secure_mode")),
+                         "screen_apps": list(self.settings.get("screen_apps") or []),
                          "keep_running": self.settings.get("keep_running", True),
                          "mini_orb": self.settings.get("mini_orb", True),
                          "soul": self.settings.get("soul", agent_module.DEFAULT_SOUL),
@@ -546,6 +553,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             "displays": [f"Display {index} · {monitor['width']}×{monitor['height']}" for index, monitor in enumerate(monitors, 1)],
         }
         self.ui = UiServer(on_action=self._action_from_page, snapshot=self._snapshot, lock=self.lock)
+        self.ui.handoff = handoff_key(_data_dir())
         self.ui.on_tile = self._tile
         self._load_recent_chat()
         self._refresh_tasks()
@@ -609,6 +617,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self.root.after(1500, self._restart_phone)
         self.agent.autopilot = bool(self.settings.get("autopilot"))
         self.agent.screen_vision = bool(self.settings.get("screen_vision", True))
+        self.agent.secure = bool(self.settings.get("secure_mode"))
         if self.first_run_notice:
             self._toast("Screen assist with autopilot and your second brain are on, as you asked. SETTINGS and SCREEN switch them off.", "ok")
         if IS_WINDOWS and self.settings.get("assist_consented") and self.settings.get("assist_on"):
@@ -737,8 +746,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self.assist.close()
         self.voice.stop_wake()
         self.voice.stop_speaking()
-        if self.pending_approval:
-            self.pending_approval["event"].set()
+        self.approvals.release_all()
         self.ui.stop()
         if self.tray is not None:
             self.tray.stop()
@@ -1251,20 +1259,39 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
     # deleting, passwords), ask_by_voice (questions said out loud, no pop-up) and screen_vision (with Claude set up,
     # screen jobs go to Claude, which sees a screenshot of each step).
     AUTOPILOT_SWITCHES = {"on": "autopilot", "ask_risky": "ask_risky", "ask_by_voice": "ask_by_voice",
-                          "screen_vision": "screen_vision"}
-    AGENT_SWITCHES = ("autopilot", "screen_vision")  # these also change how the agent works
+                          "screen_vision": "screen_vision", "secure": "secure_mode"}
+    AGENT_SWITCHES = {"autopilot": "autopilot", "screen_vision": "screen_vision", "secure_mode": "secure"}  # setting -> agent
 
     def _act_autopilot(self, args: dict[str, Any]) -> dict[str, Any] | None:
         for arg, setting in self.AUTOPILOT_SWITCHES.items():
             if arg in args:
                 self._set_autopilot_setting(setting, bool(args[arg]))
+        if "screen_apps" in args:
+            apps = allowed_apps(args["screen_apps"])
+            self._save_setting("screen_apps", apps)
+            self._update(settings={"screen_apps": apps})
         return None
 
     def _set_autopilot_setting(self, setting: str, on: bool) -> None:
         self._save_setting(setting, on)
         self._update(settings={setting: on})
         if setting in self.AGENT_SWITCHES:
-            setattr(self.agent, setting, on)
+            setattr(self.agent, self.AGENT_SWITCHES[setting], on)
+
+    def _may_skip_asking(self, name: str) -> bool:
+        """Autopilot does this step without a question: not in Secure Mode, and only a step autopilot covers."""
+        return self.agent.autopilot and name in NEVER_ASK and not self.settings.get("secure_mode")
+
+    def _why_ask(self, name: str, summary: str) -> str:
+        """On autopilot, why this screen step still asks: a risky step (when that switch is on), or a window that isn't on
+        the owner's list of apps Nova may drive."""
+        if name not in SCREEN_STEP_TOOLS:
+            return ""
+        if self.settings.get("ask_risky"):
+            reason = risky_step(name, summary)
+            if reason:
+                return reason
+        return "That's not one of the apps you let me drive" if outside_allowed(summary, self.settings.get("screen_apps") or []) else ""
 
     def _act_gmail(self, args: dict[str, Any]) -> dict[str, Any] | None:
         """Connects Google (Gmail, Calendar and Drive), or disconnects it. calendar / drive: reconnect a sign-in from
@@ -1556,24 +1583,20 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         if answer is None:
             self._set_voice_state(self._question_hint(), "warn")
             return True
-        self._answer(answer)
+        self._answer(answer, "voice")
         return True
 
-    def _answer(self, yes: bool) -> None:
+    def _answer(self, yes: bool, by: str = "key") -> None:
         """The owner's answer to the question Nova is waiting on: said out loud, or the yes / no key."""
         pending = self.pending_approval
-        if pending is not None:
-            self._act_approve({"id": pending["id"], "yes": yes})
+        if pending is not None and self.approvals.answer(pending["id"], yes, by):
             self._set_voice_state("YES" if yes else "NO", "ok")
 
     def _question_hint(self) -> str:
         return f"SAY “YES” OR “NO” · OR PRESS {hotkeys.label(self._hotkey('yes')).upper()} / {hotkeys.label(self._hotkey('no')).upper()}"
 
     def _act_approve(self, args: dict[str, Any]) -> None:
-        pending = self.pending_approval
-        if pending and pending["id"] == args.get("id"):
-            pending["approved"] = bool(args.get("yes"))
-            pending["event"].set()
+        self.approvals.answer(str(args.get("id") or ""), bool(args.get("yes")), "popup")
 
     def _act_set_model(self, args: dict[str, Any]) -> None:
         name = str(args.get("name") or "auto")
@@ -2084,6 +2107,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         return next((entry for entry in found if entry.id == chosen), found[0] if found else None)
 
     def _api_key(self, entry: api_brains.Entry) -> str | None:
+        if USB:
+            return None  # no cloud credentials in the USB Edition, for any provider (claude_expert.key() says the same)
         return claude_expert.key() if entry.provider == "anthropic" else secret_store.load(f"api_key_{entry.id}")
 
     def _cloud_agent(self) -> cloud_agents.Agent:
@@ -2105,6 +2130,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         }
 
     def _act_api_brain_add(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        if USB:
+            return {"ok": False, "error": "The USB Edition keeps no cloud keys. Use Nova on your own PC for an API brain."}
         found = api_brains.provider(str(args.get("provider") or ""))
         key = " ".join(str(args.get("key") or "").split())
         if found.kind == "anthropic":
@@ -3413,9 +3440,12 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
     def _confirm_action(self, name: str, arguments: dict[str, Any]) -> bool:
         """Called from the agent's thread: may Nova do this? On autopilot usually yes at once; otherwise Nova asks
         (out loud, or in a pop-up when the owner chose that) and waits for yes, no, Esc or the time to run out."""
-        if self.agent.autopilot and name in NEVER_ASK:
+        if arguments.get("external_text"):  # outside text was read this turn: the owner decides, even on autopilot
+            summary = _plain_words(str(arguments.get("summary") or arguments.get("task") or name.replace("_", " ")))[:120]
+            arguments = {**arguments, "speak": f"{arguments['external_text']}. Next I'd {summary[:1].lower()}{summary[1:]}. Should I go ahead?"}
+        elif self._may_skip_asking(name):
             summary = str(arguments.get("summary") or arguments.get("task") or "")
-            reason = risky_step(name, summary) if name in SCREEN_STEP_TOOLS and self.settings.get("ask_risky") else ""
+            reason = self._why_ask(name, summary)
             if not reason:  # nothing to ask; the banner, the cursor and Esc keep the owner in charge
                 if name in SCREEN_STEP_TOOLS and summary:
                     self._set_voice_state(f"AUTOPILOT · {summary.splitlines()[0][:70]}", "info")
@@ -3423,20 +3453,24 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             arguments = {**arguments, "speak": f"{reason}: {_plain_words(summary.splitlines()[0])[:120]}. Should I go ahead?"}
         return self._ask_and_wait(name, arguments)
 
+    @property
+    def pending_approval(self) -> dict[str, Any] | None:
+        return self.approvals.first("desktop")
+
     def _ask_and_wait(self, name: str, arguments: dict[str, Any]) -> bool:
-        pending = {"id": uuid.uuid4().hex, "event": threading.Event(), "approved": False, "name": name}
-        self.pending_approval = pending
+        question = _spoken_question(name, arguments)
+        pending = self.approvals.open(name, question, "desktop")
         by_voice = bool(self.settings.get("ask_by_voice", True))
         if not by_voice:
             title, body = _popup_text(name, arguments)
             self.events.put(("approval_open", {"id": pending["id"], "title": title, "body": body}))
-        self.voice.say(_spoken_question(name, arguments))  # answered by a spoken yes or no (hold the talk key, or the mic)
+        self.voice.say(question)  # answered by a spoken yes or no (hold the talk key, or the mic)
         self._set_voice_state(self._question_hint(), "warn")
         self._wait_for_answer(pending["event"], by_voice)
-        self.pending_approval = None
+        approved = self.approvals.close(pending)
         if not by_voice:
             self.events.put(("approval_closed", pending["id"]))
-        return bool(pending["approved"]) and not self.turn_cancel.is_set()
+        return approved and not self.turn_cancel.is_set()
 
     def _wait_for_answer(self, answered: threading.Event, by_voice: bool) -> None:
         """Until the answer, Esc or Nova closing. Out loud, Nova asks once more after a while, then gives up."""
@@ -3448,7 +3482,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             if by_voice and not reminded and waited >= ASK_REMIND_SECONDS:
                 reminded = True
                 self.voice.say("Still waiting for a yes or no.")
-            if by_voice and waited >= ASK_GIVE_UP_SECONDS:
+            if waited >= (ASK_GIVE_UP_SECONDS if by_voice else POPUP_GIVE_UP_SECONDS):
                 self.voice.say("No answer, so I didn't do it.")
                 return
 
@@ -3933,12 +3967,19 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
     def _ask_from_telegram(self, text: str, confirm: Callable[[str], bool], send_file: Callable[[str], str]) -> str:
         """One turn asked from Telegram: the same Nova, with the screen when Screen assist is on (autopilot works from the
         phone), questions asked in the chat, and files sent back to it."""
+        def ask_in_chat(name: str, question: str) -> bool:
+            ticket = self.approvals.open(name, question, "telegram")
+            self.approvals.answer(ticket["id"], confirm(question), "telegram")
+            return self.approvals.close(ticket)
+
         def approve(name: str, arguments: dict[str, Any]) -> bool:
             summary = str(arguments.get("summary") or arguments.get("speak") or arguments.get("task") or name)
-            risky = risky_step(name, summary) if name in SCREEN_STEP_TOOLS and self.settings.get("ask_risky") else ""
-            if self.agent.autopilot and name in NEVER_ASK and not risky:
+            risky = self._why_ask(name, summary)
+            if arguments.get("external_text"):
+                return ask_in_chat(name, f"{arguments['external_text']}. Next: {summary}")
+            if self._may_skip_asking(name) and not risky:
                 return not self.turn_cancel.is_set()
-            return confirm(f"{risky}: {summary}" if risky else summary)
+            return ask_in_chat(name, f"{risky}: {summary}" if risky else summary)
         with self.agent_lock:
             self.events.put(("phone_chat", ("YOU · TELEGRAM", text, "user")))
             self.turn_cancel.clear()
@@ -4747,7 +4788,7 @@ def _ring_bell() -> None:
 def _console_log(message: str, *, error: bool = False) -> None:
     stream = sys.stderr if error else sys.stdout
     if stream is not None:
-        print(message, file=stream, flush=True)
+        print(redact(message), file=stream, flush=True)
 
 
 def _choose_usb_model(notices: list[dict[str, str]]) -> tuple[Any, dict[str, Any] | None]:
@@ -4827,8 +4868,9 @@ def _show_running_alfred() -> bool:
     from urllib.request import Request, urlopen
     from build_info import BUILD, VERSION
     from ui_server import PREFERRED_PORT
+    key = handoff_key(_data_dir())
     try:
-        with urlopen(Request(f"http://127.0.0.1:{PREFERRED_PORT}/api/show", headers={"X-Nova-Show": "1"}),
+        with urlopen(Request(f"http://127.0.0.1:{PREFERRED_PORT}/api/show", headers={"X-Nova-Show": key}),
                      timeout=1.5) as response:
             running = json.loads(response.read())
     except (OSError, ValueError):
@@ -4843,7 +4885,8 @@ def _show_running_alfred() -> bool:
     _console_log(f"An older build ({running.get('build', 'Alfred')}) is running; closing it so Nova {BUILD} starts.")
     try:
         urlopen(Request(f"http://127.0.0.1:{PREFERRED_PORT}/api/replace", data=b"{}",
-                        headers={"Content-Type": "application/json"}, method="POST"), timeout=3).close()
+                        headers={"Content-Type": "application/json", "X-Nova-Handoff": key}, method="POST"),
+                timeout=3).close()
     except OSError:
         pass
     if IS_WINDOWS:  # builds from before /api/replace: the old exe was named Alfred.exe

@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import tempfile
 import threading
 import unittest
 
-from ui_server import UiServer
+from pathlib import Path
+
+from ui_server import UiServer, handoff_key
 
 
 class UiServerTests(unittest.TestCase):
@@ -76,6 +79,7 @@ class UiServerTests(unittest.TestCase):
         connection.close()
 
     def test_a_newer_build_can_replace_this_one_but_a_web_form_cannot(self) -> None:
+        self.server.handoff = handoff_key(Path(tempfile.mkdtemp()))
         replaced, shown = [], []
         self.server.on_replace = lambda: replaced.append(True)
         self.server.on_show = lambda: shown.append(True)
@@ -86,13 +90,32 @@ class UiServerTests(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         connection.request("GET", "/api/show", headers={"Host": f"127.0.0.1:{self.port}", "X-Nova-Show": "1"})
         connection.getresponse().read()
+        self.assertEqual(shown, [])  # the old fixed header no longer works: it takes the key in the data folder
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection.request("GET", "/api/show", headers={"Host": f"127.0.0.1:{self.port}", "X-Nova-Show": self.server.handoff})
+        connection.getresponse().read()
         self.assertEqual(shown, [True])
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         connection.request("POST", "/api/replace", body="x", headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "text/plain"})
         connection.getresponse().read()
         self.assertEqual(replaced, [])
-        self.assertEqual(self.request("POST", "/api/replace", {})[0], 200)
+        self.assertEqual(self.request("POST", "/api/replace", {})[0], 401)  # JSON alone isn't enough any more
+        self.assertEqual(replaced, [])
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection.request("POST", "/api/replace", body="{}", headers={
+            "Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json", "X-Nova-Handoff": self.server.handoff})
+        self.assertEqual(connection.getresponse().status, 200)
         self.assertEqual(replaced, [True])
+
+    def test_folders_are_not_listed(self) -> None:
+        self.assertEqual(self.request("GET", "/circuit/")[0], 404)
+        self.assertEqual(self.request("GET", "/")[0], 200)  # the page itself still loads
+
+    def test_the_handoff_key_is_made_once_and_kept(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        first = handoff_key(folder)
+        self.assertGreaterEqual(len(first), 32)
+        self.assertEqual(handoff_key(folder), first)
 
 
 if __name__ == "__main__":

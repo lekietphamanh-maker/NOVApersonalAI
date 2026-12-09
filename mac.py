@@ -252,7 +252,11 @@ def cpu_ticks() -> tuple[float, float]:
     return float(user + kernel + nice), float(user + kernel + nice + idle)
 
 
+def applescript_string(text: str) -> str:
+    """text as an AppleScript string literal: nothing in it can end the string and become script."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def type_text(text: str, run: Runner = subprocess.run) -> None:
     """Types into the app in front (System Events; needs Accessibility for Nova in Privacy & Security)."""
-    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-    osascript(f'tell application "System Events" to keystroke "{escaped}"', run)
+    osascript(f'tell application "System Events" to keystroke {applescript_string(text)}', run)

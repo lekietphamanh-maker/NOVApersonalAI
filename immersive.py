@@ -273,7 +273,7 @@ class ImmersiveView:
         for index, display in enumerate(displays):
             x, y = window_point(displays, index)
             tracker = display["primary"]
-            url = f"{base}?screen={index}{'&track=1' if tracker else ''}"
+            url = f"{base}{'&' if '?' in base else '?'}screen={index}{'&track=1' if tracker else ''}"
             args = [str(browser), "--kiosk", url, "--edge-kiosk-type=fullscreen", f"--user-data-dir={profile_root() / str(index)}",
                     f"--window-position={x},{y}", "--no-first-run", "--no-default-browser-check",
                     "--disable-features=Translate", "--hide-crash-restore-bubble"]

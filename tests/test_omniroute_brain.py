@@ -90,6 +90,18 @@ class DashboardTests(unittest.TestCase):
                          ("omniroute", "auto", GATEWAY))
         self.assertEqual(app.settings["api_brain"], saved[0]["id"])
 
+    def test_the_usb_edition_keeps_no_cloud_key_for_any_provider(self) -> None:
+        import secret_store
+        entry = api_brains.Entry.new("openai", "gpt-5")
+        secret_store.save(f"api_key_{entry.id}", "sk-" + "x" * 30)
+        app = fake_app()
+        with mock.patch.object(dashboard, "USB", True):
+            self.assertIsNone(dashboard.AlfredApp._api_key(app, entry))
+            refused = dashboard.AlfredApp._act_api_brain_add(app, {"provider": "openai", "model": "gpt-5", "key": "sk-" + "y" * 30})
+        self.assertFalse(refused["ok"])
+        self.assertNotIn("api_brains", app.settings)
+        self.assertIsNotNone(dashboard.AlfredApp._api_key(app, entry))  # the desktop edition still has it
+
     def test_keyless_omniroute_counts_as_ready(self) -> None:
         entry = api_brains.Entry.new("omniroute", "")
         app = fake_app()

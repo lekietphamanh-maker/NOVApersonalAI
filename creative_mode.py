@@ -3,21 +3,27 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import io
 import json
 import os
+import secrets
 import sys
 import threading
 import time
 from typing import Callable
 from functools import partial
+from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import app_window
 
 # A fixed port keeps the page's origin stable, so the browser remembers the camera permission.
 PREFERRED_PORT = 8765
+KEY_COOKIE = "nova_creative"  # this run's key, set when Nova opens a page (CreativeServer.page)
+KEYED_GETS = {"/commands"}  # GETs that need it besides /immersive/*; the page files themselves are public app code
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
 ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style",
            "spin", "anchor", "window_3d", "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore", "pen",
@@ -114,8 +120,40 @@ class _Handler(SimpleHTTPRequestHandler):
         self.server_state = server_state
         super().__init__(*args, **kwargs)
 
+    def _loopback_host(self) -> bool:
+        port = self.server.server_address[1]
+        return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    def _has_key(self) -> bool:
+        """This run's key, as the cookie the page got when Nova opened it (sent only by Nova's own pages: a page on
+        another site can't read it or make the browser send it)."""
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+        except CookieError:
+            return False
+        given = cookie.get(KEY_COOKIE)
+        return given is not None and hmac.compare_digest(given.value.encode(), self.server_state.key.encode())
+
+    def end_headers(self) -> None:
+        if parse_qs(urlsplit(self.path).query).get("k", [""])[0] == self.server_state.key:
+            self.send_header("Set-Cookie", f"{KEY_COOKIE}={self.server_state.key}; Path=/; HttpOnly; SameSite=Strict")
+        super().end_headers()
+
+    def _refused(self) -> bool:
+        route = self.path.split("?")[0]
+        if not self._loopback_host():
+            self.send_error(403)
+            return True
+        if (self.command == "POST" or route in KEYED_GETS or route.startswith("/immersive/")) and not self._has_key():
+            self.send_error(401)
+            return True
+        return False
+
     def do_GET(self) -> None:  # noqa: N802 - http.server naming
         route = self.path.split("?")[0]
+        if self._refused():
+            return
         if route.startswith("/immersive/") and self.server_state.immersive is not None:
             self.server_state.immersive.handle_get(self, route)
             return
@@ -135,6 +173,8 @@ class _Handler(SimpleHTTPRequestHandler):
         (/snapshot). JSON only: a web page from elsewhere can't send that without a CORS preflight, which this
         server never answers."""
         route = self.path.split("?")[0]
+        if self._refused():
+            return
         if route.startswith("/immersive/") and self.server_state.immersive is not None:
             self.server_state.immersive.handle_post(self, route)
             return
@@ -193,6 +233,10 @@ class _Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_args) -> None:
         pass  # the windowed app has no console; stderr may be None
 
+    def list_directory(self, path):  # noqa: ANN001 - http.server's signature
+        self.send_error(404)  # a folder's file list is nobody's business
+        return None
+
 
 def creative_profile_dir() -> Path:
     """A browser profile of Nova's own for the standalone creative window, apart from the owner's own browser."""
@@ -202,6 +246,7 @@ def creative_profile_dir() -> Path:
 class CreativeServer:
     def __init__(self) -> None:
         self._commands: list[dict] = []
+        self.key = secrets.token_urlsafe(24)
         self._lock = threading.Lock()
         self._httpd: ThreadingHTTPServer | None = None
         self._last_poll = 0.0
@@ -227,7 +272,11 @@ class CreativeServer:
 
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self._httpd.server_address[1]}/index.html"
+        return self.page("index.html")
+
+    def page(self, name: str) -> str:
+        """A page's address with this run's key: opening it hands the browser the cookie the routes ask for."""
+        return f"http://127.0.0.1:{self._httpd.server_address[1]}/{name}?k={self.key}"
 
     def start(self) -> str:
         if self._httpd is None:
