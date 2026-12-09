@@ -6,10 +6,12 @@
 // webcam (wrist 0, thumb 1-4, index 5-8, middle 9-12, ring 13-16, pinky 17-20).
 //
 // Two deliberate differences from the lab, both because a webcam is noisier than a headset:
-//  - Distances are measured in *palm units* (gap / wrist-to-middle-knuckle), not metres. A palm is
-//    ~85 mm, so the lab's 28 mm press / 43 mm release is 0.33 / 0.51 palms — the same thresholds
-//    Nova's creative mode already uses for pinch (gestures.js: 0.35 / 0.5).
+//  - Distances are measured in *palm units* (gap / wrist-to-middle-knuckle), not metres. The note gate
+//    uses Nova's shared pinch test (gestures.js isPinching: its hysteresis, and a fist never plays), but
+//    not the grab's release hold: a note stops the moment the fingers open.
 //  - Zones live in screen fractions (the fingertip you see on screen), not metres in XR space.
+
+import { isPinching } from "./gestures.js";
 
 /** Default zones (their notes and pans are ZONE_PINGS in handmusic-audio.js): centre x/y as fractions of screen width/height, radius as a fraction of screen height. */
 export function defaultZones() {
@@ -92,8 +94,6 @@ export function createZoneEngine(zones = defaultZones(), options = {}) {
 //  - index tip touching middle PIP = next voice
 // Continuous values are exponentially smoothed (45 ms time constant, as in the lab) so the sound
 // doesn't jitter with the webcam.
-const PINCH_ON = 0.35;  // palm units: same as Nova's pinch in gestures.js, and ~28 mm on a real hand
-const PINCH_OFF = 0.5;  // ~43 mm: the release edge, so a pinch doesn't flutter
 const INITIAL = { gate: false, leftPinch: false, rightPinch: false, lastTimbre: -Infinity, timbre: 0, lastTime: null,
   cutoff: 0.45, wet: 0.14, spread: 0.5, energy: 0.25, drive: 0.12, resonance: 0.3 };
 
@@ -109,10 +109,7 @@ export function createHandMusicInstrument(options = {}) {
     update({ left = null, right = null, zoneEvents = [], now = 0 } = {}) {
       const events = [];
       const pinchGap = (hand) => (hand ? palmDistance(hand, 4, 8) : null);
-      const pinch = (hand, prior) => {
-        const d = pinchGap(hand);
-        return d !== null && (prior ? d < PINCH_OFF : d <= PINCH_ON);
-      };
+      const pinch = (hand, prior) => Boolean(hand) && isPinching(hand, prior);
       state.leftPinch = pinch(left, state.leftPinch);
       state.rightPinch = pinch(right, state.rightPinch);
       state.gate = state.rightPinch || (!right && state.leftPinch);

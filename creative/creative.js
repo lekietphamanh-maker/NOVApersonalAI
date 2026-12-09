@@ -6,8 +6,9 @@ import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { FaceLandmarker, FilesetResolver, HandLandmarker, ObjectDetector } from "./vendor/mediapipe/vision_bundle.mjs";
 import {
-  HAND_CONNECTIONS, angleDelta, createDwell, createHandFilter, createObjectTracker, isPeaceSign, isPinching, palmSize, pickNearest, pinchPoint,
-  ringPositions, rollAngle, smooth, twoHandChange, videoToScreen,
+  GRAB_MODES, HAND_CONNECTIONS, angleDelta, createCooldown, createDwell, createHandFilter, createObjectTracker, createPinch,
+  createPoseConfirm, grabChange, isPeaceSign, lockToAxis, palmSize, pickNearest, pinchPoint, ringPositions, rollAngle,
+  twoHandChange, videoToScreen,
 } from "./gestures.js";
 import { LENSES, LENS_NAMES, createKissCam, createLensRenderer } from "./lenses.js";
 import { describeCameraError, requestCamera } from "./camera.js";
@@ -324,7 +325,10 @@ function updateBinLid() {
 // ---------- grabbing: hands and the mouse share one code path ----------
 // A "pointer" is {point, pinching, palm, roll, grab}. Hands come from MediaPipe; the mouse is one more.
 const pointers = new Map();
-const DOUBLE_PINCH_MS = 450;
+const DOUBLE_PINCH_MS = 630;  // 450 ms plus the pinch's 180 ms release hold
+// Voice picks what a one-hand grab does ("rotate it"); axis lock keeps a move to one direction.
+const grabbing = { mode: "move", axisLock: false };
+const gestureCreation = createCooldown();  // one hologram per gesture, then a pause
 
 function startGrab(pointer) {
   if (orb.open && Math.hypot(pointer.point.x - orb.x, pointer.point.y - orb.y) < orb.ring + orb.size) return;
@@ -348,8 +352,10 @@ function startGrab(pointer) {
     object.userData.pair = { first: partner, second: pointer, startA: { ...partner.point }, startB: { ...pointer.point },
       scale: object.scale.x, rotationZ: object.rotation.z };
   }
-  pointer.grab = { object, offset: { x: pointer.point.x - hit.x, y: pointer.point.y - hit.y },
-    startPalm: pointer.palm, startZ: object.position.z, startRoll: pointer.roll, startRotationZ: object.rotation.z };
+  // Dragging happens at the object's own depth (startZ): the offset is measured where it is drawn, so it doesn't jump.
+  pointer.grab = { object, offset: { x: pointer.point.x - hit.x, y: pointer.point.y - hit.y }, startPoint: { ...pointer.point },
+    startPalm: pointer.palm, startZ: object.position.z, startRoll: pointer.roll, startRotationZ: object.rotation.z,
+    startRotationX: object.rotation.x, startRotationY: object.rotation.y, startScale: object.scale.x, axis: null };
   holoTools.grabbed(pointer, object);
 }
 
@@ -382,10 +388,16 @@ function applyGrabs() {
       object.rotation.z = pair.rotationZ - change.turn; // screen angles run clockwise, three.js counter-clockwise
       continue;
     }
-    // A hand coming toward the camera looks bigger: bring the object forward with it.
-    const depth = THREE.MathUtils.clamp(grab.startZ + (pointer.palm / grab.startPalm - 1) * 5, -5, 3.5);
-    object.position.copy(screenToWorld({ x: pointer.point.x - grab.offset.x, y: pointer.point.y - grab.offset.y }, depth));
-    object.rotation.z = grab.startRotationZ - angleDelta(grab.startRoll, pointer.roll);
+    if (grabbing.mode === "move") moveGrabbed(pointer, grab, object);
+    else {
+      const change = grabChange(grabbing.mode, grab.startPoint, pointer.point);
+      if (change.scale) object.scale.setScalar(THREE.MathUtils.clamp(grab.startScale * change.scale, 0.2, 6));
+      if (change.spin !== undefined) object.userData.spin = change.spin;
+      if (change.turnY !== undefined) {
+        object.rotation.y = grab.startRotationY + change.turnY;
+        object.rotation.x = grab.startRotationX + change.turnX;
+      }
+    }
     holoTools.moved(pointer, object, performance.now() / 1000);
   }
   // Hold a hologram inside the bin's reach (don't even let go) and it is swallowed after a short dwell.
@@ -399,6 +411,26 @@ function applyGrabs() {
   }
   trash.classList.toggle("armed", [...pointers.values()].some((p) => p.grab && !p.grab.special && !p.grab.object.userData.pair && overTrash(p.point, BIN_DROP_PX)));
   updateBinLid();
+}
+
+function moveGrabbed(pointer, grab, object) {
+  let point = pointer.point;
+  if (grabbing.axisLock) ({ axis: grab.axis, point } = lockToAxis(grab.startPoint, pointer.point, grab.axis));
+  // A hand coming toward the camera looks bigger: bring the object forward with it.
+  const depth = THREE.MathUtils.clamp(grab.startZ + (pointer.palm / grab.startPalm - 1) * 5, -5, 3.5);
+  object.position.copy(screenToWorld({ x: point.x - grab.offset.x, y: point.y - grab.offset.y }, depth));
+  object.rotation.z = grab.startRotationZ - angleDelta(grab.startRoll, pointer.roll);
+}
+
+function setGrabMode(mode) {
+  if (!GRAB_MODES.includes(mode)) return;
+  grabbing.mode = mode;
+  setStatus(mode === "move" ? "Pinch moves holograms again." : `Pinch now ${mode}s holograms. Say "move it" to go back.`);
+}
+
+function setAxisLock(on) {
+  grabbing.axisLock = on;
+  setStatus(on ? "Axis lock on: a move keeps to the direction you move most." : "Axis lock off.");
 }
 
 function swipeToSpin(pointer, dt) {
@@ -423,7 +455,6 @@ const SIGIL_WAIT_MS = 8000;               // a drawn shape waits this long for i
 const HINT_WAIT_MS = 2400;                // an attempt's hint fades after this
 const TINY_STROKE_PX = 24;                // a fist closing can brush the thumb past the index: not a stroke
 const CAST_RADIUS = 1.0;                  // a polytope's vertices sit about one unit from its centre
-const PINCH_DROP_GRACE_MS = 150;          // a brief pinch flicker shouldn't break a stroke in two
 
 function setPen(on) {
   pen.on = on;
@@ -463,13 +494,15 @@ function castSigil() {
 
 function erase() { ink.clear(); pen.sigil = null; pen.hint = null; }
 
+const confirmCastFist = createPoseConfirm();  // a fist must hold a few frames to cast: a passing curl doesn't
+
 function updatePen(now) {
   if (pen.sigil && now - pen.sigil.at > SIGIL_WAIT_MS) pen.sigil = null;  // the drawing stays; it just won't cast
   if (pen.hint && now - pen.hint.at > HINT_WAIT_MS) pen.hint = null;
-  if (!pen.sigil) return;
   const fist = trackedHands().find(([, pointer]) => isFist(pointer.landmarks));
-  if (!fist) return;
-  const brushed = ink.end(fist[0]);  // a fist starting a pinch on its way closed
+  const castingHand = confirmCastFist(pen.sigil && fist ? fist[0] : null);
+  if (castingHand === null || !gestureCreation.take(now)) return;
+  const brushed = ink.end(castingHand);  // a fist starting a pinch on its way closed
   if (brushed) ink.remove(brushed);
   castSigil();
 }
@@ -768,33 +801,33 @@ function track(now, dt) {
     let key = result.handedness[index]?.[0]?.categoryName ?? `hand${index}`;
     if (seen.has(key)) key = `${key}${index}`; // both hands taken for the same side: still two hands
     seen.add(key);
-    const pointer = pointers.get(key) ?? { pinching: false, grab: null, filter: createHandFilter() };
+    const pointer = pointers.get(key) ?? { pinching: false, grab: null, filter: createHandFilter(), pinch: createPinch() };
     pointer.landmarks = pointer.filter(raw, now / 1000);
     pointer.screen = pointer.landmarks.map((point) => videoToScreen(point, videoSize, view));
     pointer.point = videoToScreen(pinchPoint(pointer.landmarks), videoSize, view);
     pointer.palm = palmSize(pointer.landmarks);
     pointer.roll = rollAngle(pointer.screen);
-    const wasPinching = pointer.pinching;
-    pointer.pinching = isPinching(pointer.landmarks, wasPinching);
+    const change = pointer.pinch.update(pointer.landmarks, now / 1000);
+    pointer.pinching = change.pinching;
     pointers.set(key, pointer);
     // While Hand Music is on, a pinch plays notes instead of grabbing holograms; with the pen on, it writes.
     if (pen.on) {
       if (pointer.pinching) {
-        pointer.penGraceUntil = 0;
-        if (ink.drawing(key)) ink.extend(key, pointer.point); else ink.begin(key, pointer.point);  // resume across a flicker, or start
-      } else if (ink.drawing(key)) {
-        pointer.penGraceUntil ||= now + PINCH_DROP_GRACE_MS;  // hold the stroke open a moment in case the pinch comes back
-        if (now >= pointer.penGraceUntil) { penUp(key); pointer.penGraceUntil = 0; }
-      }
+        if (ink.drawing(key)) ink.extend(key, pointer.point); else ink.begin(key, pointer.point);
+      } else if (ink.drawing(key)) penUp(key);
     } else if (!handMusic.on) {
       const pickingFromMenu = holoAr.menu.open && holoAr.menu.hand === key;  // its pinch picks ANCHOR, not a hologram
-      if (pointer.pinching && !wasPinching && !pickingFromMenu) startGrab(pointer);
-      if (!pointer.pinching && wasPinching) endGrab(pointer);
+      if (change.started && !pickingFromMenu) startGrab(pointer);
+      if (change.ended) endGrab(pointer);
       swipeToSpin(pointer, dt);
     }
   });
   for (const [key, pointer] of pointers) {
-    if (!seen.has(key)) { penUp(key); endGrab(pointer); pointers.delete(key); } // hand left the picture
+    if (seen.has(key)) continue;
+    // A hand that drops out of tracking keeps what it holds for a moment, frozen where it was last seen.
+    pointer.pinching = pointer.pinch.update(null, now / 1000).pinching;
+    if (pointer.pinching) continue;
+    penUp(key); endGrab(pointer); pointers.delete(key);  // hand left the picture
   }
   if (objectDetector && detectObjects && frameCount % 2 === 1) trackObjects(now, videoSize);
   if (faceLandmarker && frameCount++ % 3 === 0) {
@@ -1347,7 +1380,10 @@ function firePalmMenu(id, type, now) {
   menu.flashAt = now;
   menu.layerAt = now;
   if (id === "control") menu.layer = "control";
-  else if (id === "add") { if (type === "hold") menu.layer = "add"; else { addShape(ADD_ORDER[objects.length % ADD_ORDER.length]); menu.layer = "root"; } }
+  else if (id === "add") {
+    if (type === "hold") menu.layer = "add";
+    else { if (gestureCreation.take(now)) addShape(ADD_ORDER[objects.length % ADD_ORDER.length]); menu.layer = "root"; }
+  }
   else if (id === "pen") setPen(!pen.on);
   else if (id === "undo") { if (type === "hold") clearAll(); else undoLast(); }
   else if (id === "anchor") { setAnchor(holoAr.anchor ? null : "palm"); menu.layer = "root"; }
@@ -1600,6 +1636,11 @@ function drawHud(now) {
     hudContext.arc(pointer.point.x, pointer.point.y, pointer.pinching ? 14 : 9, 0, Math.PI * 2);
     hudContext.fillStyle = pointer.grab ? `rgba(255, 226, 168, 0.85)` : pointer.pinching ? `rgba(${ACCENT_RGB}, 0.6)` : `rgba(${ACCENT_RGB}, 0.2)`;
     hudContext.fill();
+    if (pointer.grab && !pointer.grab.special && (grabbing.mode !== "move" || grabbing.axisLock)) {
+      hudContext.font = "600 11px JetBrains Mono, monospace";
+      hudContext.fillText(`${grabbing.mode.toUpperCase()}${grabbing.axisLock && grabbing.mode === "move" ? ` · ${(pointer.grab.axis ?? "axis").toUpperCase()}` : ""}`,
+        pointer.point.x + 18, pointer.point.y + 4);
+    }
   }
   if (face) {
     hudContext.fillStyle = `rgba(255, 226, 168, 0.55)`;
@@ -1689,6 +1730,8 @@ function runCommand(command) {
   else if (command.action === "hand_music") setHandMusic(command.on !== false);
   else if (command.action === "style") applyStyle(command.style);
   else if (command.action === "spin" && focus) focus.userData.spin = 6;
+  else if (command.action === "grab_mode") setGrabMode(command.mode);
+  else if (command.action === "axis_lock") setAxisLock(command.on !== false);
   else if (command.action === "anchor") setAnchor(command.target === "off" ? null : command.target === "object" ? "object" : "palm");
   else if (command.action === "window_3d") setWindowView(command.on !== false);
   else if (command.action === "hand_occlusion") setOcclusion(command.on !== false);
@@ -1791,7 +1834,8 @@ window.creative = { objects, addShape, runCommand, pointers, tracking: false, tr
   get holoAr() { return { anchor: holoAr.anchor, occlusion: holoAr.occlusion, menu: holoAr.menu.open } }, setAnchor,
   holoTools, get style() { return style; }, applyStyle, get focus() { return focus; }, camera,
   get pen() { return { on: pen.on, strokes: ink.count, sigil: pen.sigil?.name ?? null }; }, setPen, castSigil, setDimension,
-  get customSigils() { return customSigils.map((sigil) => ({ name: sigil.name, shape: sigil.action?.shape })); } };
+  get customSigils() { return customSigils.map((sigil) => ({ name: sigil.name, shape: sigil.action?.shape })); },
+  get grabbing() { return { ...grabbing }; } };
 resize();
 addShape("reactor");
 setOcclusion(holoAr.occlusion);

@@ -21,7 +21,11 @@ PREFERRED_PORT = 8765
 SHAPES = ("reactor", "cube", "sphere", "torus", "cone", "cylinder")
 ACTIONS = ("open", "close", "add", "explode", "assemble", "clear", "look", "photo", "lens", "kiss_cam", "hand_music", "style",
            "spin", "anchor", "window_3d", "hand_occlusion", "edit", "record", "stop_loop", "implode", "restore", "pen",
-           "erase", "cast", "undo")
+           "erase", "cast", "undo", "grab_mode", "axis_lock")
+# What a one-hand pinch does to a hologram (creative/gestures.js GRAB_MODES), picked by voice.
+GRAB_MODES = {"move": "Pinch moves holograms again.", "rotate": "Pinch now turns a hologram as you move your hand.",
+              "scale": "Pinch now resizes a hologram: move up to grow it, down to shrink it.",
+              "spin": "Pinch now spins a hologram: move sideways to set the speed."}
 # Iris's holo AR: where the selected hologram stands.
 ANCHORS = {"palm": "It now stands on your open palm and follows your hand; pinch it to take it off.",
            "object": "It now floats above the object you're showing the camera.",
@@ -37,6 +41,7 @@ SWITCHES = {
     "hand_occlusion": ("Your hand now hides the holograms behind it.", "Holograms now show over your hand."),
     "pen": ("The pen is on: pinch and move to write on the screen. Draw a circle, square or triangle and make a fist "
             "to turn it into a sphere, cube or cone.", "The pen is off; what you wrote stays until you clear it."),
+    "axis_lock": ("Axis lock is on: a moved hologram keeps to the direction you move most.", "Axis lock is off."),
     "edit": ("Edit is on: pinch a corner handle to reshape the hologram, pinch the colour wheel to recolour it, make a "
              "fist and move it to turn it.", "Edit is off; the new shape stays."),
 }
@@ -366,6 +371,14 @@ def run_tool(server: CreativeServer, arguments: object) -> str:
             server.open_window()
         server.send({"action": "style", "style": look})
         return f"Holograms now look like {STYLES[look]}."
+    if action == "grab_mode":
+        mode = arguments.get("mode")
+        if mode not in GRAB_MODES:
+            return f"Unknown grab mode; choose one of {', '.join(GRAB_MODES)}."
+        if not server.active:
+            server.open_window()
+        server.send({"action": "grab_mode", "mode": mode})
+        return GRAB_MODES[mode]
     if action == "anchor":
         target = arguments.get("target") or "palm"
         if target not in ANCHORS:

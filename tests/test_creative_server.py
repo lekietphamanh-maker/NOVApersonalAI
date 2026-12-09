@@ -165,12 +165,15 @@ class PhotoTests(unittest.TestCase):
         self.assertIn("corner handle", creative_mode.run_tool(self.server, {"action": "edit"}))
         self.assertIn("Recording", creative_mode.run_tool(self.server, {"action": "record"}))
         self.assertIn("knot", creative_mode.run_tool(self.server, {"action": "implode"}))
+        self.assertIn("turns a hologram", creative_mode.run_tool(self.server, {"action": "grab_mode", "mode": "rotate"}))
+        self.assertIn("Unknown grab mode", creative_mode.run_tool(self.server, {"action": "grab_mode", "mode": "fling"}))
+        self.assertIn("Axis lock is on", creative_mode.run_tool(self.server, {"action": "axis_lock"}))
         threading.Event().wait(0.4)
         self.assertEqual([command for command in seen if command["action"] != "photo"],
                          [{"action": "lens", "lens": "ascii"}, {"action": "kiss_cam", "on": True}, {"action": "kiss_cam", "on": False},
                           {"action": "anchor", "target": "palm"}, {"action": "hand_occlusion", "on": True}, {"action": "spin"},
                           {"action": "style", "style": "particles"}, {"action": "edit", "on": True}, {"action": "record"},
-                          {"action": "implode"}])
+                          {"action": "implode"}, {"action": "grab_mode", "mode": "rotate"}, {"action": "axis_lock", "on": True}])
 
 
 class OpenWindowTests(unittest.TestCase):

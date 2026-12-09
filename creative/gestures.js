@@ -8,18 +8,112 @@ export const HAND_CONNECTIONS = [
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
 ];
 
-// Pinch closes below PINCH_ON and opens above PINCH_OFF (hysteresis stops flicker at the edge).
-const PINCH_ON = 0.35;
-const PINCH_OFF = 0.5;
+// Every gesture threshold, in one place. Tuned 2026-12-09 (stabilize step S3) from reading Alan's (collidingScopes)
+// hand demos, read only, nothing copied: the pinch numbers and holds are from his `break` demo (same wrist → middle
+// knuckle yardstick as ours, so they carry over), fist-cancels-pinch from liquid-glass, the creation cooldown from
+// shape-creator, the 5-frame confirm from rasengan, axis lock from voxel-editor.
+export const GESTURE_TUNING = Object.freeze({
+  pinchOn: 0.42,           // thumb-index gap in palms: a pinch closes below this (was 0.35)
+  pinchOff: 0.72,          // ...and opens above this (was 0.5): wide enough that moving fast doesn't drop it
+  releaseHoldS: 0.18,      // an opened pinch lets go only after staying open this long
+  lostHoldS: 0.3,          // a hand that drops out of tracking keeps its pinch this long
+  curledForFist: 3,        // this many fingertips folded past their middle joints is a fist, never a pinch
+  confirmFrames: 5,        // a pose must hold this many frames in a row before it fires
+  createCooldownMs: 1000,  // after a gesture makes a hologram, the next one waits this long
+  axisLockPx: 18,          // an axis-locked drag picks its axis once it has moved this far
+  peaceThumbClear: 0.5,    // the photo sign wants the thumb at least this far (palms) from the index tip
+});
+const T = GESTURE_TUNING;
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Wrist to middle knuckle: grows as the hand comes closer to the camera. */
 export const palmSize = (landmarks) => distance(landmarks[HAND.WRIST], landmarks[HAND.MIDDLE_MCP]);
 
+const FINGER_TIPS_AND_MIDDLE_JOINTS = [[8, 6], [12, 10], [16, 14], [20, 18]];
+
+/** Fingers folded into the palm: a tight fist brings thumb and index together, but it isn't a pinch. */
+export function isCurled(landmarks) {
+  const wrist = landmarks[HAND.WRIST];
+  const folded = FINGER_TIPS_AND_MIDDLE_JOINTS
+    .filter(([tip, joint]) => distance(wrist, landmarks[tip]) < distance(wrist, landmarks[joint])).length;
+  return folded >= T.curledForFist;
+}
+
 export function isPinching(landmarks, wasPinching) {
   const gap = distance(landmarks[HAND.THUMB_TIP], landmarks[HAND.INDEX_TIP]) / palmSize(landmarks);
-  return wasPinching ? gap < PINCH_OFF : gap < PINCH_ON;
+  return (wasPinching ? gap < T.pinchOff : gap < T.pinchOn) && !isCurled(landmarks);
+}
+
+/**
+ * The pinch every surface shares (grab, pen): isPinching plus time. An opened pinch holds for releaseHold seconds
+ * and a hand that drops out of tracking for lostHold, so a one-frame flicker doesn't drop what you hold or split a
+ * stroke in two. A fist lets go at once.
+ * update(landmarks or null when the hand isn't seen this frame, now in seconds) -> {pinching, started, ended}
+ */
+export function createPinch({ releaseHold = T.releaseHoldS, lostHold = T.lostHoldS } = {}) {
+  let held = false, closed = false, openSince = null, lostSince = null;
+  return {
+    get pinching() { return held; },
+    update(landmarks, now) {
+      const was = held;
+      if (!landmarks) {
+        lostSince ??= now;
+        if (now - lostSince >= lostHold) held = closed = false;
+      } else {
+        lostSince = null;
+        closed = isPinching(landmarks, closed);
+        if (closed) { held = true; openSince = null; }
+        else if (isCurled(landmarks)) { held = false; openSince = null; }
+        else if (held) {
+          openSince ??= now;
+          if (now - openSince >= releaseHold) { held = false; openSince = null; }
+        }
+      }
+      return { pinching: held, started: held && !was, ended: was && !held };
+    },
+  };
+}
+
+/** A pose fires only after it has been seen `frames` frames in a row. confirm(pose id or null) -> the pose or null */
+export function createPoseConfirm(frames = T.confirmFrames) {
+  let pose = null, count = 0;
+  return (seen) => {
+    if (seen !== pose) { pose = seen; count = 0; }
+    if (pose === null) return null;
+    count++;
+    return count >= frames ? pose : null;
+  };
+}
+
+/** take(now in ms) -> true at most once per `ms`. */
+export function createCooldown(ms = T.createCooldownMs) {
+  let last = -Infinity;
+  return { take(now) { if (now - last < ms) return false; last = now; return true; } };
+}
+
+// What a one-hand grab does, picked by voice ("rotate it", "scale it"...): move (the default), rotate, scale or spin.
+export const GRAB_MODES = ["move", "rotate", "scale", "spin"];
+
+/** How far a grab has turned, grown or spun the object, from the hand's screen movement since the grab began. */
+export function grabChange(mode, start, now) {
+  const dx = now.x - start.x, dy = now.y - start.y;
+  if (mode === "rotate") return { turnY: dx * 0.01, turnX: dy * 0.01 };
+  if (mode === "scale") return { scale: Math.exp(-dy * 0.005) };  // up grows, down shrinks
+  if (mode === "spin") return { spin: Math.max(-12, Math.min(12, dx * 0.03)) };
+  return {};
+}
+
+/**
+ * Axis lock for precise moves: once the hand has moved axisLockPx from where the grab began, the drag keeps only the
+ * direction it moved most. -> {axis: "x" | "y" | null, point}
+ */
+export function lockToAxis(start, point, axis = null) {
+  const dx = point.x - start.x, dy = point.y - start.y;
+  const chosen = axis ?? (Math.hypot(dx, dy) >= T.axisLockPx ? (Math.abs(dx) >= Math.abs(dy) ? "x" : "y") : null);
+  if (chosen === "x") return { axis: chosen, point: { x: point.x, y: start.y } };
+  if (chosen === "y") return { axis: chosen, point: { x: start.x, y: point.y } };
+  return { axis: null, point: { ...start } };
 }
 
 /** ✌ peace sign: index and middle fingers up, ring and pinky folded (thumb free). Holding it takes a photo. */
@@ -29,7 +123,7 @@ export function isPeaceSign(landmarks) {
   const up = (tip, joint) => reach(tip, joint) > 1.25;
   const folded = (tip, joint) => reach(tip, joint) < 1.0;
   return up(8, 6) && up(12, 10) && folded(16, 14) && folded(20, 18)
-    && distance(landmarks[HAND.THUMB_TIP], landmarks[HAND.INDEX_TIP]) / palmSize(landmarks) > PINCH_OFF; // not a pinch
+    && distance(landmarks[HAND.THUMB_TIP], landmarks[HAND.INDEX_TIP]) / palmSize(landmarks) > T.peaceThumbClear;
 }
 
 export function pinchPoint(landmarks) {
@@ -87,7 +181,6 @@ export function twoHandChange(startA, startB, nowA, nowB) {
   };
 }
 
-/** Exponential smoothing per landmark; removes webcam jitter while keeping motion responsive. */
 // The One Euro filter (Casiez, Roussel and Vogel, 2012) for the hand points: it smooths hard while the hand is still
 // (no jitter) and hardly at all while it moves fast (no lag), which a fixed blend can't do both of. One filter per hand;
 // times in seconds, cutoffs in Hz, positions in MediaPipe's 0..1 frame units.
@@ -114,15 +207,6 @@ export function createHandFilter({ minCutoff = 1.5, beta = 10, derivativeCutoff 
     });
     return last.map((p) => ({ ...p }));
   };
-}
-
-export function smooth(previous, next, amount = 0.5) {
-  if (!previous || previous.length !== next.length) return next.map((p) => ({ ...p }));
-  return next.map((p, i) => ({
-    x: previous[i].x + (p.x - previous[i].x) * amount,
-    y: previous[i].y + (p.y - previous[i].y) * amount,
-    z: (previous[i].z ?? 0) + ((p.z ?? 0) - (previous[i].z ?? 0)) * amount,
-  }));
 }
 
 // ---------- the control orb ----------

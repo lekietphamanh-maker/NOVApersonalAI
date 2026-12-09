@@ -90,6 +90,9 @@ class CreativePageTests(unittest.TestCase):
                 page.wait_for_function("window.creative.holoAr.occlusion === false")
                 server.send({"action": "anchor", "target": "off"})
                 page.wait_for_function("window.creative.holoAr.anchor === null")
+                server.send({"action": "grab_mode", "mode": "scale"})
+                server.send({"action": "axis_lock", "on": True})
+                page.wait_for_function("window.creative.grabbing.mode === 'scale' && window.creative.grabbing.axisLock")
                 self.assertEqual(errors, [])
             finally:
                 browser.close()

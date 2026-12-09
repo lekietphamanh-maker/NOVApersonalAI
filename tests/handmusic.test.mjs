@@ -102,7 +102,7 @@ test("pinch gate has hysteresis and opens the filter as the hand opens", () => {
   assert.equal(out.params.gate, 1);
   out = music.update({ right: hand(0.4), now: 100 }); // 0.4: stays closed
   assert.equal(out.params.gate, 1);
-  out = music.update({ right: hand(0.6), now: 200 }); // 0.6: opens
+  out = music.update({ right: hand(0.8), now: 200 }); // 0.8: opens (the shared pinch releases above 0.72)
   assert.equal(out.params.gate, 0);
   // Cutoff follows the thumb-index gap, smoothed: an open hand is brighter than a pinched one.
   const closed = createHandMusicInstrument().update({ right: hand(0.2), now: 0 }).params.cutoff;

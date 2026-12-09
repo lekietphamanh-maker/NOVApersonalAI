@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  angleDelta, createDwell, createHandFilter, createObjectTracker, iou, isPinching, pickNearest, ringPositions, rollAngle, smooth,
-  twoHandChange, videoToScreen,
+  GESTURE_TUNING, angleDelta, createCooldown, createDwell, createHandFilter, createObjectTracker, createPinch, createPoseConfirm,
+  grabChange, iou, isCurled, isPinching, lockToAxis, pickNearest, ringPositions, rollAngle, twoHandChange, videoToScreen,
 } from "../creative/gestures.js";
 
 /** A flat hand: wrist at (0.5, 0.8), middle knuckle 0.2 above it, thumb and index tips `gap` apart. */
@@ -16,11 +16,79 @@ function hand(gap) {
   return points;
 }
 
-test("pinch has hysteresis so it doesn't flicker at the edge", () => {
-  assert.equal(isPinching(hand(0.05), false), true);   // 0.25 of palm: closed
-  assert.equal(isPinching(hand(0.08), false), false);  // 0.40: not yet closed
-  assert.equal(isPinching(hand(0.08), true), true);    // 0.40: stays closed
-  assert.equal(isPinching(hand(0.12), true), false);   // 0.60: opens
+/** hand() with all four fingers folded back toward the wrist, thumb and index still `gap` apart. */
+function fist(gap) {
+  const points = hand(gap);
+  for (const [tip, joint] of [[8, 6], [12, 10], [16, 14], [20, 18]]) {
+    points[joint] = { x: points[tip].x, y: 0.55, z: 0 };
+    points[tip] = { x: points[tip].x, y: 0.7, z: 0 };
+  }
+  return points;
+}
+
+test("pinch has wide hysteresis so it doesn't flicker at the edge", () => {
+  assert.equal(isPinching(hand(0.08), false), true);   // 0.40 of palm: closed
+  assert.equal(isPinching(hand(0.1), false), false);   // 0.50: not yet closed
+  assert.equal(isPinching(hand(0.12), true), true);    // 0.60: stays closed
+  assert.equal(isPinching(hand(0.16), true), false);   // 0.80: opens
+});
+
+test("a closed fist is never a pinch, even with thumb and index touching", () => {
+  assert.equal(isCurled(fist(0.02)), true);
+  assert.equal(isCurled(hand(0.02)), false);
+  assert.equal(isPinching(fist(0.02), false), false);
+  assert.equal(isPinching(fist(0.02), true), false);
+});
+
+test("the shared pinch holds through a short open flicker and lets go after the release hold", () => {
+  const pinch = createPinch();
+  assert.deepEqual(pinch.update(hand(0.04), 0), { pinching: true, started: true, ended: false });
+  assert.equal(pinch.update(hand(0.3), 0.05).pinching, true);   // open for one frame: still held
+  assert.equal(pinch.update(hand(0.04), 0.1).started, false);   // closed again: the same pinch, no new grab
+  pinch.update(hand(0.3), 0.2);
+  assert.equal(pinch.update(hand(0.3), 0.2 + GESTURE_TUNING.releaseHoldS - 0.01).pinching, true);
+  assert.deepEqual(pinch.update(hand(0.3), 0.2 + GESTURE_TUNING.releaseHoldS), { pinching: false, started: false, ended: true });
+});
+
+test("the shared pinch survives a short tracking loss but not a long one, and a fist lets go at once", () => {
+  const pinch = createPinch();
+  pinch.update(hand(0.04), 0);
+  assert.equal(pinch.update(null, 0.1).pinching, true);
+  assert.equal(pinch.update(hand(0.04), 0.2).started, false);   // back in time: still the same pinch
+  pinch.update(null, 0.3);
+  assert.equal(pinch.update(null, 0.3 + GESTURE_TUNING.lostHoldS).ended, true);
+  pinch.update(hand(0.04), 1);
+  assert.equal(pinch.update(fist(0.02), 1.01).ended, true);
+});
+
+test("a pose fires only after it holds for the confirm frames", () => {
+  const confirm = createPoseConfirm(5);
+  const results = ["fist", "fist", "fist", "fist", "fist", "fist"].map((pose) => confirm(pose));
+  assert.deepEqual(results, [null, null, null, null, "fist", "fist"]);
+  assert.equal(confirm(null), null);
+  assert.equal(confirm("fist"), null);  // a break starts the count again
+});
+
+test("gesture creation is one per cooldown", () => {
+  const cooldown = createCooldown(1000);
+  assert.deepEqual([cooldown.take(0), cooldown.take(500), cooldown.take(999), cooldown.take(1000)], [true, false, false, true]);
+});
+
+test("grab modes turn, resize or spin from the hand's movement", () => {
+  const start = { x: 100, y: 100 };
+  assert.deepEqual(grabChange("move", start, { x: 150, y: 80 }), {});
+  assert.deepEqual(grabChange("rotate", start, { x: 150, y: 80 }), { turnY: 0.5, turnX: -0.2 });
+  assert.ok(grabChange("scale", start, { x: 100, y: 0 }).scale > 1);    // up grows
+  assert.ok(grabChange("scale", start, { x: 100, y: 200 }).scale < 1);  // down shrinks
+  assert.equal(grabChange("spin", start, { x: 10000, y: 100 }).spin, 12);  // clamped like a swipe
+});
+
+test("axis lock waits for a clear direction, then keeps to it", () => {
+  const start = { x: 0, y: 0 };
+  assert.deepEqual(lockToAxis(start, { x: 5, y: 5 }), { axis: null, point: { x: 0, y: 0 } });
+  const locked = lockToAxis(start, { x: 30, y: 10 });
+  assert.deepEqual(locked, { axis: "x", point: { x: 30, y: 0 } });
+  assert.deepEqual(lockToAxis(start, { x: 5, y: 80 }, locked.axis), { axis: "x", point: { x: 5, y: 0 } });  // stays on x
 });
 
 test("mirrored cover mapping puts the camera's left on the screen's right", () => {
@@ -53,11 +121,6 @@ test("angles wrap across ±π and roll follows the knuckle line", () => {
   assert.ok(Math.abs(rollAngle(knuckles) - Math.PI / 4) < 1e-9);
 });
 
-test("smoothing moves halfway and copies on the first frame", () => {
-  const first = smooth(null, [{ x: 0, y: 0, z: 0 }]);
-  assert.deepEqual(first, [{ x: 0, y: 0, z: 0 }]);
-  assert.deepEqual(smooth(first, [{ x: 1, y: 2, z: 4 }]), [{ x: 0.5, y: 1, z: 2 }]);
-});
 
 test("control ring starts at the top and goes clockwise", () => {
   const [top, right, bottom, left] = ringPositions({ x: 100, y: 100 }, 50, 4).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
