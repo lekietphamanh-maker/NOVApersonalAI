@@ -1,0 +1,5023 @@
+{
+  "version": 1,
+  "targets": [
+    "creative/airpen.js",
+    "creative/camera.js",
+    "creative/creative.js",
+    "creative/dimensions.js",
+    "creative/gestures.js",
+    "creative/handmusic-audio.js",
+    "creative/handmusic.js",
+    "creative/holoar.js",
+    "creative/holomotion.js",
+    "creative/holotools.js",
+    "creative/immersive.html",
+    "creative/immersive.js",
+    "creative/index.html",
+    "creative/lenses.js",
+    "creative/model-build.js",
+    "creative/particles.js",
+    "creative/projection.js",
+    "creative/window3d.js",
+    "phone/deck.html",
+    "phone/holokeys.html",
+    "phone/index.html",
+    "phone/setup.html",
+    "phone/tv.html",
+    "ui/advance.css",
+    "ui/advance.js",
+    "ui/app.js",
+    "ui/avatars.js",
+    "ui/avatars3d.js",
+    "ui/avatarshapes.js",
+    "ui/build.css",
+    "ui/build.js",
+    "ui/circuit/bench.css",
+    "ui/circuit/boards/bluepill.js",
+    "ui/circuit/boards/esp32.js",
+    "ui/circuit/boards/index.js",
+    "ui/circuit/boards/mega.js",
+    "ui/circuit/boards/nano.js",
+    "ui/circuit/boards/nodemcu.js",
+    "ui/circuit/boards/pico.js",
+    "ui/circuit/boards/rpi4.js",
+    "ui/circuit/boards/uno.js",
+    "ui/circuit/core/board.js",
+    "ui/circuit/core/builder.js",
+    "ui/circuit/core/parts-conn.js",
+    "ui/circuit/core/parts-ic.js",
+    "ui/circuit/core/studio.js",
+    "ui/circuit/lab/lab.js",
+    "ui/circuit/lab/missions.js",
+    "ui/circuit/lab/modules/battery.js",
+    "ui/circuit/lab/modules/button.js",
+    "ui/circuit/lab/modules/buzzer.js",
+    "ui/circuit/lab/modules/dht11.js",
+    "ui/circuit/lab/modules/ldr.js",
+    "ui/circuit/lab/modules/led.js",
+    "ui/circuit/lab/modules/level-shifter.js",
+    "ui/circuit/lab/modules/motor-driver.js",
+    "ui/circuit/lab/modules/motor.js",
+    "ui/circuit/lab/modules/oled.js",
+    "ui/circuit/lab/modules/pot.js",
+    "ui/circuit/lab/modules/rgb.js",
+    "ui/circuit/lab/modules/servo.js",
+    "ui/circuit/lab/modules/ultrasonic.js",
+    "ui/core.js",
+    "ui/footprint.js",
+    "ui/frameclock.js",
+    "ui/galaxy-draw.js",
+    "ui/galaxy.css",
+    "ui/galaxy.js",
+    "ui/gods-eye.js",
+    "ui/holo.js",
+    "ui/hud.css",
+    "ui/index.html",
+    "ui/lab.css",
+    "ui/lab.js",
+    "ui/library.css",
+    "ui/library.js",
+    "ui/locate.js",
+    "ui/mindmap-tree.js",
+    "ui/mindmap.js",
+    "ui/model-viewer.js",
+    "ui/network.js",
+    "ui/orbits.js",
+    "ui/rea.js",
+    "ui/roomscenes.js",
+    "ui/roomworld.js",
+    "ui/route.js",
+    "ui/satellite.css",
+    "ui/satellite.js",
+    "ui/shannon.js",
+    "ui/skills.js",
+    "ui/trading.js",
+    "ui/whatcanido.js",
+    "ui/workplace.css",
+    "ui/workplace.js",
+    "ui/world.css",
+    "ui/world.js"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "creative/airpen.js",
+      "file": "creative/airpen.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/camera.js",
+      "file": "creative/camera.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/creative.js",
+      "file": "creative/creative.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/dimensions.js",
+      "file": "creative/dimensions.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/gestures.js",
+      "file": "creative/gestures.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/handmusic-audio.js",
+      "file": "creative/handmusic-audio.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/handmusic.js",
+      "file": "creative/handmusic.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/holoar.js",
+      "file": "creative/holoar.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/holomotion.js",
+      "file": "creative/holomotion.js",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onFloor y",
+      "line": 68,
+      "file": "creative/holomotion.js"
+    },
+    {
+      "kind": "file",
+      "value": "creative/holotools.js",
+      "file": "creative/holotools.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/immersive.html",
+      "file": "creative/immersive.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "data:,",
+      "line": 6,
+      "file": "creative/immersive.html"
+    },
+    {
+      "kind": "id",
+      "value": "view",
+      "line": 18,
+      "file": "creative/immersive.html"
+    },
+    {
+      "kind": "id",
+      "value": "camera",
+      "line": 19,
+      "file": "creative/immersive.html"
+    },
+    {
+      "kind": "id",
+      "value": "hint",
+      "line": 20,
+      "file": "creative/immersive.html"
+    },
+    {
+      "kind": "file",
+      "value": "creative/immersive.js",
+      "file": "creative/immersive.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/index.html",
+      "file": "creative/index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "data:,",
+      "line": 7,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "camera",
+      "line": 108,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lens",
+      "line": 109,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tint",
+      "line": 110,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "scene",
+      "line": 111,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "occlude",
+      "line": 112,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ink",
+      "line": 113,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hud",
+      "line": 114,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holo-tip",
+      "line": 115,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "flash",
+      "line": 117,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shot",
+      "line": 118,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brand",
+      "line": 120,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "toolbar",
+      "line": 121,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "file",
+      "line": 129,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "explode",
+      "line": 130,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "style",
+      "line": 131,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "window3d",
+      "line": 132,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "anchor",
+      "line": 133,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "occlusion",
+      "line": 134,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edit",
+      "line": 135,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "record",
+      "line": 136,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pen",
+      "line": 137,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigils-button",
+      "line": 138,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "clear",
+      "line": 139,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "objects",
+      "line": 140,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "photo",
+      "line": 142,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lens-button",
+      "line": 143,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "kisscam",
+      "line": 144,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-button",
+      "line": 145,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "toggle-help",
+      "line": 146,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "exit",
+      "line": 147,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-panel",
+      "line": 149,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-voice",
+      "line": 152,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-volume",
+      "line": 158,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-volume-value",
+      "line": 159,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-test",
+      "line": 160,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "handmusic-state",
+      "line": 161,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigils-panel",
+      "line": 167,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigil-name",
+      "line": 171,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigil-shape",
+      "line": 173,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigil-record",
+      "line": 181,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigil-state",
+      "line": 182,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sigil-list",
+      "line": 183,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "help",
+      "line": 185,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "trash",
+      "line": 231,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "status",
+      "line": 232,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "camera-error",
+      "line": 233,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "camera-error-title",
+      "line": 234,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "camera-error-detail",
+      "line": 235,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "camera-retry",
+      "line": 236,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "drop",
+      "line": 238,
+      "file": "creative/index.html"
+    },
+    {
+      "kind": "file",
+      "value": "creative/lenses.js",
+      "file": "creative/lenses.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/model-build.js",
+      "file": "creative/model-build.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/particles.js",
+      "file": "creative/particles.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "creative/projection.js",
+      "file": "creative/projection.js",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onGlass add",
+      "line": 67,
+      "file": "creative/projection.js"
+    },
+    {
+      "kind": "file",
+      "value": "creative/window3d.js",
+      "file": "creative/window3d.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "phone/deck.html",
+      "file": "phone/deck.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "icon.png",
+      "line": 11,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "message",
+      "line": 223,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "type-slot",
+      "line": 224,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "lock-now",
+      "line": 225,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "skin",
+      "line": 226,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "dot",
+      "line": 227,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "widgets",
+      "line": 229,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "orb",
+      "line": 230,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "state",
+      "line": 230,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "caption",
+      "line": 230,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "clock",
+      "line": 231,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "date",
+      "line": 231,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "weather",
+      "line": 232,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "place",
+      "line": 232,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "timers",
+      "line": 233,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "disc",
+      "line": 235,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "title",
+      "line": 235,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "artist",
+      "line": 235,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "chips",
+      "line": 240,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "type",
+      "line": 241,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "type-text",
+      "line": 241,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "input-area",
+      "line": 244,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "side-caption",
+      "line": 245,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "dial",
+      "line": 246,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "dial-orb",
+      "line": 246,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "side-next",
+      "line": 247,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "keyboard",
+      "line": 248,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "lock",
+      "line": 249,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "lock-track",
+      "line": 249,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "lock-fill",
+      "line": 250,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "lock-thumb",
+      "line": 250,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "id",
+      "value": "unpaired",
+      "line": 252,
+      "file": "phone/deck.html"
+    },
+    {
+      "kind": "file",
+      "value": "phone/holokeys.html",
+      "file": "phone/holokeys.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "icon.png",
+      "line": 11,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "handler",
+      "value": "online true",
+      "line": 132,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "handler",
+      "value": "online yes",
+      "line": 574,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "pair",
+      "line": 78,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "quote",
+      "line": 79,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "stage",
+      "line": 80,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "kb",
+      "line": 81,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "glassFill",
+      "line": 83,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "padFill",
+      "line": 87,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "outline",
+      "line": 92,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "base",
+      "line": 93,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "baseShine",
+      "line": 93,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "sheet",
+      "line": 94,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "dial",
+      "line": 95,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "keys",
+      "line": 96,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge",
+      "line": 97,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "pop",
+      "line": 100,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "id",
+      "value": "status",
+      "line": 101,
+      "file": "phone/holokeys.html"
+    },
+    {
+      "kind": "file",
+      "value": "phone/index.html",
+      "file": "phone/index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "icon.png",
+      "line": 11,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "speak",
+      "line": 82,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "dot",
+      "line": 83,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "unpaired",
+      "line": 85,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screen",
+      "line": 90,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "home",
+      "line": 91,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "arcs",
+      "line": 92,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "orb",
+      "line": 93,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "status",
+      "line": 95,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mode",
+      "line": 95,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "caption",
+      "line": 96,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "widgets",
+      "line": 97,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "clock",
+      "line": 98,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "date",
+      "line": 98,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "weather",
+      "line": 99,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "place",
+      "line": 99,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "agenda",
+      "line": 100,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-row",
+      "line": 101,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "disc",
+      "line": 101,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-title",
+      "line": 102,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-artist",
+      "line": 102,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "log",
+      "line": 104,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ask",
+      "line": 106,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mic",
+      "line": 107,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "text",
+      "line": 108,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "approval",
+      "line": 111,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "question",
+      "line": 114,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "no",
+      "line": 115,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "yes",
+      "line": 115,
+      "file": "phone/index.html"
+    },
+    {
+      "kind": "file",
+      "value": "phone/setup.html",
+      "file": "phone/setup.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/alfred-ca.crt",
+      "line": 34,
+      "file": "phone/setup.html"
+    },
+    {
+      "kind": "link",
+      "value": "#",
+      "line": 41,
+      "file": "phone/setup.html"
+    },
+    {
+      "kind": "id",
+      "value": "certificate",
+      "line": 34,
+      "file": "phone/setup.html"
+    },
+    {
+      "kind": "id",
+      "value": "open",
+      "line": 41,
+      "file": "phone/setup.html"
+    },
+    {
+      "kind": "id",
+      "value": "status",
+      "line": 42,
+      "file": "phone/setup.html"
+    },
+    {
+      "kind": "file",
+      "value": "phone/tv.html",
+      "file": "phone/tv.html",
+      "line": 1
+    },
+    {
+      "kind": "id",
+      "value": "caption",
+      "line": 54,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "who",
+      "line": 54,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "caption-text",
+      "line": 54,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "avatar",
+      "line": 55,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "state",
+      "line": 56,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "left",
+      "line": 57,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "clock",
+      "line": 58,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "date",
+      "line": 58,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "weather-card",
+      "line": 59,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "weather-short",
+      "line": 59,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "weather-lines",
+      "line": 59,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "timers-card",
+      "line": 60,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "timers",
+      "line": 60,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "right",
+      "line": 62,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-card",
+      "line": 63,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "disc",
+      "line": 63,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-title",
+      "line": 64,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-artist",
+      "line": 64,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-card",
+      "line": 65,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain",
+      "line": 65,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "heart-card",
+      "line": 66,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "heart",
+      "line": 66,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "bottom",
+      "line": 68,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "owner",
+      "line": 68,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "ticker",
+      "line": 68,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "headlines",
+      "line": 68,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "slide",
+      "line": 69,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "slide-image",
+      "line": 69,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "slide-title",
+      "line": 69,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "slide-body",
+      "line": 69,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "pair",
+      "line": 70,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "id",
+      "value": "code",
+      "line": 70,
+      "file": "phone/tv.html"
+    },
+    {
+      "kind": "file",
+      "value": "ui/advance.css",
+      "file": "ui/advance.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/advance.js",
+      "file": "ui/advance.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "Open",
+      "line": 128,
+      "file": "ui/advance.js"
+    },
+    {
+      "kind": "link",
+      "value": "Update",
+      "line": 131,
+      "file": "ui/advance.js"
+    },
+    {
+      "kind": "link",
+      "value": "Open",
+      "line": 133,
+      "file": "ui/advance.js"
+    },
+    {
+      "kind": "link",
+      "value": "Page",
+      "line": 145,
+      "file": "ui/advance.js"
+    },
+    {
+      "kind": "link",
+      "value": "✕",
+      "line": 146,
+      "file": "ui/advance.js"
+    },
+    {
+      "kind": "file",
+      "value": "ui/app.js",
+      "file": "ui/app.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "T",
+      "line": 809,
+      "file": "ui/app.js"
+    },
+    {
+      "kind": "link",
+      "value": "T",
+      "line": 830,
+      "file": "ui/app.js"
+    },
+    {
+      "kind": "link",
+      "value": "T",
+      "line": 1294,
+      "file": "ui/app.js"
+    },
+    {
+      "kind": "handler",
+      "value": "onPlan claude.via",
+      "line": 958,
+      "file": "ui/app.js"
+    },
+    {
+      "kind": "file",
+      "value": "ui/avatars.js",
+      "file": "ui/avatars.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/avatars3d.js",
+      "file": "ui/avatars3d.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/avatarshapes.js",
+      "file": "ui/avatarshapes.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/build.css",
+      "file": "ui/build.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/build.js",
+      "file": "ui/build.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/bench.css",
+      "file": "ui/circuit/bench.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/bluepill.js",
+      "file": "ui/circuit/boards/bluepill.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/esp32.js",
+      "file": "ui/circuit/boards/esp32.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/index.js",
+      "file": "ui/circuit/boards/index.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/mega.js",
+      "file": "ui/circuit/boards/mega.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/nano.js",
+      "file": "ui/circuit/boards/nano.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/nodemcu.js",
+      "file": "ui/circuit/boards/nodemcu.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/pico.js",
+      "file": "ui/circuit/boards/pico.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/rpi4.js",
+      "file": "ui/circuit/boards/rpi4.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/boards/uno.js",
+      "file": "ui/circuit/boards/uno.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/core/board.js",
+      "file": "ui/circuit/core/board.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/core/builder.js",
+      "file": "ui/circuit/core/builder.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/core/parts-conn.js",
+      "file": "ui/circuit/core/parts-conn.js",
+      "line": 1
+    },
+    {
+      "kind": "id",
+      "value": "can|",
+      "line": 205,
+      "file": "ui/circuit/core/parts-conn.js"
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/core/parts-ic.js",
+      "file": "ui/circuit/core/parts-ic.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/core/studio.js",
+      "file": "ui/circuit/core/studio.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/lab.js",
+      "file": "ui/circuit/lab/lab.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/missions.js",
+      "file": "ui/circuit/lab/missions.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/battery.js",
+      "file": "ui/circuit/lab/modules/battery.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/button.js",
+      "file": "ui/circuit/lab/modules/button.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/buzzer.js",
+      "file": "ui/circuit/lab/modules/buzzer.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/dht11.js",
+      "file": "ui/circuit/lab/modules/dht11.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/ldr.js",
+      "file": "ui/circuit/lab/modules/ldr.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/led.js",
+      "file": "ui/circuit/lab/modules/led.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/level-shifter.js",
+      "file": "ui/circuit/lab/modules/level-shifter.js",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "sot23",
+      "line": 42,
+      "file": "ui/circuit/lab/modules/level-shifter.js"
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/motor-driver.js",
+      "file": "ui/circuit/lab/modules/motor-driver.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/motor.js",
+      "file": "ui/circuit/lab/modules/motor.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/oled.js",
+      "file": "ui/circuit/lab/modules/oled.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/pot.js",
+      "file": "ui/circuit/lab/modules/pot.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/rgb.js",
+      "file": "ui/circuit/lab/modules/rgb.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/servo.js",
+      "file": "ui/circuit/lab/modules/servo.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/circuit/lab/modules/ultrasonic.js",
+      "file": "ui/circuit/lab/modules/ultrasonic.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/core.js",
+      "file": "ui/core.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/footprint.js",
+      "file": "ui/footprint.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/frameclock.js",
+      "file": "ui/frameclock.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/galaxy-draw.js",
+      "file": "ui/galaxy-draw.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/galaxy.css",
+      "file": "ui/galaxy.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/galaxy.js",
+      "file": "ui/galaxy.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/gods-eye.js",
+      "file": "ui/gods-eye.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/holo.js",
+      "file": "ui/holo.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/hud.css",
+      "file": "ui/hud.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/index.html",
+      "file": "ui/index.html",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "icon.svg",
+      "line": 8,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "hud.css",
+      "line": 9,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "library.css",
+      "line": 10,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "world.css",
+      "line": 11,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "satellite.css",
+      "line": 12,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "lab.css",
+      "line": 13,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "advance.css",
+      "line": 14,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "workplace.css",
+      "line": 15,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "circuit/bench.css",
+      "line": 16,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "build.css",
+      "line": 17,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "link",
+      "value": "galaxy.css",
+      "line": 18,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "name",
+      "line": 141,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "target",
+      "line": 142,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "title",
+      "line": 249,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "status",
+      "line": 251,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "topic",
+      "line": 256,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "repo",
+      "line": 259,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "next",
+      "line": 261,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "note",
+      "line": 263,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "start",
+      "line": 274,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "stops",
+      "line": 275,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "end",
+      "line": 276,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "mode",
+      "line": 277,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "target",
+      "line": 305,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "goal",
+      "line": 308,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "engine",
+      "line": 309,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "project",
+      "line": 335,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "field",
+      "value": "url",
+      "line": 338,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edition",
+      "line": 28,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gear",
+      "line": 53,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "room-stage",
+      "line": 56,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-core",
+      "line": 59,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-model",
+      "line": 60,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-latency",
+      "line": 61,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-heart-row",
+      "line": 62,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-heart",
+      "line": 62,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-weather-row",
+      "line": 63,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-weather",
+      "line": 63,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-brain-row",
+      "line": 64,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ro-brain",
+      "line": 64,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "timers",
+      "line": 65,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tv-drop",
+      "line": 68,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music",
+      "line": 69,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-disc",
+      "line": 71,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-title",
+      "line": 72,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-artist",
+      "line": 73,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-previous",
+      "line": 75,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-play",
+      "line": 76,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "music-next",
+      "line": 77,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "core",
+      "line": 82,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "orbit-layer",
+      "line": 83,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mindmap",
+      "line": 84,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-add",
+      "line": 86,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-outline-toggle",
+      "line": 87,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-tidy",
+      "line": 88,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-undo",
+      "line": 89,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-redo",
+      "line": 90,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-export",
+      "line": 91,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-copy",
+      "line": 92,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-close",
+      "line": 93,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-saved-state",
+      "line": 94,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-note",
+      "line": 96,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-note-title",
+      "line": 97,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-colors",
+      "line": 98,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-icons",
+      "line": 99,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-own-icon",
+      "line": 100,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-note-text",
+      "line": 101,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-link",
+      "line": 102,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-quick",
+      "line": 104,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-quick-where",
+      "line": 105,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-quick-text",
+      "line": 106,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-ask",
+      "line": 107,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "heard",
+      "line": 112,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "reply",
+      "line": 113,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "steps",
+      "line": 114,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "steps-actions",
+      "line": 115,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "step-next",
+      "line": 116,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "step-stop",
+      "line": 117,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "advance-board",
+      "line": 120,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-exit",
+      "line": 122,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-sentry",
+      "line": 123,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-library-all",
+      "line": 126,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-library",
+      "line": 127,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-skills-count",
+      "line": 130,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-skills-all",
+      "line": 130,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-skills",
+      "line": 131,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-widgets-edit",
+      "line": 134,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-widgets",
+      "line": 135,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-app-form",
+      "line": 140,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "adv-apps",
+      "line": 147,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build",
+      "line": 152,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-name",
+      "line": 155,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-dirty",
+      "line": 156,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-new",
+      "line": 158,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-open",
+      "line": 159,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-saved",
+      "line": 159,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-save",
+      "line": 160,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-close",
+      "line": 161,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-bench",
+      "line": 165,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-plan",
+      "line": 166,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-plan-title",
+      "line": 167,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-plan-hint",
+      "line": 168,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-bom",
+      "line": 169,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-steps-head",
+      "line": 170,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-steps",
+      "line": 170,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-notes",
+      "line": 171,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-reply",
+      "line": 174,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-ask",
+      "line": 175,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-question",
+      "line": 176,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "build-dialog",
+      "line": 179,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "trading",
+      "line": 182,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "network",
+      "line": 184,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint",
+      "line": 185,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "workplace",
+      "line": 187,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-name",
+      "line": 190,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-maps",
+      "line": 196,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-map-list",
+      "line": 196,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-clear-marks",
+      "line": 197,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-immersive",
+      "line": 198,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-open",
+      "line": 199,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-saved",
+      "line": 199,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-save",
+      "line": 200,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-close",
+      "line": 201,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-picker",
+      "line": 203,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-board",
+      "line": 205,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-beams",
+      "line": 206,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-layer",
+      "line": 207,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-links",
+      "line": 207,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-empty",
+      "line": 208,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-orb",
+      "line": 210,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-ask",
+      "line": 213,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-question",
+      "line": 214,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-reply",
+      "line": 217,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "wp-dialog",
+      "line": 218,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "library",
+      "line": 221,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-crumb",
+      "line": 223,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-back",
+      "line": 224,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-needs-count",
+      "line": 229,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-search",
+      "line": 231,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-search-clear",
+      "line": 231,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-counter",
+      "line": 232,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-add",
+      "line": 233,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-close",
+      "line": 234,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-stage",
+      "line": 236,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-orbit",
+      "line": 237,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-track",
+      "line": 238,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-prev",
+      "line": 239,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-next",
+      "line": 240,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-flash",
+      "line": 241,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-ruler",
+      "line": 243,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-detail",
+      "line": 244,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-form",
+      "line": 246,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-form-title",
+      "line": 247,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-f-title",
+      "line": 249,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-f-status",
+      "line": 251,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-f-topic",
+      "line": 256,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-topics",
+      "line": 257,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-f-repo",
+      "line": 259,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-f-next",
+      "line": 261,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-f-note",
+      "line": 263,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-delete",
+      "line": 265,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lib-cancel",
+      "line": 266,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "route",
+      "line": 270,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "route-form",
+      "line": 273,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "route-close",
+      "line": 281,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "route-map",
+      "line": 284,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "route-info",
+      "line": 285,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills",
+      "line": 290,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-search",
+      "line": 293,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-filters",
+      "line": 294,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-close",
+      "line": 295,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-grid",
+      "line": 297,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-keys",
+      "line": 298,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea",
+      "line": 301,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-form",
+      "line": 304,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-pick-file",
+      "line": 306,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-pick-folder",
+      "line": 307,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-close",
+      "line": 315,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-canvas",
+      "line": 318,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-title",
+      "line": 319,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-metrics",
+      "line": 320,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-card",
+      "line": 321,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-stages",
+      "line": 323,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-timeline",
+      "line": 324,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-problem",
+      "line": 327,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "rea-strip",
+      "line": 327,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon",
+      "line": 331,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-form",
+      "line": 334,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-projects",
+      "line": 336,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-pick-project",
+      "line": 337,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-stop",
+      "line": 341,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-close",
+      "line": 342,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-canvas",
+      "line": 345,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-banner",
+      "line": 346,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-spots",
+      "line": 347,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-side",
+      "line": 348,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-stages",
+      "line": 350,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-log",
+      "line": 351,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-problem",
+      "line": 354,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "shannon-strip",
+      "line": 354,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "galaxy",
+      "line": 358,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "satellite",
+      "line": 387,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-search",
+      "line": 395,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-place",
+      "line": 395,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-status",
+      "line": 402,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-real-eye",
+      "line": 403,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-close",
+      "line": 404,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-map",
+      "line": 407,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-card",
+      "line": 407,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "sat-side",
+      "line": 408,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world",
+      "line": 412,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-status",
+      "line": 419,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-refresh",
+      "line": 421,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-close",
+      "line": 422,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-globe",
+      "line": 426,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-card",
+      "line": 427,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-layers",
+      "line": 430,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "world-list",
+      "line": 431,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "drawer",
+      "line": 438,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "drawer-close",
+      "line": 447,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pane-history",
+      "line": 450,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "chat",
+      "line": 451,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pane-brief",
+      "line": 454,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brief-setup",
+      "line": 455,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "interests",
+      "line": 460,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "interest-input",
+      "line": 461,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "interest-suggestions",
+      "line": 462,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "outlets",
+      "line": 464,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "outlet-input",
+      "line": 465,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "outlet-suggestions",
+      "line": 466,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brief-region",
+      "line": 468,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brief-toggle",
+      "line": 473,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brief-refresh",
+      "line": 474,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-desk",
+      "line": 477,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-info",
+      "line": 479,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-toggle",
+      "line": 480,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-run",
+      "line": 481,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-status",
+      "line": 482,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-key",
+      "line": 483,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-key-save",
+      "line": 485,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-key-forget",
+      "line": 486,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-query",
+      "line": 487,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-days",
+      "line": 488,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-category",
+      "line": 490,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "news-results",
+      "line": 491,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brief-content",
+      "line": 493,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pane-tasks",
+      "line": 496,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tasks",
+      "line": 497,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "reminders",
+      "line": 500,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-info",
+      "line": 502,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-list",
+      "line": 503,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "skills-suggest",
+      "line": 504,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "outputs-open",
+      "line": 505,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-info",
+      "line": 507,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-offers",
+      "line": 508,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover",
+      "line": 509,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-refresh",
+      "line": 510,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-user",
+      "line": 513,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-user-save",
+      "line": 514,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-token",
+      "line": 516,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-token-save",
+      "line": 517,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "discover-token-forget",
+      "line": 517,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "reverse-info",
+      "line": 520,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "reverse-toggle",
+      "line": 521,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pane-notes",
+      "line": 524,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-title",
+      "line": 527,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-outline",
+      "line": 529,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-saved",
+      "line": 531,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-new",
+      "line": 533,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "map-delete",
+      "line": 534,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pane-settings",
+      "line": 539,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "capabilities-card",
+      "line": 540,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "caps-grid",
+      "line": 542,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cap-gmail",
+      "line": 547,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cap-calendar",
+      "line": 548,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cap-drive",
+      "line": 549,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "downloads",
+      "line": 561,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "downloads-count",
+      "line": 562,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-download",
+      "line": 564,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "setup-everything",
+      "line": 567,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "setup-status",
+      "line": 568,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "setup-list",
+      "line": 570,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "downloads-list",
+      "line": 571,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-iphone",
+      "line": 574,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-iphone-state",
+      "line": 575,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "phone-pair",
+      "line": 583,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-google",
+      "line": 585,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-google-state",
+      "line": 586,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-google-path",
+      "line": 592,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-google-connect",
+      "line": 597,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-claude",
+      "line": 599,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-claude-state",
+      "line": 600,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-claude-apps",
+      "line": 618,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-claude-apps-state",
+      "line": 619,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "google-mcp-info",
+      "line": 629,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "google-mcp-setup",
+      "line": 630,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "google-mcp-code",
+      "line": 632,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "google-mcp-desktop",
+      "line": 635,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "google-mcp-toggle",
+      "line": 638,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "google-mcp-new-key",
+      "line": 639,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-telegram",
+      "line": 641,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-telegram-state",
+      "line": 642,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-info",
+      "line": 649,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-code-row",
+      "line": 650,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-code",
+      "line": 650,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-token",
+      "line": 651,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-token-save",
+      "line": 653,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-toggle",
+      "line": 654,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-unpair",
+      "line": 655,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-token-forget",
+      "line": 656,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-relay-info",
+      "line": 663,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-cloudflare",
+      "line": 664,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-relay-brain",
+      "line": 667,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-relay-key",
+      "line": 672,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-relay-setup",
+      "line": 673,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "telegram-relay-remove",
+      "line": 674,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-tv",
+      "line": 676,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screens-show",
+      "line": 684,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screens-forget",
+      "line": 685,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screens-info",
+      "line": 686,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screens-tv",
+      "line": 686,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-ipad",
+      "line": 688,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "deck-show",
+      "line": 695,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "deck-info",
+      "line": 696,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screens-qr",
+      "line": 696,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-holokeys",
+      "line": 698,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-show",
+      "line": 705,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-info",
+      "line": 706,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-qr",
+      "line": 707,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-status",
+      "line": 708,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-theme",
+      "line": 710,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-legends",
+      "line": 711,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-flare",
+      "line": 712,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-quote",
+      "line": 713,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "holokeys-dial",
+      "line": 716,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-fitness",
+      "line": 719,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-fitness-state",
+      "line": 720,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "heart-toggle",
+      "line": 726,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "heart-status",
+      "line": 727,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-updates",
+      "line": 729,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-discover",
+      "line": 738,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-reverse",
+      "line": 747,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "node-path",
+      "line": 756,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "node-path-save",
+      "line": 758,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-apps",
+      "line": 760,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "obs-password",
+      "line": 768,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "obs-password-save",
+      "line": 769,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-ollama-cloud",
+      "line": 771,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-laptop",
+      "line": 779,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "need-laptop-state",
+      "line": 780,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pcs-info",
+      "line": 781,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pcs-buttons",
+      "line": 782,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pcs-toggle",
+      "line": 782,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pcs-wiki",
+      "line": 783,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pcs-steps",
+      "line": 784,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-info",
+      "line": 795,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-select",
+      "line": 797,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-offer",
+      "line": 798,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-offer-text",
+      "line": 799,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-offer-button",
+      "line": 800,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-facts",
+      "line": 802,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "versions",
+      "line": 803,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "version-base",
+      "line": 806,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "version-name",
+      "line": 807,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "version-system",
+      "line": 808,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "version-temp",
+      "line": 809,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "version-ctx",
+      "line": 810,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "version-create",
+      "line": 811,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "versions-list",
+      "line": 812,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compare-a",
+      "line": 814,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compare-b",
+      "line": 815,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compare-run",
+      "line": 816,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "compare-result",
+      "line": 817,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "answering-info",
+      "line": 820,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-choice",
+      "line": 822,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "private-topics",
+      "line": 830,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "answers",
+      "line": 835,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge0-info",
+      "line": 837,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge0-on",
+      "line": 838,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge0-exe",
+      "line": 839,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge0-model",
+      "line": 840,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge0-device",
+      "line": 841,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "edge0-save",
+      "line": 843,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "claude-info",
+      "line": 845,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-list",
+      "line": 846,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-add",
+      "line": 847,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-provider",
+      "line": 850,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-base",
+      "line": 851,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-key",
+      "line": 852,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-model",
+      "line": 853,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-load-models",
+      "line": 854,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-models",
+      "line": 855,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-hint",
+      "line": 856,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-note",
+      "line": 857,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "api-add-save",
+      "line": 858,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "claude-model",
+      "line": 861,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "claude-effort",
+      "line": 863,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cloud-info",
+      "line": 869,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cloud-agents",
+      "line": 870,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "claude-connectors-row",
+      "line": 871,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "claude-connectors",
+      "line": 871,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cloud-fallback-row",
+      "line": 872,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cloud-fallback",
+      "line": 872,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "free-cloud-info",
+      "line": 874,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "free-cloud-signin",
+      "line": 875,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "free-cloud-model",
+      "line": 877,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "free-cloud-save",
+      "line": 878,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "free-cloud-models",
+      "line": 879,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "vision-info",
+      "line": 886,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "vision-button",
+      "line": 887,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "audio-input",
+      "line": 892,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "audio-output",
+      "line": 894,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "audio-voice",
+      "line": 896,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "neural-voice",
+      "line": 897,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "whisper-info",
+      "line": 898,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "whisper-model",
+      "line": 900,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "whisper-language",
+      "line": 902,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "whisper-pause",
+      "line": 907,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "whisper-vocabulary",
+      "line": 909,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "test-mic",
+      "line": 911,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "test-speaker",
+      "line": 912,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "test-voice",
+      "line": 913,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "install-whisper",
+      "line": 914,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "whisper-save",
+      "line": 915,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "audio-save",
+      "line": 916,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "audio-status",
+      "line": 918,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-list",
+      "line": 924,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-name",
+      "line": 926,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-pose",
+      "line": 928,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-action",
+      "line": 933,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-phrase",
+      "line": 935,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-add",
+      "line": 936,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gesture-status",
+      "line": 937,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "owner-name",
+      "line": 942,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "nova-soul",
+      "line": 944,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-ids",
+      "line": 946,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-usernames",
+      "line": 949,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-emails",
+      "line": 951,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-phones",
+      "line": 953,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-domains",
+      "line": 955,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-authorized",
+      "line": 956,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "footprint-save",
+      "line": 957,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "location-info",
+      "line": 960,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "location-city",
+      "line": 961,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "location-save",
+      "line": 962,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "location-device",
+      "line": 963,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "location-forget",
+      "line": 964,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-talk",
+      "line": 966,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-talk-change",
+      "line": 967,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-stop",
+      "line": 968,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-stop-change",
+      "line": 969,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-clip",
+      "line": 970,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-clip-change",
+      "line": 971,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-yes",
+      "line": 972,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-yes-change",
+      "line": 973,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-no",
+      "line": 974,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-no-change",
+      "line": 975,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-dictate",
+      "line": 976,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-dictate-change",
+      "line": 977,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-reset",
+      "line": 978,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "hotkey-help",
+      "line": 979,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-info",
+      "line": 981,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-toggle",
+      "line": 982,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-now",
+      "line": 983,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-ingest",
+      "line": 984,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-open",
+      "line": 985,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-skills",
+      "line": 986,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-vault",
+      "line": 987,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-vault-save",
+      "line": 988,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-videos",
+      "line": 989,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-exclude",
+      "line": 991,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "brain-exclude-save",
+      "line": 992,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "facts-where",
+      "line": 994,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "facts",
+      "line": 995,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "screen-tv-card",
+      "line": 997,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "set-screen",
+      "line": 1001,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "set-tv-ask",
+      "line": 1002,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "set-tv-setup",
+      "line": 1003,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "swatches",
+      "line": 1008,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "knowledge-card",
+      "line": 1016,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "knowledge-packs",
+      "line": 1019,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "knowledge-sizes",
+      "line": 1020,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "notes-info",
+      "line": 1022,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "notes-index",
+      "line": 1023,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "cities-info",
+      "line": 1025,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "keep-city",
+      "line": 1026,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "keep-city-save",
+      "line": 1027,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-card",
+      "line": 1029,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-info",
+      "line": 1031,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-auto",
+      "line": 1032,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-check",
+      "line": 1033,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-install",
+      "line": 1034,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-now",
+      "line": 1035,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-rollback",
+      "line": 1036,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "update-page",
+      "line": 1037,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gmail-toggle",
+      "line": 1042,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "calendar-connect",
+      "line": 1043,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "drive-connect",
+      "line": 1044,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "mini-orb",
+      "line": 1046,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "keep-running",
+      "line": 1047,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "connections-info",
+      "line": 1048,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pc-live",
+      "line": 1052,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-cpu",
+      "line": 1053,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-cpu-bar",
+      "line": 1053,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-ram",
+      "line": 1054,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-ram-bar",
+      "line": 1054,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-gpu",
+      "line": 1055,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-gpu-bar",
+      "line": 1055,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-vram",
+      "line": 1056,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-vram-bar",
+      "line": 1056,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "live-model",
+      "line": 1058,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "timing-last",
+      "line": 1059,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tune-info",
+      "line": 1061,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tune-now",
+      "line": 1062,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "tune-auto",
+      "line": 1063,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-load",
+      "line": 1064,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-unload",
+      "line": 1065,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "gpu-tip",
+      "line": 1066,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "system-facts",
+      "line": 1067,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "lvl",
+      "line": 1075,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "pk",
+      "line": 1075,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "status-text",
+      "line": 1076,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "ask",
+      "line": 1085,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "speak-toggle",
+      "line": 1086,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "text",
+      "line": 1087,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "send",
+      "line": 1088,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "model-chip",
+      "line": 1091,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "clock",
+      "line": 1092,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "creative-layer",
+      "line": 1096,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "creative-frame",
+      "line": 1097,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "creative-close",
+      "line": 1098,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "modal",
+      "line": 1101,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "modal-title",
+      "line": 1103,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "modal-body",
+      "line": 1104,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "modal-buttons",
+      "line": 1105,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "toasts",
+      "line": 1109,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "takeover",
+      "line": 1110,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "offline",
+      "line": 1111,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "id",
+      "value": "file-input",
+      "line": 1112,
+      "file": "ui/index.html"
+    },
+    {
+      "kind": "file",
+      "value": "ui/lab.css",
+      "file": "ui/lab.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/lab.js",
+      "file": "ui/lab.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/library.css",
+      "file": "ui/library.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/library.js",
+      "file": "ui/library.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/locate.js",
+      "file": "ui/locate.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/mindmap-tree.js",
+      "file": "ui/mindmap-tree.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/mindmap.js",
+      "file": "ui/mindmap.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/model-viewer.js",
+      "file": "ui/model-viewer.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/network.js",
+      "file": "ui/network.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/orbits.js",
+      "file": "ui/orbits.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/rea.js",
+      "file": "ui/rea.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/roomscenes.js",
+      "file": "ui/roomscenes.js",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onRing Math.ceil",
+      "line": 156,
+      "file": "ui/roomscenes.js"
+    },
+    {
+      "kind": "file",
+      "value": "ui/roomworld.js",
+      "file": "ui/roomworld.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/route.js",
+      "file": "ui/route.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/satellite.css",
+      "file": "ui/satellite.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/satellite.js",
+      "file": "ui/satellite.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/shannon.js",
+      "file": "ui/shannon.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/skills.js",
+      "file": "ui/skills.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/trading.js",
+      "file": "ui/trading.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/whatcanido.js",
+      "file": "ui/whatcanido.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/workplace.css",
+      "file": "ui/workplace.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/workplace.js",
+      "file": "ui/workplace.js",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/world.css",
+      "file": "ui/world.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "ui/world.js",
+      "file": "ui/world.js",
+      "line": 1
+    }
+  ]
+}

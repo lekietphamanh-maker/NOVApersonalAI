@@ -1,0 +1,132 @@
+# S0: baseline check (read-only)
+
+Reviewed on 2026-12-09 against main at `581113a`. No code was changed in this step.
+
+## 1. Test baseline
+
+| Suite | Result |
+|---|---|
+| Node (`node --test tests/*.test.mjs cloud/*.test.mjs`) | 189 passed, 0 failed |
+| Python (`pytest tests`) | 968 passed, 24 skipped, 0 failed (5 min 42 s) |
+
+**Finding:** some Python tests reach the real internet (google.com, weather.gov, wilmingtonnc.gov, nhcgov.com). They pass here only because they fall back when the network refuses them. That makes the suite slower and lets results depend on the network. S5 moves those calls behind fakes.
+
+## 2. Unslop detector (v3.5.0, `449e69e`, code only)
+
+- **Scope:** 96 files in `ui/`, `creative/` and `phone/`. The `vendor/` and MediaPipe `wasm/` folders were excluded.
+- **Result:** 335 findings: **0 critical**, 44 noticeable, 291 minor.
+- **Wiring record:** saved to `.unslop-anything/wiring.json` (27 links, 17 fields, 6 handlers, 674 ids). Every later UI step runs `record --check` against it.
+- **Score /24: not given.** The score needs a review of the running screens, and this pass read code only. Most of Nova is drawn on canvas and three.js (orb, galaxy, rooms, avatars, holograms), which the detector can't see.
+
+### Findings by class
+
+| Class | Rule | Severity | Count | Verdict |
+|---|---|---|---|---|
+| (a) broken / hidden / moved controls | — | — | 0 | None found in code. The wiring record guards this from now on. |
+| (b) lying numbers / labels | `unverified-claim` `ui/circuit/boards/rpi4.js:197` ("roughly 40 times faster than the very first model") | noticeable | 1 | Needs a source or softer wording. |
+| (b) | `invented-stat` `creative/index.html:159` ("50%") | minor | 1 | **False positive**: it's the volume slider's starting value, updated live. |
+| (c) default styling | `tracked-caps-label` 82, `glow-shadow` 60, `status-dot` 16, `glass-everywhere` 5, `decorative-pulse` 7, `animate-layout` 8, `hover-scale` 3 | minor | 181 | **Nova's HUD brand** (gold glow, tracked caps, status dots). To be waived in the chart, not "fixed". |
+| (c) | `emoji-icon` (Hand Music 🎵, photo 📸, link 🔗, hint text) | minor | 15 | **Taste call.** Gesture emoji (👍 👎 🤟 ✊) describe the hand sign itself and stay. |
+| (c) | `slop-gradient` `ui/lab.css:162` (purple glow behind the Shannon shield) | noticeable | 1 | **Taste call.** It's Shannon's look; keep unless you say otherwise. |
+| (d) accessibility | `placeholder-label`: inputs whose only label is the placeholder (chat box, Settings keys, map, build, Workplace question) | noticeable | 29 | **Real.** Fix by giving each an accessible name with no visual change. |
+| (d) | `focus-removed` | noticeable | 11 | **Mostly false positives**: 9 replace the outline with a border or glow on focus. Real ones: `ui/world.css:30` (focus is only an 8% tint, too faint) and `ui/workplace.css:84` (Workplace, list only). |
+| (d) | `zoom-disabled` `phone/deck.html:5`, `phone/holokeys.html:5` | noticeable | 2 | **Intentional**: they're control surfaces, and pinch-zoom would break a keyboard. Waive in the chart. |
+| (d) | `reduced-motion` | minor | 7 | **Real**: no `prefers-reduced-motion` fallback. A CSS-only fix. |
+| (d) | `hover-no-focus` (`creative/index.html:53`, `ui/build.css:24`, `ui/circuit/bench.css:13`) | minor | 3 | **Real**: keyboard focus gets no matching style. |
+| (e) copy slop | `template-punctuation` | minor | 81 | **False positives**: 67 are in circuit board pin descriptions; the rest are Nova's "·" separators. |
+| (e) | `welcome-back` (`phone/tv.html:125` "Hi, <owner>", `ui/circuit/lab/missions.js` "Hello, LED") | minor | 3 | **False positives.** |
+
+### By surface
+
+| Surface | Files | Severity | Notes |
+|---|---|---|---|
+| Home / chat / Settings | `ui/index.html`, `ui/hud.css`, `ui/app.js` | light | Unlabelled inputs (accessibility). The rest is brand. |
+| Galaxy | `ui/galaxy.css`, `galaxy.js` | healthy | Focus style present. Canvas not judged. |
+| Rooms / Roommasters | `roomscenes.js`, `roomworld.js`, `orbits.js`, `avatars*.js` | not judged | Canvas and three.js only. |
+| Creative / Iris / Hand Music | `creative/index.html`, `creative.js` | light | Emoji on buttons (taste), hover with no focus style. |
+| Trading | `ui/trading.js`, `ui/lab.css` | healthy | — |
+| Shannon | `ui/shannon.js`, `ui/lab.css` | healthy | Purple stage glow (taste). |
+| Network | `ui/network.js` | healthy | No findings. |
+| Building / circuit lab | `ui/build.*`, `ui/circuit/**` | light | One unsourced claim; the rest are false positives. |
+| Phone / deck / HoloKeys / TV | `phone/*.html` | light | Zoom off on purpose; deck input unlabelled. |
+| Workplace | `ui/workplace.css` (15), `ui/workplace.js` | **listed only** | Not touched while the Workplace work is open. |
+| AiSOC | — | — | Doesn't exist. It was removed in `1e2c29c`. |
+
+## 3. Re-check of the earlier audit (62 findings)
+
+Status: **open** = still in the code; **fixed**; **gone** = the code was removed; **by design** = kept on purpose, needs a documented guard; **re-check** = not verified in this pass, and the step that owns it verifies it first.
+
+| ID | Finding | Status on `581113a` | Owner step |
+|---|---|---|---|
+| F-A1 | Agent installer read capped at 2 MB, no truncation check | open (`cloud_agents.py:86`) | S4 |
+| F-A2 | Ollama installer, no hash | open (`setup_everything.py:22,87`) | S4 |
+| F-A3 | Whisper / Piper bundles: no hash, `extractall` with no filter | open (`whisper_engine.py:113`, `piper_voice.py:89`) | S4 |
+| F-A4 | ffmpeg installer | gone (`screen_record.py` removed) | — |
+| F-A5 | Docker secret in process arguments | gone (no `SECRET=` in `separate_apps.py`) | — |
+| F-B1 | Creative server has no token | open: JSON + no-preflight only (`creative_mode.py:128`) | S4 |
+| F-B2 | `/api/show` no token | open (`ui_server.py:82`) | S4 |
+| F-B3 | `/api/replace` no token | open (`ui_server.py:153`) | S4 |
+| F-B4 | Phone setup server is plain HTTP on the LAN | open (`phone_bridge.py:192,211`) | S4 |
+| F-B5 | TV pairing: 4-digit code | open (`screens.py:67`); token storage to re-check | S4 |
+| F-B6 | Gmail OAuth answers 200 on wrong state | re-check | S4 |
+| F-C1 | Plaintext secret stores | partly fixed: `claude_expert`, `cloud_relay` use `secret_store`; `google_mcp.py:49,52` still plaintext | S4 |
+| F-C2 | Plan-brain MCP token left in a temp folder | open (`plan_brain.py:125,159`) | S4 |
+| F-C3 | `claude_expert` portable-edition key bypass | open (`claude_expert.py:38`) | S4 |
+| F-C4 | Telegram token in the URL | open (`telegram_remote.py:101,122`). The API requires it; the guard is never logging it | S4 |
+| F-D1 | Router: "ask Claude about my password" goes online | **open** (`brain_router.py:114`, checked before privacy) | S4 |
+| F-D2 | First run switches on autopilot + screen assist | open (`dashboard.py` `_always_on_defaults`) | S4 |
+| F-D3 | Camera/mic auto-granted in the HUD window | open (`app_window.py:48`) | S4 |
+| F-D4 | Model-supplied `ShellExecuteW` target, regex guard | open (`assist_helper.py:196`) | S4 |
+| F-D5 | macOS `osascript` interpolation | re-check | S4 |
+| F-D6 | Phone deck can press Win+R | by design (`deck_keyboard.py`) | S4 (guard) |
+| F-D7 | `NOVA_BROWSER` env overrides the browser binary | open (`web_tasks.py:46`) | S4 |
+| F-D8 | Password field fillable | **fixed** (`web_tasks.py:31` skips password fields) | — |
+| F-E1–E3 | Update pipeline | gone (removed in `1e2c29c`) | — |
+| F-F1 | `except Exception: pass` clusters | partly (9 left in `dashboard.py`) | S5 |
+| F-F2 | Settings writes hide failures | re-check | S5 |
+| F-F3 | Approval wait never times out in pop-up mode | open (`dashboard.py:3435`) | S4 |
+| F-F4 | Event queue drained on the UI thread | re-check | S5 |
+| F-F5 | `execute_tool` only catches `NotHere` | open | S5 |
+| F-F6 | `nova_mcp` unguarded `int(Content-Length)` | open (`nova_mcp.py:106`) | S5 |
+| F-F7 | `plan_brain` `wait(timeout=10)` uncaught | open (`plan_brain.py:252`) | S5 |
+| F-F8 | OBS `recv()` with no timeout | open (`app_control.py:204,211`) | S5 |
+| F-F9 | `discover._search` assumes a dict | re-check | S5 |
+| F-F10 | Image URL from the provider trusted | re-check (`api_brains.py:275`) | S4 |
+| F-F11 | `restart_ollama` ignores kill failures | re-check | S5 |
+| F-F12 | AiSOC rationale swallows crashes | gone | — |
+| F-F13 | Six swallowed exceptions in `second_brain` | re-check | S5 |
+| F-G1 | 300-round screen loop | open (`agent.py:102`); S4 loop guard + S10 | S4/S10 |
+| F-G2 | Pipeline fix loop | gone | — |
+| F-G3 | `DeepWork.running` race | open (`claude_code.py:127,136`) | S5 |
+| F-G4 | `Discover` load/save race | re-check | S5 |
+| F-G5 | Route fetch reads up to 200 MB | open (`routes.py:257`) | S5 |
+| F-G6 | Heavy sync work on acting paths | re-check | S5 |
+| F-G7 | `location.with_time_limit` leaks threads | re-check | S5 |
+| F-G8 | Non-atomic saves | open (`second_brain.py:172,219` and others) | S5 |
+| F-G9 | Recorder truncation | gone | — |
+| F-G10 | 10-year local CA, no expiry check | open (`local_tls.py:57`) | S4 |
+| F-G11 | CLI loop catches only `OllamaError` | re-check | S5 |
+| F-G12 | Speaker threads never shut down | open (`voice.py:651,668`) | S9 |
+| F-G13 | Long blocking waits with no cancel | re-check | S9 |
+| F-G14 | Shannon kill-timer race | re-check | S14 |
+| F-G15 | Hard-coded ports | by design (loopback) | — |
+| F-H1 | Shannon allows the whole private LAN | by design (`shannon_runner.py:59`); RoE gate in S14 | S14 |
+| F-H2 | Simulated findings look real | gone | — |
+| F-H3 | `_check_ui_token` builds a throwaway server | re-check | S14 |
+| F-I1 | One null lookup kills the HUD | re-check | S5 |
+| F-I2 | Uncaught `JSON.parse` on the event stream | open (`ui/app.js:384`) | S5 |
+| F-I3 | Unhandled rejection in the TV photo drop | re-check | S5 |
+| F-I4 | Anatomy SVG via `innerHTML` | open (`ui/build.js:122`) | S4 |
+| F-I5 | Creative iframe without `sandbox` | open | S4 |
+| F-I6 | `modal()` promise leak | re-check | S5 |
+| F-I7 | `build.js` reaches into bench privates | re-check | S15 |
+| F-I8 | Always-on animation loops | partly fixed (shared frame clock, task 170) | S5 |
+| F-I9 | `act()` hides HTTP failures | open (no `response.ok` in `ui/app.js`) | S5 |
+| F-I10 | Stale-board failures silent | re-check | S5 |
+| F-I11 | Shannon sim timers | gone | — |
+| F-I12 | Ticker match picks the word "I" | open (`ui/trading.js:254`) | S14 |
+| F-I13 | Help text pipes a remote script to the shell | open (`ui/index.html:603`) | S13 |
+| F-I14 | `window.alfred` debug handle | open (`ui/app.js:2379`, used by tests) | S4 |
+| F-I15 | Directory listing on the UI server | re-check | S4 |
+
+**Totals:** about 30 open, 2 fixed, 9 gone, 3 by design, the rest to re-check in their owner step.
