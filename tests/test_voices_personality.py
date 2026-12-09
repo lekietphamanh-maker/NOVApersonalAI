@@ -7,7 +7,7 @@ import unittest
 
 import piper_voice
 import roommasters
-from plain_text import ANTI_SLOP_RULE, BANNED_PHRASES, plain_reply, without_slop
+from plain_text import AI_VOCABULARY, ANTI_SLOP_RULE, BANNED_PHRASES, plain_reply, without_slop
 from rooms import ROOMS
 
 
@@ -25,6 +25,12 @@ class PersonalityTests(unittest.TestCase):
             self.assertIn(ANTI_SLOP_RULE, persona)
             speed, pitch = roommasters.DELIVERY[room_id]
             self.assertTrue(0.85 <= speed <= 1.2 and 0.9 <= pitch <= 1.1, room_id)
+
+    def test_the_ban_also_steers_away_from_machine_sounding_words(self) -> None:
+        for word in ("delve", "tapestry", "testament", "pivotal"):
+            self.assertIn(word, AI_VOCABULARY)
+            self.assertIn(f'"{word}"', ANTI_SLOP_RULE)
+        self.assertIn("one dash", ANTI_SLOP_RULE)
 
     def test_nova_has_the_same_ban(self) -> None:
         import agent

@@ -1,0 +1,2 @@
+Unslop Anything v3.5.0, pinned at commit 449e69e of erkamyaman/unslop-anything (MIT, see licenses/unslop-anything-MIT.txt).
+Copied unchanged; update by re-copying a reviewed tag.

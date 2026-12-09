@@ -967,7 +967,7 @@ function renderClaude() {
   const activeAgent = cloud.agents.find((agent) => agent.key === cloud.agent);
   $("#claude-info").textContent = claude.usb ? "The USB Edition stays fully offline."
     : activeEntry ? `${activeEntry.label}: billed per question to your account with that provider.${claude.on && !onPlan ? " It's answering now." : " Choose API brain above to use it."}` + (!onPlan ? lastAnswer : "")
-    : "Any AI with an API key: Claude, OpenAI, Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, or your own server — or OmniRoute, a free gateway on this PC that needs no key.";
+    : "Any AI with an API key: Claude, OpenAI, Gemini, OpenRouter, Groq, DeepSeek, Mistral, xAI, Together, or your own server — or OmniRoute, a free gateway you install on this PC (no key on a fresh install).";
   $("#cloud-info").textContent = claude.usb ? "" : activeAgent ? (activeAgent.installed
     ? `${activeAgent.label} on ${activeAgent.account}: no API key, it counts toward that account's usage.${claude.on && onPlan ? " It's answering now." : " Choose Cloud brain above to use it."}` + (onPlan ? lastAnswer : "")
     : `${activeAgent.label} isn't on this PC yet: Install, then Connect account and sign in.`) : "";

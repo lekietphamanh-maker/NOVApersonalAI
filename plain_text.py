@@ -24,9 +24,15 @@ def without_emoji(text: str) -> str:
 BANNED_PHRASES = ("Great question", "Good question", "I'd be happy to", "I'd be glad to", "Certainly", "Absolutely",
                   "Of course", "I hope this helps", "Let me know if", "Feel free to", "As an AI",
                   "I'm here to help", "Is there anything else")
+# Words that mark text as machine-written when used figuratively. List from blader/humanizer (MIT, Siqi Chen; see
+# licenses/humanizer-MIT.txt); technical uses ("a robust test", "a key file") are fine, so this only steers the prompt.
+AI_VOCABULARY = ("delve", "tapestry", "testament", "pivotal", "meticulous", "showcase", "underscore", "garner",
+                 "interplay", "intricate", "vibrant", "bolstered", "enduring", "landscape", "deep dive")
+HUMANIZER_RULE = ("Write like a person: don't use the words " + ", ".join(f"\"{w}\"" for w in AI_VOCABULARY) + "; "
+                  "no rule-of-three lists, no \"not just X, but Y\", and no more than one dash per reply.")
 ANTI_SLOP_RULE = ("Never use filler: no \"" + "\", no \"".join(BANNED_PHRASES[:9]) + "…\", no \"Feel free to…\", "
                   "no \"Is there anything else…\". No restating the question, no summary of what you just said. "
-                  "Start with the answer; stop when it is said.")
+                  "Start with the answer; stop when it is said. " + HUMANIZER_RULE)
 _SLOP_SENTENCE = re.compile(
     r"(?:great|good|excellent) question|certainly|absolutely|of course|sure thing|"
     r"i(?:'d| would) be (?:happy|glad) to(?: help)?(?: (?:you )?with (?:that|this))?|i hope (?:this|that) helps|"

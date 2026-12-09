@@ -37,9 +37,12 @@ class CreativePageTests(unittest.TestCase):
                 page.route("**/vendor/models/**", lambda route: route.abort())
                 page.goto(url)
                 self.assertEqual(errors, [])  # a module that fails to load says so before the load event
-                page.wait_for_function("window.creative && document.getElementById('camera').videoWidth > 0")
+                # Polled on a timer, not on animation frames: a software-drawn first frame can starve rAF polling on a
+                # busy Windows runner long enough to time out while the camera is already up.
+                slow_start = {"polling": 500, "timeout": 180000}
+                page.wait_for_function("window.creative && document.getElementById('camera').videoWidth > 0", **slow_start)
                 self.assertTrue(page.locator("#camera-error").is_hidden())
-                page.wait_for_function("window.creative.trackingError !== null")
+                page.wait_for_function("window.creative.trackingError !== null", **slow_start)
                 before = page.evaluate("window.creative.objects.length")
                 server.send({"action": "add", "shape": "cube"})
                 page.wait_for_function(f"window.creative.objects.length > {before}")
