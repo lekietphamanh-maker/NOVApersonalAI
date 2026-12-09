@@ -1,0 +1,4 @@
+{
+  "ignoreRules": ["tracked-caps-label", "glow-shadow", "status-dot", "glass-everywhere", "decorative-pulse", "animate-layout", "hover-scale", "template-punctuation", "welcome-back"],
+  "ignorePaths": ["ui/vendor", "creative/vendor", "ui/circuit/vendor", "ui/workplace.css", "ui/workplace.js"]
+}
