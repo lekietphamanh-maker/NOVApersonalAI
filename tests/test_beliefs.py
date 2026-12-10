@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import sys
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,7 +38,7 @@ class BeliefTests(unittest.TestCase):
         self.memory = Memory(self.path)
 
     def facts_table(self) -> list[tuple]:
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection, connection:
             return connection.execute("SELECT fact, support, against, retired_at IS NOT NULL FROM facts ORDER BY id").fetchall()
 
     def test_saying_it_again_is_support_and_forget_retires_without_deleting(self) -> None:
@@ -73,7 +74,7 @@ class BeliefTests(unittest.TestCase):
     def test_the_least_confident_facts_lose_their_prompt_slot_first(self) -> None:
         for number in range(4):
             self.memory.add_fact(f"Fact {number}")
-        with sqlite3.connect(self.path) as connection:  # fact 0 was last said three years ago
+        with closing(sqlite3.connect(self.path)) as connection, connection:  # fact 0 was last said three years ago
             connection.execute("UPDATE facts SET supported_at = '2023-01-01 00:00:00' WHERE fact = 'Fact 0'")
         self.memory.add_fact("Fact 3")
         self.assertEqual([item["fact"] for item in self.memory.list_facts(limit=3)], ["Fact 1", "Fact 2", "Fact 3"])
@@ -81,7 +82,7 @@ class BeliefTests(unittest.TestCase):
 
     def test_memory_from_before_beliefs_is_migrated_once_and_kept(self) -> None:
         old = Path(self.folder.name) / "old.sqlite3"
-        with sqlite3.connect(old) as connection:
+        with closing(sqlite3.connect(old)) as connection, connection:
             connection.execute("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, fact TEXT NOT NULL, "
                                "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
             connection.execute("INSERT INTO facts(fact) VALUES ('Studies at UNCW')")

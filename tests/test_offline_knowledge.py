@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -155,7 +156,7 @@ class NotesTests(unittest.TestCase):
         index.refresh(vault)
         self.assertNotIn("Codes.md", index.search("locker XK-4471"))  # the keyword index forgot it too
 
-        with sqlite3.connect(database) as db:  # an index made before keywords existed
+        with closing(sqlite3.connect(database)) as db, db:  # an index made before keywords existed
             db.execute("DROP TABLE passage_words")
         reopened = notes_search.NotesIndex(database, broken)
         self.assertIn("## Wifi.md (matched by words)", reopened.search("router"))

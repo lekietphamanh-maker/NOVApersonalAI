@@ -12,6 +12,20 @@ from tests.bench_browser import GL_ARGS
 from tests.test_web_tasks import _browser_available
 
 CAMERA_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+# The page's first frames are drawn in software: on a busy Windows runner they can starve animation-frame polling, so
+# every wait for the page to boot polls on a timer, with the same allowance as the camera start below.
+BOOT = {"polling": 500, "timeout": 180000}
+
+
+def wait_for_boot(page, condition: str, errors: list[str]) -> None:  # noqa: ANN001
+    """Wait for the page to boot; if it doesn't, say what it reported instead of only "timeout"."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    try:
+        page.wait_for_function(condition, **BOOT)
+    except PlaywrightTimeout:
+        state = page.evaluate("({ready: document.readyState, creative: Boolean(window.creative)})")
+        raise AssertionError(f"the page didn't boot ({condition}): {state}, page errors: {errors}") from None
 
 
 @unittest.skipUnless(_browser_available(), "needs Playwright and Edge (Windows) or a Chromium")
@@ -80,7 +94,7 @@ class CreativePageTests(unittest.TestCase):
                 page.set_default_timeout(60000)
                 page.route("**/vendor/models/**", lambda route: route.abort())
                 page.goto(url + "#holo=1")
-                page.wait_for_function("window.creative && window.creative.holoAr")
+                wait_for_boot(page, "window.creative && window.creative.holoAr", errors)
                 self.assertEqual(page.evaluate("[window.creative.holoAr.anchor, window.creative.holoAr.occlusion]"), ["palm", True])
                 self.assertTrue(page.locator("#holo-tip").is_visible())
                 self.assertEqual(page.text_content("#anchor"), "Anchor: Palm")
@@ -117,7 +131,7 @@ class CreativePageTests(unittest.TestCase):
                 page.set_default_timeout(60000)
                 page.route("**/vendor/models/**", lambda route: route.abort())
                 page.goto(url)
-                page.wait_for_function("window.creative && window.creative.objects.length === 1")
+                wait_for_boot(page, "window.creative && window.creative.objects.length === 1", errors)
                 pen = lambda: page.evaluate("window.creative.pen")  # noqa: E731
 
                 def draw(points: list[tuple[float, float]]) -> None:
@@ -181,7 +195,7 @@ class CreativePageTests(unittest.TestCase):
                 page.set_default_timeout(60000)
                 page.route("**/vendor/models/**", lambda route: route.abort())
                 page.goto(url)
-                page.wait_for_function("window.creative && window.creative.objects.length === 1")
+                wait_for_boot(page, "window.creative && window.creative.objects.length === 1", errors)
                 state = lambda: page.evaluate("window.creative.holoTools.state")  # noqa: E731
                 where = lambda: page.evaluate("""(() => { const o = window.creative.objects[0].position;
                     return [o.x, o.y, o.z]; })()""")  # noqa: E731
