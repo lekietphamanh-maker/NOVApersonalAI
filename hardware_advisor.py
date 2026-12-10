@@ -282,8 +282,38 @@ def graphics_memory_gib(profile: HardwareProfile) -> float:
     return max((float(gpu.get("reported_vram_gib") or 0) for gpu in profile.gpus), default=0.0)
 
 
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
+
+
+def community_speed(profile: HardwareProfile, model: str) -> tuple[float, int, str] | None:
+    """(tokens/s, runs, chip) that llmfit's community measured for this model on this PC's graphics chip, if anyone
+    has: the longest matching chip name wins, so an M1 Max never reads an M1's numbers. None when nobody has."""
+    from llmfit_speeds import SPEEDS
+    for gpu in profile.gpus:
+        name = str(gpu.get("name", ""))
+        chip = max((key for key in SPEEDS if _slug(name).startswith(key) and model in SPEEDS[key]), key=len, default=None)
+        if chip:
+            speed, runs = SPEEDS[chip][model]
+            return float(speed), int(runs), name
+    return None
+
+
+def _with_community_speed(reason: str, profile: HardwareProfile, model: str) -> str:
+    measured = community_speed(profile, model)
+    if measured is None:
+        return reason
+    speed, runs, chip = measured
+    return f"{reason}; llmfit's community measured about {speed:g} tokens a second on {chip} ({runs} run{'s' if runs != 1 else ''})"
+
+
 def recommend_model(profile: HardwareProfile) -> tuple[str, float, str]:
     """The biggest Qwen3 that runs smoothly here: on the graphics card if it fits, else on the CPU."""
+    name, size_gb, reason = _recommend_by_memory(profile)
+    return name, size_gb, _with_community_speed(reason, profile, name)
+
+
+def _recommend_by_memory(profile: HardwareProfile) -> tuple[str, float, str]:
     ram = profile.total_ram_gib or 8.0
     vram = graphics_memory_gib(profile)
     for name, size_gb, gpu_gib, cpu_ram_gib in DESKTOP_MODELS:

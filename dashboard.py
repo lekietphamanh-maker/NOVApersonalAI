@@ -50,6 +50,7 @@ from guards.redact import redact
 from nova_log import LOG
 import analytics
 import doctor
+import fact_suggestions
 import telemetry
 import nova_log
 from guards.approvals import ApprovalQueue
@@ -166,6 +167,7 @@ NEVER_ASK = SCREEN_STEP_TOOLS | {"web_search", "add_task", "library", "set_locat
                                  "web", "send_file", "add_event", "reverse_engineer"}
 ASK_REMIND_SECONDS, ASK_GIVE_UP_SECONDS = 25, 90  # a question nobody answers is asked again, then counts as no
 POPUP_GIVE_UP_SECONDS = 300  # a pop-up nobody answers counts as no too, later: the owner may be reading it
+DOCTOR_AT_START_MS = 20_000  # the quiet doctor run at start: Ollama, the HUD and the phone server are up by then
 MODIFIER_KEYS = (0x10, 0x11, 0x12)  # Shift, Ctrl, Alt
 # What the owner's own gestures can do (SETTINGS → Gestures).
 GESTURE_ACTIONS = {"volume_up": "Volume up", "volume_down": "Volume down", "mute": "Mute", "play_pause": "Play / pause",
@@ -308,6 +310,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.lock = threading.RLock()
         self.settings = _load_settings()
         self.first_run_notice = _always_on_defaults(self.settings, self._save_setting)
+        self.last_said = ""
         self.memory = Memory()
         self.agent = Agent(model=MODEL or ("qwen2.5:7b" if USB else "qwen3:8b"), memory=self.memory)
         self.agent_lock = threading.Lock()  # the HUD and the phone take turns with the agent
@@ -519,6 +522,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             "system": _system_snapshot(self.hardware),
             "tasks": [],
             "facts": [],
+            "fact_suggestions": self.memory.suggested_facts(),
             "timers": [],
             "reminders": [],
             "walkthrough": None,
@@ -554,6 +558,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                          "screen_apps": list(self.settings.get("screen_apps") or []),
                          "keep_running": self.settings.get("keep_running", True),
                          "mini_orb": self.settings.get("mini_orb", True),
+                         "fact_suggestions": bool(self.settings.get("fact_suggestions")),
                          "soul": self.settings.get("soul", agent_module.DEFAULT_SOUL),
                          "node_path": self.settings.get("node_path", ""), "footprint": self._footprint_ids(),
                          "analytics": self._analytics_state(),
@@ -611,6 +616,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.root.after(45_000, lambda: self._act_discover_refresh({}))  # cached for 12 hours: cheap after the first
         self.root.after(20_000, self._news_tick)  # the news desk's daily run (06:00, or the first minute after)
         self.root.after(30_000, self._skills_tick)  # skills on a schedule (a PC that was off catches up the same day)
+        self.root.after(DOCTOR_AT_START_MS, self._doctor_at_start)  # after Ollama and the servers had time to come up
         self.root.after(5_000, self._reminders_tick)  # reminders, also the ones missed while the PC was off
         if open_window and not USB:
             self.root.after(setup_actions.FIRST_RUN_DELAY_MS, self._setup_first_run)
@@ -855,7 +861,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
     ACTIONS = {"locate_photo", "footprint_state", "footprint_ids", "footprint_self", "footprint_person", "footprint_case", "footprint_delete", "bughunter_state", "bughunter_install", "bughunter_remove", "bughunter_hackerone", "obsidian_state", "obsidian_install", "obsidian_remove", "galaxy_theme", "galaxy_open_note", "satellite_state", "satellite_pack", "god_flights", "god_satellites", "satellite_find", "send", "stop", "speak", "mic", "gestures", "phone", "phone_pairing", "phone_new_code", "assist", "autopilot", "gmail",
                "creative", "notes_save", "notes_load", "notes_new", "notes_delete", "map_expand", "read_screen", "audio_devices", "audio_save", "test_mic", "test_speaker",
                "test_voice", "install_whisper", "whisper_save", "install_vietnamese_voice", "location_city", "location_device", "location_forget", "open_photos", "second_brain", "second_brain_settings", "second_brain_now", "second_brain_ingest", "open_vault", "pc_sync", "wiki_here", "claude", "claude_settings", "telegram", "telegram_token", "telegram_token_forget", "telegram_unpair", "telegram_relay", "update_check", "update_auto", "update_install", "update_rollback", "discover_refresh", "discover_add", "discover_skip", "discover_settings", "discover_install_skill", "discover_drop_skill", "reverse_toggle", "free_cloud_settings", "free_cloud_signin", "brain_choose", "privacy", "downloads", "hotkey", "media", "tv_allow", "tv_show", "tv_clear", "tv_forget", "screens_info", "holokeys_settings", "approve", "set_model", "pull_model", "pull_vision", "settings", "brief", "brief_refresh",
-               "open_url", "cancel_timer", "forget_fact",
+               "open_url", "cancel_timer", "forget_fact", "fact_suggestion",
                "setup_everything", "setup_stop", "workplace_sync", "immersive","workplace_save", "workplace_list", "workplace_load",
                "workplace_delete", "workplace_file", "build_sync", "build_save", "build_list", "build_load", "build_delete", "build_anatomy", "trading", "network", "advance", "advance_widgets", "advance_board", "advance_apps", "app_open", "app_stop", "app_page", "app_add", "app_remove",
                "walkthrough_next", "walkthrough_stop", "heart", "library", "library_topic", "library_save",
@@ -888,7 +894,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         threading.Thread(target=self._run_doctor, name="NovaDoctor", daemon=True).start()  # Ollama may be slow
         return {"ok": True}
 
-    def _run_doctor(self) -> None:
+    def _doctor_at_start(self) -> None:
+        threading.Thread(target=self._run_doctor, kwargs={"at_start": True}, name="NovaDoctor", daemon=True).start()
+
+    def _run_doctor(self, at_start: bool = False) -> None:
         findings = doctor.run(doctor.standard_probes(
             self.agent.base_url, self.agent.model, _data_dir(), VERSION, self._doctor_ports(),
             camera_in_use=bool(self.gestures.running), online=self._doctor_online))
@@ -898,6 +907,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                              "lines": [{"state": finding.state, "text": finding.line()} for finding in findings]})
         self.analytics.capture("doctor_run", {"failed": sum(finding.state == doctor.FAIL for finding in findings),
                                               "warned": sum(finding.state == doctor.WARN for finding in findings)})
+        notice = doctor.startup_notice(findings) if at_start else None
+        if notice:
+            self.events.put(("toast", (notice, "warn", {"name": "doctor", "label": "Check again", "args": {}})))
 
     # ---------- analytics: the owner's own PostHog project, off by default ----------
 
@@ -1782,6 +1794,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         if isinstance(args.get("owner_name"), str):
             changes["owner_name"] = " ".join(args["owner_name"].split())[:40]
             self.agent.owner_name = changes["owner_name"]
+        if isinstance(args.get("fact_suggestions"), bool):
+            changes["fact_suggestions"] = args["fact_suggestions"]
         if isinstance(args.get("neural_voice"), bool):
             changes["neural_voice"] = args["neural_voice"]
         if isinstance(args.get("soul"), str):
@@ -2573,8 +2587,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         add(id="bughunter", name="BugHunter skills", why="Bug-hunting skills for Nova's Claude Code (web-app set). The "
             "full arsenal is in Advance mode.", size="about 9 MB", optional=True,
             done=self._bughunter_state()["installed"] or None, action={"name": "bughunter_install", "args": {}})
-        add(id="obsidian_skills", name="Second-brain skills (claude-obsidian)", why="Upgrades the second brain: ingest, "
-            "query, lint dead links, local search, research and canvases, for Nova's Claude Code.", size="about 9 MB",
+        add(id="obsidian_skills", name="Second-brain skills (claude-obsidian + obsidian-skills)", why="Upgrades the "
+            "second brain: ingest, query, lint dead links, local search, research and canvases, and writing Obsidian "
+            "Markdown, properties, Bases and Canvas correctly, for Nova's Claude Code.", size="about 10 MB",
             optional=True, done=self._obsidian_state()["installed"] or None, action={"name": "obsidian_install", "args": {}})
         return items
 
@@ -3283,6 +3298,30 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
     def _act_cancel_timer(self, args: dict[str, Any]) -> None:
         self.timers.cancel_id(int(args.get("id") or 0))
 
+    def _suggest_facts(self, said: str) -> None:
+        """Off the answer's path: what the owner just said, read by the local model for facts worth keeping."""
+        memory = self.memory
+        known = [item["fact"] for item in memory.list_facts(limit=1000)]
+        added = [memory.suggest_fact(fact) for fact in fact_suggestions.suggest(said, self.agent.ask_local, known)]
+        if any(added):
+            self.events.put(("fact_suggestions", None))
+
+    def _act_fact_suggestion(self, args: dict[str, Any]) -> dict[str, Any]:
+        """The owner's answer to one suggestion: keep saves it as a fact, anything else dismisses it for good."""
+        try:
+            suggestion_id = int(args.get("id"))
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "Which suggestion?"}
+        memory = self.memory
+        if args.get("keep") is True:
+            if memory.approve_suggestion(suggestion_id) is None:
+                return {"ok": False, "error": "That suggestion is gone."}
+            self._refresh_tasks()
+        else:
+            memory.dismiss_suggestion(suggestion_id)
+        self._update(fact_suggestions=memory.suggested_facts())
+        return {"ok": True}
+
     def _act_forget_fact(self, args: dict[str, Any]) -> None:
         self.memory.delete_fact(int(args.get("id") or 0))
         self._refresh_tasks()
@@ -3488,6 +3527,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
 
     def _chat_worker(self, prompt: str) -> None:
         self.turn_cancel.clear()
+        self.last_said = prompt  # the owner's own words: the only text fact suggestions read
         self.voice.unmute()
         self.takeover_warned = False
         screen = None
@@ -4558,6 +4598,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._update(busy=False, latency_ms=latency, reminders=self._reminders_state())
             self._log_request(latency)
             self._refresh_tasks()
+            if self.settings.get("fact_suggestions"):
+                threading.Thread(target=self._suggest_facts, args=(self.last_said,), name="NovaFactSuggestions",
+                                 daemon=True).start()
             self._set_idle_voice()
             threading.Thread(target=self._status_worker, daemon=True).start()
             if self.state["switches"]["speak"] and not streamed:
@@ -4777,6 +4820,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._apply_claude()
         elif event_type == "toast":
             self._toast(*payload)
+        elif event_type == "fact_suggestions":
+            self._update(fact_suggestions=self.memory.suggested_facts())
         elif event_type == "brief":
             self._update(brief=payload, brief_loading=False)
             if payload["errors"]:

@@ -1,5 +1,5 @@
-"""claude-obsidian wired into Nova: the owner installs the pack (MIT) and Nova copies its skills into Claude Code's
-skills folder, upgrading the second brain. A mixin for AlfredApp; the work is in obsidian_skills.py / skill_pack.py."""
+"""claude-obsidian and obsidian-skills wired into Nova: the owner installs the packs (both MIT) and Nova copies their
+skills into Claude Code's skills folder, upgrading the second brain. A mixin for AlfredApp; the work is in obsidian_skills.py / skill_pack.py."""
 from __future__ import annotations
 
 import threading
@@ -22,11 +22,12 @@ class ObsidianActions:
         return {"ok": True, **self._obsidian_state()}
 
     def _act_obsidian_install(self, _args: dict[str, Any]) -> dict[str, Any] | None:
-        """Download claude-obsidian (MIT) and install its skills into Nova's Claude Code. Runs on a thread."""
+        """Download claude-obsidian and obsidian-skills (MIT) and install their skills into Nova's Claude Code.
+        Runs on a thread."""
         def work() -> None:
             try:
                 obsidian_skills.install(self._obsidian_root(), self._skills_home())
-                self._toast("claude-obsidian skills are installed for Nova's Claude Code.", "ok")
+                self._toast("claude-obsidian and obsidian-skills are installed for Nova's Claude Code.", "ok")
             except Exception as exc:
                 self._toast(f"claude-obsidian: {exc}", "warn")
             self._update(obsidian=self._obsidian_state())

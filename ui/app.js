@@ -601,6 +601,7 @@ function renderSettingsFields() {
   const settings = state.settings || {};
   $("#keep-running").checked = settings.keep_running !== false;
   $("#mini-orb").checked = settings.mini_orb !== false;
+  $("#fact-suggestions").checked = Boolean(settings.fact_suggestions);
   $("#neural-voice").checked = Boolean(settings.neural_voice);
   if (document.activeElement?.id !== "owner-name") $("#owner-name").value = settings.owner_name || "";
   renderFootprintIds(settings.footprint || {});
@@ -611,7 +612,7 @@ function renderSettingsFields() {
 const RENDER_SECTIONS = [renderAnalytics, renderSwitches, renderModel, renderRoomStage, renderAnswering, renderTelegram, renderUpdate,
   renderCapabilities, renderDiscover, renderClaude, renderEdge0, renderFreeCloud, renderAccent, renderAdvance, refreshOrbits,
   renderCore, renderTasks, renderSkills, renderReminders, renderBrief, renderConnections, renderGoogleMcp, renderKnowledge,
-  renderTuning, renderApproval, renderReadouts, renderTimers, renderSteps, renderFacts, renderNotes, renderGestures,
+  renderTuning, renderApproval, renderReadouts, renderTimers, renderSteps, renderFacts, renderFactSuggestions, renderNotes, renderGestures,
   renderDownloads, renderNewsDesk, renderDoctor, renderSettingsFields];
 const brokenSections = new Set();
 
@@ -670,7 +671,9 @@ function renderReadouts() {
   $("#brain-toggle").textContent = secondBrain.on ? "Turn off" : "Turn on";
   $("#brain-now").hidden = !secondBrain.running;
   $("#brain-ingest").hidden = !secondBrain.on;
-  $("#brain-skills").textContent = (state.obsidian || {}).installed ? `Skills on (v${state.obsidian.version || "?"})` : "Upgrade skills";
+  const obsidian = state.obsidian || {};
+  $("#brain-skills").textContent = !obsidian.installed ? "Upgrade skills"
+    : obsidian.format_skills ? `Skills on (v${obsidian.version || "?"})` : "Add format skills";
   $("#brain-info").textContent = secondBrain.on
     ? `${secondBrain.running ? `On: ${secondBrain.status}` : "Paused"}. ${secondBrain.notes_today} summaries today, ${secondBrain.gathered} things gathered since the last one. Sources go to ${secondBrain.vault}\\raw, topic pages to wiki (drop your own articles and PDFs in raw, then Ingest).`
       + (secondBrain.videos && !secondBrain.videos_ready ? " Install Whisper (Voice & audio) to also write down what videos say." : "")
@@ -742,12 +745,35 @@ function renderFacts() {
   list.replaceChildren(...(facts.length ? facts : [{ id: 0, fact: "Nothing yet." }]).map((item) => {
     const row = document.createElement("li");
     row.append(Object.assign(document.createElement("span"), { textContent: item.fact }));
+    if (item.confidence !== undefined) {
+      row.title = `Sure: ${Math.round(item.confidence * 100)}% · said ${item.support}× · against ${item.against}× (fades unless you say it again; never dropped on its own)`;
+    }
     if (item.id) {
       const forget = Object.assign(document.createElement("button"), { textContent: "✕" });
       forget.setAttribute("aria-label", `Forget ${item.fact}`);
       forget.onclick = () => act("forget_fact", { id: item.id });
       row.append(forget);
     }
+    return row;
+  }));
+}
+
+function renderFactSuggestions() {
+  const suggestions = state.fact_suggestions || [];
+  const list = $("#fact-suggestion-list");
+  const signature = JSON.stringify(suggestions);
+  if (list.dataset.signature === signature) return;
+  list.dataset.signature = signature;
+  $("#fact-suggestions-box").hidden = !suggestions.length;
+  list.replaceChildren(...suggestions.map((item) => {
+    const row = document.createElement("li");
+    const keep = Object.assign(document.createElement("button"), { textContent: "Keep" });
+    keep.setAttribute("aria-label", `Remember ${item.fact}`);
+    keep.onclick = () => act("fact_suggestion", { id: item.id, keep: true });
+    const dismiss = Object.assign(document.createElement("button"), { textContent: "✕" });
+    dismiss.setAttribute("aria-label", `Don't remember ${item.fact}`);
+    dismiss.onclick = () => act("fact_suggestion", { id: item.id, keep: false });
+    row.append(Object.assign(document.createElement("span"), { textContent: item.fact }), keep, dismiss);
     return row;
   }));
 }
@@ -2023,6 +2049,7 @@ $("#map-title").addEventListener("input", typedMap);
 $("#map-outline").addEventListener("input", typedMap);
 $("#keep-running").onchange = (event) => act("settings", { keep_running: event.target.checked });
 $("#mini-orb").onchange = (event) => act("settings", { mini_orb: event.target.checked });
+$("#fact-suggestions").onchange = (event) => act("settings", { fact_suggestions: event.target.checked });
 $("#neural-voice").onchange = (event) => act("settings", { neural_voice: event.target.checked });
 $("#owner-name").onchange = (event) => act("settings", { owner_name: event.target.value });
 // Settings → Footprint: the owner's own identifiers for the Max Footprint self-audit (one per line or comma).
@@ -2201,8 +2228,9 @@ $("#brain-ingest").onclick = () => act("second_brain_ingest");
 $("#brain-open").onclick = () => act("open_vault");
 $("#brain-skills").onclick = async () => {
   const skills = (state.obsidian || {});
-  if (skills.installed) { if (await yesNo("Remove the claude-obsidian skills?", "Nova's Claude Code keeps the rest.", "Remove")) act("obsidian_remove"); }
-  else act("obsidian_install");
+  if (skills.installed && skills.format_skills) {
+    if (await yesNo("Remove the second-brain skills?", "claude-obsidian and obsidian-skills come out; Nova's Claude Code keeps the rest.", "Remove")) act("obsidian_remove");
+  } else act("obsidian_install");  // also adds obsidian-skills to an older claude-obsidian install
 };
 $("#brain-vault-save").onclick = () => act("second_brain_settings", { vault: $("#brain-vault").value });
 $("#brain-videos").onchange = (event) => act("second_brain_settings", { videos: event.target.checked });

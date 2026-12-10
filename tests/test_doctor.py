@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -96,6 +97,65 @@ class DoctorTests(unittest.TestCase):
     def test_the_helper_is_windows_only_for_now(self) -> None:
         self.assertEqual(doctor.helper("darwin").state, doctor.WARN)
         self.assertEqual(doctor.helper("win32", lambda _module: False).state, doctor.FAIL)
+
+    def test_the_start_check_names_the_first_failure_and_stays_quiet_on_warnings(self) -> None:
+        fail = doctor.Finding("brain", doctor.FAIL, "Ollama isn't answering")
+        warn = doctor.Finding("disk", doctor.WARN, "8 GB free")
+        self.assertIsNone(doctor.startup_notice([warn, doctor.Finding("mic", doctor.OK, "1 input")]))
+        notice = doctor.startup_notice([warn, fail, doctor.Finding("mic", doctor.FAIL, "no microphone")])
+        self.assertIn("brain: Ollama isn't answering", notice)
+        self.assertIn("(+1 more)", notice)
+
+    def test_every_check_runs_on_this_real_machine_without_crashing(self) -> None:
+        """The run the owner would do by hand, on each CI machine (Windows and macOS): real sound, camera,
+        disk and port probes. A part may fail here (no Ollama, no microphone); a check may never crash."""
+        with tempfile.TemporaryDirectory() as folder:
+            findings = doctor.run(doctor.standard_probes("http://127.0.0.1:9", "", Path(folder), "test",
+                                                         [("HUD", "127.0.0.1", 9, True)]))
+        self.assertEqual([part for part, _ in doctor.standard_probes("", "", Path(), "", [])],
+                         [finding.part for finding in findings])
+        self.assertFalse([finding.line() for finding in findings if "check crashed" in finding.detail])
+        self.assertTrue(doctor.report(findings).endswith("need a look."))
+
+
+def doctor_app(probes: list):  # noqa: ANN201
+    """Just enough of the dashboard to run its doctor: a queue for events, findings from `probes`."""
+    import queue
+    try:
+        import tkinter  # noqa: F401
+    except ImportError:
+        sys.modules["tkinter"] = types.SimpleNamespace(Tk=object, TclError=Exception)
+    import dashboard
+
+    app = types.SimpleNamespace(events=queue.Queue(), agent=types.SimpleNamespace(base_url=OLLAMA, model="m"),
+                                gestures=types.SimpleNamespace(running=False),
+                                analytics=types.SimpleNamespace(capture=lambda *_args: None))
+    app._update = lambda **_changes: None
+    app._doctor_ports = lambda: []
+    app._doctor_online = lambda: doctor.Finding("online", doctor.OK, "off")
+    app._run_doctor = dashboard.AlfredApp._run_doctor.__get__(app)
+    original = doctor.standard_probes
+    doctor.standard_probes = lambda *_args, **_kwargs: probes
+    return app, lambda: setattr(doctor, "standard_probes", original)
+
+
+class DoctorAtStartTests(unittest.TestCase):
+    def test_a_failure_at_start_raises_a_toast_with_check_again(self) -> None:
+        app, restore = doctor_app([("brain", lambda: doctor.Finding("brain", doctor.FAIL, "Ollama isn't answering"))])
+        self.addCleanup(restore)
+        app._run_doctor(at_start=True)
+        kind, (text, tone, action) = app.events.get_nowait()
+        self.assertEqual((kind, tone, action["name"]), ("toast", "warn", "doctor"))
+        self.assertIn("Ollama isn't answering", text)
+
+    def test_all_green_at_start_and_a_run_from_settings_raise_no_toast(self) -> None:
+        app, restore = doctor_app([("brain", lambda: doctor.Finding("brain", doctor.FAIL, "down"))])
+        self.addCleanup(restore)
+        app._run_doctor()  # the owner pressed Doctor: the list in Settings is the answer
+        self.assertTrue(app.events.empty())
+        doctor.standard_probes = lambda *_args, **_kwargs: [("disk", lambda: doctor.Finding("disk", doctor.WARN, "8 GB"))]
+        app._run_doctor(at_start=True)
+        self.assertTrue(app.events.empty())
 
 
 if __name__ == "__main__":

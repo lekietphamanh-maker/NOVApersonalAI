@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
-from hardware_advisor import HardwareProfile, choose_model, pick_best, recommend_model, upgrade_offer
+from hardware_advisor import HardwareProfile, choose_model, community_speed, pick_best, recommend_model, upgrade_offer
+from llmfit_speeds import SPEEDS
 
 
 class HardwareAdvisorTests(unittest.TestCase):
@@ -65,6 +67,40 @@ class DesktopModelChoiceTests(unittest.TestCase):
         choice = choose_model("llama3.2:3b", ["llama3.2:3b"], pc(32, 16))
         self.assertEqual((choice.model, choice.missing), ("llama3.2:3b", False))
 
+
+
+class CommunitySpeedTests(unittest.TestCase):
+    """llmfit's community measurements (llmfit_speeds.py) are quoted only for this exact chip and model."""
+
+    def test_a_measured_chip_and_model_is_quoted_with_its_run_count(self) -> None:
+        mac = HardwareProfile("macOS", "arm64", "Apple M4", 16, 8, [{"name": "Apple M4 GPU (shares the RAM)",
+                              "reported_vram_gib": 10, "unified": True}], "unknown", [])
+        name, _size, reason = recommend_model(mac)
+        speed, runs, chip = community_speed(mac, name)
+        self.assertEqual((name, chip), ("qwen3:8b", "Apple M4 GPU (shares the RAM)"))
+        self.assertGreater(speed, 0)
+        self.assertIn(f"about {speed:g} tokens a second", reason)
+        self.assertIn(f"({runs} run", reason)
+
+    def test_an_unmeasured_chip_gets_no_number(self) -> None:
+        radeon = HardwareProfile("Windows", "AMD64", "CPU", 32, 16, [{"name": "AMD Radeon RX 6600 XT",
+                                 "reported_vram_gib": 8}], "unknown", [])
+        self.assertIsNone(community_speed(radeon, "qwen3:8b"))
+        self.assertNotIn("community", recommend_model(radeon)[2])
+
+    def test_the_longest_matching_chip_name_wins(self) -> None:
+        max_chip = HardwareProfile("macOS", "arm64", "Apple M1 Max", 32, 16, [{"name": "Apple M1 Max GPU",
+                                   "reported_vram_gib": 24}], "unknown", [])
+        with mock.patch.dict(SPEEDS, {"apple-m1": {"x": [10.0, 1]}, "apple-m1-max": {"x": [30.0, 2]}}, clear=True):
+            self.assertEqual(community_speed(max_chip, "x"), (30.0, 2, "Apple M1 Max GPU"))
+
+    def test_the_bundled_data_is_well_formed(self) -> None:
+        self.assertGreater(len(SPEEDS), 10)
+        for chip, models in SPEEDS.items():
+            self.assertRegex(chip, r"^[a-z0-9-]+$")
+            for speed, runs in models.values():
+                self.assertGreater(speed, 0)
+                self.assertGreaterEqual(runs, 1)
 
 
 class PullRetryTests(unittest.TestCase):

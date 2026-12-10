@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -130,6 +131,34 @@ class NotesTests(unittest.TestCase):
         (vault / "wiki" / "Money.md").unlink()
         self.assertEqual(index.refresh(vault)["removed"], 1)
         self.assertEqual(index.count(), 1)
+
+    def test_exact_words_meaning_misses_are_found_and_keywords_work_without_the_model(self) -> None:
+        def embed(texts: list[str]) -> list[list[float]]:
+            return [[1.0, 0.0] if "router" in text.lower() else [0.0, 1.0] for text in texts]
+        vault = Path(tempfile.mkdtemp())
+        (vault / "Wifi.md").write_text("The router admin page.", encoding="utf-8")
+        (vault / "Codes.md").write_text("Locker code XK-4471 at the gym.", encoding="utf-8")
+        database = Path(tempfile.mkdtemp()) / "notes.sqlite3"
+        index = notes_search.NotesIndex(database, embed)
+        index.refresh(vault)
+        found = index.search("router XK-4471")
+        self.assertIn("## Codes.md (matched by words)", found)  # meaning alone ranks it nowhere
+        self.assertIn("## Wifi.md (matched by words and meaning)", found)
+
+        def broken(_texts: list[str]) -> list[list[float]]:
+            raise OSError("Ollama is not running")
+        index.embed = broken
+        self.assertIn("## Codes.md (matched by words)", index.search("locker code"))
+
+        (vault / "Codes.md").unlink()
+        index.embed = embed
+        index.refresh(vault)
+        self.assertNotIn("Codes.md", index.search("locker XK-4471"))  # the keyword index forgot it too
+
+        with sqlite3.connect(database) as db:  # an index made before keywords existed
+            db.execute("DROP TABLE passage_words")
+        reopened = notes_search.NotesIndex(database, broken)
+        self.assertIn("## Wifi.md (matched by words)", reopened.search("router"))
 
     def test_long_notes_are_cut_into_passages(self) -> None:
         pieces = notes_search.passages("\n\n".join(f"Paragraph {number} " + "word " * 100 for number in range(6)))

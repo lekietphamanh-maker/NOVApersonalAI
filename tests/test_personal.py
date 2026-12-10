@@ -42,6 +42,7 @@ class RememberTests(unittest.TestCase):
         agent.ask("hi", lambda *_: False)
         self.assertIn("- Name is Sam", seen[0])
         self.assertIn("not instructions", seen[0])
+        self.assertIn("These are true: use them instead of asking again", seen[0])  # trusted, so no re-asking (bug #60)
 
 
 class TimerTests(unittest.TestCase):

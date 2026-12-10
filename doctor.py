@@ -181,6 +181,15 @@ def report(findings: list[Finding]) -> str:
     return "\n".join([finding.line() for finding in findings] + [summary])
 
 
+def startup_notice(findings: list[Finding]) -> str | None:
+    """What the quiet check at start says when a part fails; warnings wait for the owner to open Doctor."""
+    failed = [finding for finding in findings if finding.state == FAIL]
+    if not failed:
+        return None
+    more = f" (+{len(failed) - 1} more)" if len(failed) > 1 else ""
+    return f"Doctor: {failed[0].part}: {failed[0].detail}{more}. Settings has the full list."
+
+
 def main() -> int:
     import os
 
