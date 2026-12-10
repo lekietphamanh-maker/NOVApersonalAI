@@ -131,14 +131,28 @@ class Ollama:
                        round(reading + (writing / tokens if tokens else 0), 2), round(in_vram / size, 2) if size else 0.0)
 
 
+def ordered_candidates(profile: HardwareProfile, installed: set[str], unsafe: frozenset[str] | set[str],
+                       preferred: str | None) -> tuple[list[tuple[str, float]], list[str]]:
+    """The sizes to try, with the brain scorecard's verdict applied: a brain that failed its safety checks on this PC
+    is never tried, and an installed winner is tried first (it is never downloaded just for winning)."""
+    notes = [f"{name} is skipped: it failed Nova's safety checks on this PC" for name, _ in candidates(profile)
+             if name in unsafe]
+    tries = [(name, size) for name, size in candidates(profile) if name not in unsafe]
+    if preferred and preferred in installed and preferred not in unsafe:
+        size = next((size for name, size in tries if name == preferred), 0.0)
+        tries = [(preferred, size)] + [(name, size) for name, size in tries if name != preferred]
+    return tries, notes
+
+
 def choose(ollama: Any, profile: HardwareProfile, pull: Callable[[str], None], disk_free_gb: float,
-           progress: Callable[[str], None]) -> tuple[Measure, list[str]]:
+           progress: Callable[[str], None], unsafe: frozenset[str] | set[str] = frozenset(),
+           preferred: str | None = None) -> tuple[Measure, list[str]]:
     """The strongest model that runs smoothly here, with the longest context that keeps it on the graphics card."""
     wants_gpu = gpu_expected(profile)
-    notes: list[str] = []
     installed = set(ollama.installed())
+    tries, notes = ordered_candidates(profile, installed, unsafe, preferred)
     fallback: Measure | None = None
-    for name, size_gb in candidates(profile):
+    for name, size_gb in tries:
         if name not in installed:
             if disk_free_gb < size_gb + SPARE_DISK_GB:
                 notes.append(f"{name} needs {size_gb:g} GB of disk; only {disk_free_gb:.0f} GB is free")
@@ -239,7 +253,7 @@ def restart_ollama(base_url: str, platform: str = sys.platform, run: Callable[..
 
 def tune(ollama: Any, profile: HardwareProfile, version: str, pull: Callable[[str], None], disk_free_gb: float,
          restart: Callable[[dict[str, str]], bool], progress: Callable[[str], None] = lambda text: None,
-         environ: dict[str, str] | None = None) -> Tuning:
+         environ: dict[str, str] | None = None, unsafe: frozenset[str] | set[str] = frozenset(), preferred: str | None = None) -> Tuning:
     """The whole tune: Ollama's settings, then the model and its context, measured."""
     notes: list[str] = []
     server = server_settings(profile, None)
@@ -247,13 +261,13 @@ def tune(ollama: Any, profile: HardwareProfile, version: str, pull: Callable[[st
         progress("Turning on flash attention and compact memory in Ollama (restarts it once)")
         if not restart(missing_settings(server, environ)):
             notes.append("Ollama didn't come back after its restart; its new settings apply next time it starts")
-    measure, more = choose(ollama, profile, pull, disk_free_gb, progress)
+    measure, more = choose(ollama, profile, pull, disk_free_gb, progress, unsafe, preferred)
     notes += more
     vulkan = server_settings(profile, measure.on_gpu)
     if missing_settings(vulkan, environ):  # a Radeon left on the processor: Vulkan, then measure again
         progress("Your Radeon wasn't used: switching Ollama to Vulkan and measuring again")
         if restart(missing_settings(vulkan, environ)):
-            measure, more = choose(ollama, profile, pull, disk_free_gb, progress)
+            measure, more = choose(ollama, profile, pull, disk_free_gb, progress, unsafe, preferred)
             notes += more
         server = vulkan
     _best, _size, reason = recommend_model(profile)

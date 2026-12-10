@@ -52,6 +52,7 @@ import analytics
 import doctor
 import fact_suggestions
 import nosa_vault
+import scorecard
 import telemetry
 import nova_log
 from guards.approvals import ApprovalQueue
@@ -3436,7 +3437,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                 auto_tune.Ollama(base), self.hardware or detect_hardware(), VERSION,
                 pull=lambda name: pull_model(base, name, progress), disk_free_gb=free_gb,
                 restart=lambda settings: (auto_tune.apply_settings(settings), auto_tune.restart_ollama(base))[1],
-                progress=progress)
+                progress=progress, unsafe=scorecard.unsafe_models(_data_dir()), preferred=scorecard.winner(_data_dir()))
             self.events.put(("tuned", result.as_dict()))
             return ""
         except Exception as exc:
