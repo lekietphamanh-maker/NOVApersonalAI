@@ -1075,6 +1075,15 @@
       <div class="row wrap"><button class="box" id="doctor-run">Check this PC</button></div>
       <ul class="list doctor" id="doctor-lines" aria-live="polite"></ul>
       <p class="small" id="doctor-summary"></p>
+      <h4>Vault</h4>
+      <p class="muted small">A dated backup of Nova's data folder once a day (14 kept), and a restore drill that proves
+        one comes back whole. Speech models, voices and secrets stay out; they come back by themselves.</p>
+      <div class="row"><input id="backup-folder" class="field" maxlength="400" autocomplete="off" spellcheck="false" aria-label="Vault folder"
+          placeholder="Vault folder (empty: inside Nova's data folder)">
+        <button class="box" id="backup-folder-save">Save</button></div>
+      <div class="row wrap"><button class="box" id="backup-now">Back up now</button>
+        <button class="box" id="backup-drill">Restore drill</button></div>
+      <p class="small" id="backup-info" aria-live="polite"></p>
       <h4>Usage analytics</h4>
       <p class="muted small">Off unless you turn it on. Sends to your own PostHog project only: app start (version, OS),
         each answer's brain kind, time, tokens and cost, and Doctor counts. Never what you say, Nova's answers, names,

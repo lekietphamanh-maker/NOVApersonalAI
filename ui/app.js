@@ -588,6 +588,11 @@ function renderDoctor() {
   $("#doctor-lines").replaceChildren(...(doctor.lines || []).map((line) =>
     Object.assign(document.createElement("li"), { className: line.state, textContent: line.text })));
   $("#doctor-summary").textContent = doctor.summary || "";
+  const backups = state.backups || {};
+  $("#backup-now").disabled = $("#backup-drill").disabled = Boolean(backups.running);
+  if (document.activeElement !== $("#backup-folder")) $("#backup-folder").value = backups.folder || "";
+  const last = backups.last ? `Last backup ${backups.last}, ${backups.count} kept.` : "No backup yet.";
+  $("#backup-info").textContent = [backups.status, last].filter(Boolean).join(" ");
 }
 
 function renderAnalytics() {
@@ -2104,6 +2109,9 @@ addEventListener("keyup", (event) => {
 $("#skills-suggest").onclick = () => act("skills_suggest");
 $("#outputs-open").onclick = () => act("open_outputs");
 $("#doctor-run").onclick = () => act("doctor");
+$("#backup-now").onclick = () => act("backups", { job: "backup" });
+$("#backup-drill").onclick = () => act("backups", { job: "drill" });
+$("#backup-folder-save").onclick = () => act("backups", { job: "folder", folder: $("#backup-folder").value });
 $("#analytics-on").onchange = async (event) => {
   const answer = await act("analytics", { enabled: event.target.checked, host: $("#analytics-host").value,
     key: $("#analytics-key").value });

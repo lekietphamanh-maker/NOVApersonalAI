@@ -133,6 +133,7 @@ def doctor_app(probes: list):  # noqa: ANN201
     app._update = lambda **_changes: None
     app._doctor_ports = lambda: []
     app._doctor_online = lambda: doctor.Finding("online", doctor.OK, "off")
+    app._backup_folder = lambda: Path(tempfile.gettempdir()) / "no-vault-here"
     app._run_doctor = dashboard.AlfredApp._run_doctor.__get__(app)
     original = doctor.standard_probes
     doctor.standard_probes = lambda *_args, **_kwargs: probes

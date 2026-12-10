@@ -48,14 +48,16 @@ def find() -> str | None:
 
 
 def run(task: str, folder: Path, command: str, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-        building: bool = False) -> str:
-    """Claude Code's answer, or RuntimeError with what went wrong. building: it may write in `folder` (and use git)."""
+        building: bool = False, instructions: str | None = None, tools: str | None = None) -> str:
+    """Claude Code's answer, or RuntimeError with what went wrong. building: it may write in `folder` (and use git).
+    instructions / tools: another job's opening words and read-only tool list (NOSA's Reviewer)."""
     flags = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
     on_the_plan = {name: value for name, value in os.environ.items() if name not in API_KEY_VARIABLES}
     try:
-        mode = ["--allowedTools", BUILD_TOOLS, "--permission-mode", "acceptEdits"] if building else ["--allowedTools", ALLOWED_TOOLS]
-        result = runner([command, "-p", "--output-format", "text", *mode],
-                        input=(BUILD_INSTRUCTIONS if building else INSTRUCTIONS) + task, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        mode = (["--allowedTools", BUILD_TOOLS, "--permission-mode", "acceptEdits"] if building
+                else ["--allowedTools", tools or ALLOWED_TOOLS])
+        opening = instructions if instructions is not None else BUILD_INSTRUCTIONS if building else INSTRUCTIONS
+        result = runner([command, "-p", "--output-format", "text", *mode], input=opening + task, capture_output=True, text=True, encoding="utf-8", errors="replace",
                         cwd=str(folder), env=on_the_plan, timeout=TIMEOUT_SECONDS, **flags)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("Claude Code took more than 30 minutes") from exc

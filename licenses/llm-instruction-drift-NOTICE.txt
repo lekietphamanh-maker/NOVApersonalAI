@@ -1,0 +1,3 @@
+llm-instruction-drift (https://github.com/Ramazanm1nd3R/llm-instruction-drift) has no license file.
+Nova's nosa_drift.py follows its method (a system-prompt rule, a compliant history, compliance scored by depth),
+its seven rules and their checks. The code in Nova is its own. Credit to Ramazanm1nd3R and the project team.

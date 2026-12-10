@@ -25,7 +25,7 @@ import time
 import tkinter as tk
 import uuid
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -51,6 +51,7 @@ from nova_log import LOG
 import analytics
 import doctor
 import fact_suggestions
+import nosa_vault
 import telemetry
 import nova_log
 from guards.approvals import ApprovalQueue
@@ -167,6 +168,8 @@ NEVER_ASK = SCREEN_STEP_TOOLS | {"web_search", "add_task", "library", "set_locat
                                  "web", "send_file", "add_event", "reverse_engineer"}
 ASK_REMIND_SECONDS, ASK_GIVE_UP_SECONDS = 25, 90  # a question nobody answers is asked again, then counts as no
 POPUP_GIVE_UP_SECONDS = 300  # a pop-up nobody answers counts as no too, later: the owner may be reading it
+VAULT_CHECK_MS = 10 * 60 * 1000  # the Vault looks every 10 minutes whether a day has passed since the last backup
+VAULT_BACKUP_EVERY = timedelta(days=1)
 DOCTOR_AT_START_MS = 20_000  # the quiet doctor run at start: Ollama, the HUD and the phone server are up by then
 MODIFIER_KEYS = (0x10, 0x11, 0x12)  # Shift, Ctrl, Alt
 # What the owner's own gestures can do (SETTINGS → Gestures).
@@ -540,6 +543,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             "free_cloud": {"on": False, "model": FREE_CLOUD_DEFAULT, "status": "", "usb": USB},
             "telegram": {"on": False, "token": False, "owner": "", "bot": "", "code": "", "status": "", "usb": USB},
             "answering": self._answering_state(),
+            "backups": self._backups_state(),
             "brain": {"label": "", "why": ""},
             "gestures": self._gestures_state(),
             "news": {"on": bool(self.settings.get("news_on")), "running": False, "status": "", "key": False, "last": None,
@@ -616,6 +620,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.root.after(45_000, lambda: self._act_discover_refresh({}))  # cached for 12 hours: cheap after the first
         self.root.after(20_000, self._news_tick)  # the news desk's daily run (06:00, or the first minute after)
         self.root.after(30_000, self._skills_tick)  # skills on a schedule (a PC that was off catches up the same day)
+        self.root.after(VAULT_CHECK_MS, self._backups_tick)  # a nightly-style backup, caught up after the PC was off
         self.root.after(DOCTOR_AT_START_MS, self._doctor_at_start)  # after Ollama and the servers had time to come up
         self.root.after(5_000, self._reminders_tick)  # reminders, also the ones missed while the PC was off
         if open_window and not USB:
@@ -866,7 +871,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                "workplace_delete", "workplace_file", "build_sync", "build_save", "build_list", "build_load", "build_delete", "build_anatomy", "trading", "network", "advance", "advance_widgets", "advance_board", "advance_apps", "app_open", "app_stop", "app_page", "app_add", "app_remove",
                "walkthrough_next", "walkthrough_stop", "heart", "library", "library_topic", "library_save",
                "library_delete", "library_open", "library_view", "gesture_add", "gesture_delete", "news", "news_run",
-               "news_key", "news_key_forget", "news_search", "pc_stats", "doctor", "analytics", "model_load", "model_unload",
+               "news_key", "news_key_forget", "news_search", "pc_stats", "doctor", "backups", "analytics", "model_load", "model_unload",
                "version_create", "version_delete", "model_compare", "skill_run", "skills_suggest", "open_outputs", "reminder_cancel",
                "world", "claude_connectors", "google_mcp", "node_path", "route",
                "knowledge_catalog", "knowledge_download", "knowledge_remove", "notes_index", "keep_city",
@@ -900,7 +905,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
     def _run_doctor(self, at_start: bool = False) -> None:
         findings = doctor.run(doctor.standard_probes(
             self.agent.base_url, self.agent.model, _data_dir(), VERSION, self._doctor_ports(),
-            camera_in_use=bool(self.gestures.running), online=self._doctor_online))
+            camera_in_use=bool(self.gestures.running), online=self._doctor_online,
+            vault_folder=self._backup_folder()))
         report = doctor.report(findings)
         LOG.info("doctor\n%s", report)
         self._update(doctor={"running": False, "summary": report.splitlines()[-1],
@@ -910,6 +916,58 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         notice = doctor.startup_notice(findings) if at_start else None
         if notice:
             self.events.put(("toast", (notice, "warn", {"name": "doctor", "label": "Check again", "args": {}})))
+
+    # ---------- NOSA Vault: dated backups of the data folder and the restore drill ----------
+
+    def _backup_folder(self) -> Path:
+        return Path(self.settings.get("backup_folder") or _data_dir() / "vault")
+
+    def _backups_state(self, status: str = "", running: bool = False) -> dict[str, Any]:
+        found = nosa_vault.backups(self._backup_folder())
+        last = datetime.strptime(found[0].stem.removeprefix(nosa_vault.NAME_PREFIX), "%Y%m%d-%H%M%S") if found else None
+        return {"folder": str(self._backup_folder()), "count": len(found), "running": running, "status": status,
+                "last": last.strftime("%Y-%m-%d %H:%M") if last else ""}
+
+    def _act_backups(self, args: dict[str, Any]) -> dict[str, Any] | None:
+        job = args.get("job")
+        if job == "folder":
+            folder = str(args.get("folder") or "").strip()
+            if folder and not Path(folder).is_absolute():
+                return {"ok": False, "error": "Give the Vault a full folder path, like D:\\NovaVault or \\\\laptop\\nova-vault."}
+            self._save_setting("backup_folder", folder)
+            self._update(backups=self._backups_state())
+            return None
+        if job not in ("backup", "drill"):
+            return {"ok": False, "error": "unknown Vault job"}
+        if self.state["backups"]["running"]:
+            return {"ok": False, "error": "The Vault is already working."}
+        self._start_backup_job(job)
+        return None
+
+    def _start_backup_job(self, job: str) -> None:
+        self._update(backups=self._backups_state("Backing up…" if job == "backup" else "Running the restore drill…", True))
+        repo = Path(__file__).resolve().parent
+
+        def work() -> None:
+            try:
+                if job == "drill":
+                    line = nosa_vault.drill(_data_dir(), self._backup_folder(), repo).line()
+                else:
+                    line = f"Backed up to {nosa_vault.back_up(_data_dir(), self._backup_folder(), repo).name}."
+            except Exception as exc:  # a full disk or a gone network share: reported, never crashes Nova
+                LOG.info("vault %s failed", job, exc_info=True)
+                line = f"The Vault couldn't finish: {exc}"
+            self.events.put(("backups_done", line))
+        threading.Thread(target=work, name="NovaVault", daemon=True).start()
+
+    def _backups_tick(self) -> None:
+        if self.closing:
+            return
+        found = nosa_vault.backups(self._backup_folder())
+        newest = datetime.fromtimestamp(found[0].stat().st_mtime) if found else None
+        if not self.state["backups"]["running"] and (newest is None or datetime.now() - newest >= VAULT_BACKUP_EVERY):
+            self._start_backup_job("backup")
+        self.root.after(VAULT_CHECK_MS, self._backups_tick)
 
     # ---------- analytics: the owner's own PostHog project, off by default ----------
 
@@ -4820,6 +4878,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._apply_claude()
         elif event_type == "toast":
             self._toast(*payload)
+        elif event_type == "backups_done":
+            self._update(backups=self._backups_state(payload))
+            if payload.startswith(("The Vault couldn't", "Restore drill failed")):
+                self._toast(payload, "warn")
         elif event_type == "fact_suggestions":
             self._update(fact_suggestions=self.memory.suggested_facts())
         elif event_type == "brief":

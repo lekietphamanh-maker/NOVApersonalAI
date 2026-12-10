@@ -126,6 +126,22 @@ def disk(folder: Path, usage: Callable[[Path], Any] = shutil.disk_usage) -> Find
     return Finding("disk", OK, f"{free_gb:.0f} GB free")
 
 
+VAULT_WARN_HOURS = 48  # a daily backup that hasn't happened for two days
+
+
+def vault(folder: Path, now: float | None = None) -> Finding:
+    import time
+
+    from nosa_vault import backups
+    found = backups(folder)
+    if not found:
+        return Finding("vault", WARN, "no backup yet: Settings > Vault > Back up now")
+    hours = ((now or time.time()) - found[0].stat().st_mtime) / 3600
+    if hours > VAULT_WARN_HOURS:
+        return Finding("vault", WARN, f"last backup {hours / 24:.0f} days ago: is the Vault's folder reachable?")
+    return Finding("vault", OK, f"last backup {hours:.0f} h ago, {len(found)} kept")
+
+
 Port = tuple[str, str, int, bool]  # name, host, port, Nova is serving it now
 
 
@@ -157,7 +173,7 @@ def versions(nova: str, base_url: str, get: Callable[[str], Any] = _get_json) ->
 
 def standard_probes(base_url: str, model: str, data_dir: Path, nova_version: str,
                     expected_ports: list[Port], camera_in_use: bool = False,
-                    online: Probe | None = None) -> list[tuple[str, Probe]]:
+                    online: Probe | None = None, vault_folder: Path | None = None) -> list[tuple[str, Probe]]:
     probes: list[tuple[str, Probe]] = [
         ("brain", lambda: brain(base_url)),
         ("models", lambda: models(base_url, model)),
@@ -169,6 +185,7 @@ def standard_probes(base_url: str, model: str, data_dir: Path, nova_version: str
         ("camera", lambda: camera(in_use=camera_in_use)),
         ("helper", helper),
         ("disk", lambda: disk(data_dir)),
+        *([("vault", lambda: vault(vault_folder))] if vault_folder is not None else []),
         ("ports", lambda: ports(expected_ports)),
         ("versions", lambda: versions(nova_version, base_url)),
     ]
