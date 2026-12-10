@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from guards.body import body_length
+
 PREFERRED_PORT = 8770
 PING_SECONDS = 2.0
 # Files the HUD borrows from creative/ so the app ships each once: three.js, and the build-model meshes it shares with
@@ -160,10 +162,7 @@ class _Handler(SimpleHTTPRequestHandler):
         """Read the request body (kept up to MAX_ACTION_BYTES) before answering: a connection
         closed with bytes still unread is reset by the OS, and on Windows the client then loses
         the answer (ConnectionAbortedError WinError 10053) instead of reading the 401/403."""
-        try:
-            remaining = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            return b""
+        remaining = body_length(self.headers)
         body = b""
         while remaining > 0:
             chunk = self.rfile.read(min(remaining, 65536))
@@ -243,7 +242,11 @@ class UiServer:
 
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self._httpd.server_address[1]}/#token={self.token}"
+        return f"http://127.0.0.1:{self.port}/#token={self.token}"
+
+    @property
+    def port(self) -> int:
+        return self._httpd.server_address[1]
 
     @property
     def clients(self) -> int:

@@ -17,6 +17,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
+from atomic_file import atomic_write
 
 USER_AGENT = "AlfredLocalAssistant/1.0 (personal daily brief)"
 # Headlines from the owner's own pick of news sites (BRIEF panel), found through Google News: one search per site.
@@ -240,7 +241,7 @@ def refresh(interests: list[str], region: str = "US", outlets: list[str] | None 
     brief = build(interests, region, outlets=outlets)
     try:
         _folder().mkdir(parents=True, exist_ok=True)
-        (_folder() / "daily_brief.json").write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
+        atomic_write(_folder() / "daily_brief.json", json.dumps(brief, ensure_ascii=False))
     except OSError:
         pass
     return brief

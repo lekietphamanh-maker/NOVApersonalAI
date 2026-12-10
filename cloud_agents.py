@@ -168,6 +168,7 @@ def _stream_answer(stdout: str | None) -> str:
 class CliBrain:
     """A Cloud brain agent that answers one turn through its command line (no Nova tools)."""
     plan = True          # the agent hands it a whole turn (agent._ask_plan)
+    billing = "plan"  # the subscription the owner already pays: no per-token cost
     sees_screen = False
 
     def __init__(self, item: Agent, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:

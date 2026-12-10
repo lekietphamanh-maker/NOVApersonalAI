@@ -32,6 +32,8 @@ def claude_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class CloudBrain:
+    billing = "api_key"  # the owner's own key pays per token: telemetry prices it
+
     def __init__(self, key: str, model: str = DEFAULT_MODEL, effort: str = DEFAULT_EFFORT, client: Any = None) -> None:
         import anthropic
         self.model = model if model in MODELS else DEFAULT_MODEL

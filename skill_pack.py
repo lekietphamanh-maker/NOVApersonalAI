@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.request import Request, urlopen
+from atomic_file import atomic_write
 
 USER_AGENT = "Nova-Skill-Pack/1.0"
 MAX_ZIP_BYTES = 60_000_000
@@ -109,9 +110,9 @@ def install(pack: Pack, names: list[str], root: Path, skills_home: Path, version
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(skills_source(pack, root) / name, target)
-    (root / pack.manifest).write_text(json.dumps({"skills": names, "version": version,
+    atomic_write(root / pack.manifest, json.dumps({"skills": names, "version": version,
                                                   "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                                  **(extra or {})}), encoding="utf-8")
+                                                  **(extra or {})}))
 
 
 def remove(pack: Pack, root: Path, skills_home: Path) -> None:

@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
+from guards.body import body_length
+
 SERVER_NAME = "nova"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_REQUEST_BYTES = 1_000_000
@@ -103,9 +105,9 @@ class ToolServer:
                 if turn is None:
                     self._send(401, {"error": "Nova isn't expecting Claude right now."})
                     return
-                length = int(self.headers.get("Content-Length") or 0)
+                length = body_length(self.headers)
                 if length <= 0 or length > MAX_REQUEST_BYTES:
-                    self._send(413 if length else 400)
+                    self._send(413 if length > 0 else 400)
                     return
                 try:
                     message = json.loads(self.rfile.read(length))

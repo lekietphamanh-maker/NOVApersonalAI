@@ -197,6 +197,9 @@ def apply_settings(settings: dict[str, str], platform: str = sys.platform,
             run(["launchctl", "setenv", name, value], capture_output=True, timeout=10)
 
 
+TASKKILL_NOT_RUNNING = 128
+
+
 def restart_ollama(base_url: str, platform: str = sys.platform, run: Callable[..., Any] = subprocess.run,
                    popen: Callable[..., Any] = subprocess.Popen, wait: Callable[[float], None] = time.sleep,
                    alive: Callable[[], bool] | None = None) -> bool:
@@ -211,14 +214,18 @@ def restart_ollama(base_url: str, platform: str = sys.platform, run: Callable[..
     if platform == "win32":
         flags = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
         for image in ("ollama app.exe", "ollama.exe"):
-            run(["taskkill", "/f", "/im", image], capture_output=True, timeout=20, **flags)
+            stopped = run(["taskkill", "/f", "/im", image], capture_output=True, timeout=20, **flags)
+            # 128 means it wasn't running; anything else (access denied) leaves the old Ollama on its old settings.
+            if getattr(stopped, "returncode", 0) not in (0, TASKKILL_NOT_RUNNING):
+                return False
         app = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama app.exe"
         if app.exists():
             popen([str(app)], **flags)
         else:
             popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **flags)
     elif platform == "darwin":
-        run(["osascript", "-e", 'quit app "Ollama"'], capture_output=True, timeout=20)
+        if getattr(run(["osascript", "-e", 'quit app "Ollama"'], capture_output=True, timeout=20), "returncode", 0):
+            return False
         wait(2)
         popen(["open", "-a", "Ollama"])
     else:

@@ -28,6 +28,7 @@ from typing import Any, Callable
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
+from atomic_file import atomic_write
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 OVERPASS = "https://overpass-api.de/api/interpreter"
@@ -38,6 +39,8 @@ CACHE_DAYS = 30
 MAX_SPAN_DEGREES = 0.6         # about 65 km: farther than this, the roads would be too much to fetch
 MAX_STOPS = 6
 MAX_SEARCH_SEGMENTS = 30_000   # what the map replays of the search
+ROADS_ANSWER_LIMIT = 200_000_000  # a whole city's roads from Overpass
+PLACE_ANSWER_LIMIT = 2_000_000    # one Nominatim search
 RETRY_DELAYS = (1.0, 2.0)      # waits between the three tries on one server (502/503/429: the server is busy)
 TILE_SPAN = 0.5                # one Overpass query never covers more than this, in degrees (about 55 km)
 TILE_OVERLAP = 0.02            # tiles overlap a little, so a road crossing a border is in both
@@ -244,6 +247,10 @@ def _merge_overpass(datasets: list[dict[str, Any]]) -> dict[str, Any]:
     return {"elements": elements}
 
 
+class AnswerTooBig(OSError):
+    """A server sent more than Nova will hold in memory; trying again would only fetch it again."""
+
+
 class Router:
     def __init__(self, cache: Path, opener: Callable[..., Any] = urlopen, clock: Callable[[], float] = time.time,
                  near: Callable[[], str] = lambda: "", sleep: Callable[[float], None] = time.sleep) -> None:
@@ -252,12 +259,15 @@ class Router:
         self._keep_lock = threading.Lock()
         self._keeping: dict[str, dict[str, Any]] = {}  # city name -> {"done", "name", "error"} of a keep in progress
 
-    def _fetch(self, request: Request, timeout: int) -> bytes:
+    def _fetch(self, request: Request, timeout: int, limit: int) -> bytes:
         with self._open(request, timeout=timeout) as response:
-            return response.read(200_000_000)
+            body = response.read(limit + 1)
+        if len(body) > limit:
+            raise AnswerTooBig(f"the answer was bigger than {limit // 1_000_000} MB")
+        return body
 
     def _fetch_retry(self, build: Callable[[str], Request], timeout: int, bases: tuple[str, ...],
-                     label: str) -> bytes:
+                     label: str, limit: int = ROADS_ANSWER_LIMIT) -> bytes:
         """One fetch, tried a few times on each server in turn: a 502, 503 or 429 (or a dropped connection) means
         the server is busy, not that the request is wrong, so it waits a second, tries again, waits two seconds,
         tries once more, and only then moves on to the next copy of the server. A different HTTP error (a bad
@@ -266,7 +276,9 @@ class Router:
         for base in bases:
             for attempt in range(len(RETRY_DELAYS) + 1):
                 try:
-                    return self._fetch(build(base), timeout)
+                    return self._fetch(build(base), timeout, limit)
+                except AnswerTooBig:
+                    raise
                 except HTTPError as exc:
                     last = exc
                     if exc.code not in (502, 503, 429):
@@ -298,7 +310,7 @@ class Router:
         found = self._lookup(name)
         known[key] = {"lat": found["lat"], "lon": found["lon"]}
         self.cache.mkdir(parents=True, exist_ok=True)
-        self._places_file().write_text(json.dumps(known), encoding="utf-8")
+        atomic_write(self._places_file(), json.dumps(known))
         return found
 
     def _lookup(self, name: str) -> dict[str, Any]:
@@ -318,7 +330,7 @@ class Router:
             found = json.loads(self._fetch_retry(
                 lambda base: Request(base + "?" + urlencode({"q": query, "format": "json", "limit": 1}),
                                      headers={"User-Agent": USER_AGENT}),
-                20, (NOMINATIM,), "the place search"))
+                20, (NOMINATIM,), "the place search", PLACE_ANSWER_LIMIT))
             if found:
                 return found[0]
         return None
@@ -393,7 +405,7 @@ class Router:
             raise
         data["nova_box"] = [south, west, north, east]
         self.cache.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(data), encoding="utf-8")
+        atomic_write(target, json.dumps(data))
         return name
 
     def _download_roads(self, box: tuple[float, float, float, float]) -> dict[str, Any]:
@@ -428,7 +440,7 @@ class Router:
                 return json.loads(saved.read_text(encoding="utf-8"))
             raise
         self.cache.mkdir(parents=True, exist_ok=True)
-        saved.write_text(json.dumps(data), encoding="utf-8")
+        atomic_write(saved, json.dumps(data))
         return data
 
     def roads(self, places: list[dict[str, Any]], mode: str) -> Roads:

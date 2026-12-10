@@ -17,6 +17,7 @@ import brain_router
 from agent import Agent
 from cloud_brain import CloudBrain
 from memory import Memory
+import telemetry
 
 
 def sse(blocks: list[dict], stop: str = "end_turn") -> bytes:
@@ -132,6 +133,15 @@ class CloudBrainTests(unittest.TestCase):
         self.assertEqual(second[-1]["content"][0]["type"], "tool_result")
         self.assertIn("391", second[-1]["content"][0]["content"])
         self.assertEqual(self.fake.requests[0]["system"], self.fake.requests[1]["system"])  # append-only within a turn
+
+    def test_each_tool_round_counts_toward_the_answers_tokens_and_cost(self) -> None:
+        self.fake.script = [sse([{"tool": "calculate", "input": {"expression": "2+2"}}], stop="tool_use"),
+                            sse([{"text": "Four."}])]
+        self.agent.ask("what's 2 plus 2?", lambda *_: True)
+        stats = self.agent.turn_stats
+        self.assertEqual((stats["cloud_in"], stats["cloud_out"]), (24, 60))  # two calls of 12 in, 30 out
+        self.assertEqual((stats["billing"], stats["cloud_model"]), ("api_key", "claude-sonnet-5-5"))
+        self.assertEqual(telemetry.cost_usd(stats, stats["billing"]), round((24 * 2.0 + 60 * 10.0) / 1_000_000, 6))
 
     def test_claude_searches_with_novas_free_search_without_asking_each_time(self) -> None:
         import web_search

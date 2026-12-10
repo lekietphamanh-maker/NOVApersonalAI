@@ -11,6 +11,9 @@ from tool_registry import NotHere, ToolContext, register, run_for
 from tool_registry import definitions as registered_definitions
 from memory import Memory
 from screen_assist import ScreenSession, send_keys_spec
+from nova_log import LOG
+
+TOOL_FAILED = "Tool error:"  # the start of a failed tool's result (an instant command then lets the AI answer)
 
 
 TOOLS: list[dict[str, Any]] = [
@@ -1120,3 +1123,6 @@ def execute_tool(name: str, arguments: Any, memory: Memory, approve: Callable[[s
         description = next((tool["function"]["description"] for tool in SKILL_TOOLS if tool["function"]["name"] == name), name)
         return cloud_tools.fallback(name, description, arguments if isinstance(arguments, dict) else {}, str(missing),
                                     context.cloud)
+    except Exception as exc:  # a tool failing is a result the brain can explain, not a crashed turn
+        LOG.warning("tool %s failed", name, exc_info=True)
+        return f"{TOOL_FAILED} {name} didn't work: {exc}"

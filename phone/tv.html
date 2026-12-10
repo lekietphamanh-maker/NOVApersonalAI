@@ -100,11 +100,21 @@ function pair() {
     })();
   });
 }
+var missedPolls = 0;
+var MISSED_POLLS_BEFORE_WARNING = 8;
 function poll() {
   request("GET", "/api/screen?music=" + encodeURIComponent(musicKey) + "&slide=" + encodeURIComponent(slideId), function (status, data) {
     if (status === 401) { token = ""; try { localStorage.removeItem("nova-screen"); } catch (error) {} pair(); return; }
-    if (status === 200) show(data);
-    setTimeout(poll, 1000);
+    try {
+      if (status === 200) { missedPolls = 0; show(data); }
+      else if (++missedPolls === MISSED_POLLS_BEFORE_WARNING) {
+        // say so instead of leaving the last picture up as if it were live
+        $("state").textContent = "Nova isn't answering";
+        $("caption-text").textContent = "Waiting for the PC...";
+      }
+    } finally {
+      setTimeout(poll, 1000);  // a bad answer must not stop the board for good
+    }
   });
 }
 // the screen's mode -> the HUD core's mood (asleep it's a line with orbits; awake the line opens into the orb)

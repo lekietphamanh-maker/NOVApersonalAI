@@ -17,6 +17,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from atomic_file import atomic_write
 
 MAX_TEXT = 240
 
@@ -80,7 +81,7 @@ class SharedMemory:
         """'This PC was here just now', for the other PC's Settings (and for who writes the wiki)."""
         path = self.folder / ".nova" / "pcs" / f"{self.pc}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"pc": self.pc, "seen": round(time.time())}), encoding="utf-8")
+        atomic_write(path, json.dumps({"pc": self.pc, "seen": round(time.time())}))
 
     def others(self) -> list[dict]:
         """The other PCs sharing this folder, most recently seen first: [{'pc', 'seen'}]."""

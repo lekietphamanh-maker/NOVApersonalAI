@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.request import Request, urlopen
+from atomic_file import atomic_write
 
 REPO = "elementalsouls/Claude-BugHunter"
 BRANCH = "main"
@@ -113,8 +114,8 @@ def install(tier: str, root: Path, skills_home: Path, fetch: Callable[[str], byt
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(skills_source(root) / name, target)
-    (root / MANIFEST).write_text(json.dumps({"tier": tier, "skills": names, "version": version,
-                                             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}), encoding="utf-8")
+    atomic_write(root / MANIFEST, json.dumps({"tier": tier, "skills": names, "version": version,
+                                             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
     return state(root, skills_home)
 
 
@@ -147,7 +148,7 @@ def authorize(root: Path, yes: bool) -> None:
     if not data:
         return
     data["authorized"] = bool(yes)
-    (root / MANIFEST).write_text(json.dumps(data), encoding="utf-8")
+    atomic_write(root / MANIFEST, json.dumps(data))
 
 
 def run(root: Path, command: str, extra: list[str], cwd: Path,

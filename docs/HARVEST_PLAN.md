@@ -25,14 +25,14 @@ Scope: all 89 GitHub links you have sent me.
 | **S3** | **Gesture feel** (Wave 9): one pinch detector, release/loss holds, fist ≠ pinch, cooldowns, voice verbs, 5-frame confirm, drag at depth, axis lock, one constants block. | Alan (read-only, own code) | Gesture tests + `record --check` | M |
 | **S4** | **Security.** Wave 1 + Phase 1 as planned, plus OpenJarvis copied in: `ssrf.py` → every outgoing fetch; `credential_stripper.py` → logs and anything sent to cloud brains; `taint.py` → email, web and file text is labelled "external" and can't trigger a write tool without approval; `capabilities.py` → each tool and Roommaster gets an explicit allow list; `loop_guard.py` replaces `RepeatedStep` (catches A-B-A-B loops and polling budgets). Their regex injection scanner is compared with qorgau's guard and the stronger one is kept. One approval queue. | OpenJarvis (Apache), qorgau, QuantIAN | Security tests per guard; nothing duplicated | L |
 | **S5** | **Reliability.** Logging, tool errors, atomic saves, HUD guards. A doctor check shaped like `jarvis doctor`: brains, models, mic, camera, helper, disk, ports and versions, with one line each. Per-call telemetry (latency, tokens, cost, watts) merged into the existing request log. **PostHog** ported from OpenJarvis: off by default, consent in Settings, sends to your own PostHog project, with their event allow-list and redaction. | OpenJarvis | Doctor shows all green on your PC; analytics off unless you turn it on | M |
-| **S6** | **Memory.** Beliefs with evidence and decay, trusted-memory wording, llmfit data. OpenJarvis `hybrid_search` (keyword + meaning) under `notes_search`. Their `FactExtractor` only **suggests** facts into a review list; Nova still saves only what you approve ("remember only when asked" stays). | OpenJarvis | Recall tests; nothing saved without you | M–L |
+| **S6** | **Memory.** Beliefs with evidence and decay, trusted-memory wording, llmfit data. OpenJarvis `hybrid_search` (keyword + meaning) under `notes_search`. Their `FactExtractor` only **suggests** facts into a review list; Nova still saves only what you approve ("remember only when asked" stays). **obsidian-skills** (MIT) installed next to claude-obsidian through Downloads, so Claude Code (and Hermes, if S8 picks it) writes Obsidian Markdown, properties, Bases and Canvas correctly the first time: no broken wikilinks or properties in the vault. | OpenJarvis, obsidian-skills | Recall tests; nothing saved without you | M–L |
 | **S7** | **NOSA.** Vault (backup, locked tests, golden conversations, restore drill) + Reviewer every 3 days on your subscription; Graphify code map; fake-desktop tests; nightly drift test; run budgets (from old stage 14). The Reviewer also runs the Unslop detector: it auto-fixes only safe classes and flags taste calls to you. Spare laptop + SSD + Tailscale pairing. | Graphify, atticus, Unslop | A full restore works from the Vault | L |
 | **S8** | **Brain scorecard.** `evaluate.py` grows into OpenJarvis's scorecard: accuracy + latency + energy (their `energy_amd.py`, checked on the RX 6600 XT) + cost, beside the 7 safety checks that stay the gate. Settles Hermes vs Qwen. Auto-tune uses it. | OpenJarvis bench/evals | One verdict per brain, on your PC | M |
 | **S8b** | **Self-coding** (your main new function, 2026-12-09). **Who writes:** Claude Code on your subscription, through Nova's existing Claude Code route; the local brain is too weak for code. **What it works from:** doctor/log errors, NOSA Reviewer findings, Unslop findings, what Nova learned, and your requests. **Where:** every change is made on its own git branch in a throwaway sandbox on the spare laptop (Cua-style Linux desktop + a git worktree), never in the running Nova. **Judges** (Nova can't edit any of them): the locked tests, golden conversations, the S8 scorecard (no brain gets worse), the Unslop detector + `record --check`, and the S4 guards. **Off-limits to self-coding:** NOSA itself, `tests/`, the security guards and approval queue, the deny/confirm lists, CI files, secrets, `ui/core.js`, Workplace files while Claude Code works there, and trading/Shannon limits. **Outside text:** a change that came from web/GitHub/email text is tainted and always waits for your yes. **Promotion:** passes all judges → runs 1 day as a canary on your PC with NOSA watching errors, doctor and golden conversations → kept, or auto-restored to last good. A morning changelog says what changed, why, with an Undo button. GitHub pushes still only on your "push". Run budgets cap time and cost per day. **Two phases:** while steps S9–S16 are being built it runs in **proposal mode** (makes and tests changes, shows them, doesn't promote), so there is only one writer at a time; after S16 it switches to **auto mode**. | old stage 12 + Cua (MIT) | A planted bug gets fixed, tested, canaried and promoted on its own; a bad change gets auto-restored | L |
 | **S9** | **Voice.** Silero VAD, fast paste for dictation. OpenJarvis's faster-whisper is benched against the current whisper, and the faster one stays. | Handy, OpenWhispr, OpenJarvis | Voice tests + latency numbers | M |
 | **S10** | **Desktop hands, reliable.** The autopilot (task 81) acts through UI Automation patterns (Invoke / SetValue / Toggle) so it doesn't take your mouse; the glide stays for "show me". Deny list and confirm list enforced on every action. | Cua pattern (MIT) | Fake-desktop tests | M–L |
 | **S11** | **One scheduler.** Briefing, reminders, daily watch and the news run on one scheduler, OpenJarvis style: cron, saved to disk, missed runs caught up after sleep, cost per run. Their `morning_digest` structure is used to tidy `daily_brief.py`. | OpenJarvis scheduler | No missed or double runs across a reboot | M |
-| **S12** | **Collectors that don't break.** One shared page reader for news and watch; Scrapling's adaptive parser so collectors survive site redesigns. No new sources. | Scrapling (BSD) | Collector tests on saved pages | M |
+| **S12** | **Collectors that don't break.** One shared page reader for news and watch; Scrapling's adaptive parser so collectors survive site redesigns. **Defuddle** (MIT) is the reader's main-content step: a page becomes clean Markdown without menus and ads, so clippings read well and the brain spends fewer tokens (run through Node when it's on the PC, today's Python reader as the fallback). No new sources. | Scrapling (BSD), Defuddle (MIT) | Collector tests on saved pages | M |
 | **S13** | **Unslop treatments**, one surface at a time in the order the chart approved, smallest first: shared components first, `record` / `record --check`, before/after screenshots, tests. Healthy surfaces untouched. Workplace goes last, after its work is done. | Unslop | Each surface's follow-up visit shows its findings fixed | L |
 | **S14** | **Safety leftovers.** Paper-trade risk check in Trading; RoE gate for Shannon Deep (#184); sigil accuracy test for Iris. | day-trader, Decepticon idea | Tests | S–M |
 | **S15** | **Cleanup.** Split `dashboard.py` (5,027 lines) and `agent.py` (1,364) behind tests, no behaviour change; one copy of three.js instead of two (`creative/vendor` + `ui/circuit/vendor`); remove the leftover AiSOC ledger path in `shannon_runner.py:160` (AiSOC was taken out earlier for faking results); dead code. Unslop follow-up on every surface. | — | Both suites green; no behaviour change | M |
@@ -72,9 +72,11 @@ The same rules apply: each step starts only on your "go", ends with tests green,
 | **F14** | **Unslop for Hermes**: only if the S8 scorecard moves Nova's brain to Hermes. One chart, no second copy. | S8 verdict | S |
 | **F15** | **Max Footprint safety checks** (your own accounts only): (a) breach check for **your own** email through Have I Been Pwned (the email search needs a paid HIBP key, stored in the secrets store); (b) a password leak check through Pwned Passwords, where only the first 5 characters of the password's SHA-1 hash leave the PC (free, no key); (c) a scam check for calls and texts: local pattern rules (urgency, gift cards, "verify your account", spoofed bank/IRS), with how to block and report (forward texts to 7726, FTC). It never looks up who a number belongs to. | S4 | S–M |
 
+| **F16** | **Obsidian stack** (the full list and a verdict per repo are in the appendix "Obsidian stack" below). (a) **Clippings:** Nova's clip notes use the same properties as the official Web Clipper and kepano's clipper templates (source, author, published, created, tags, and "verified" vs "caption only" for reels), so a link you share with Nova and a page you clip in the browser land as the same kind of note in `Clippings/`. (b) **Vault layout:** kepano's bottom-up layout (Categories, Clippings, Daily, Notes, References, Templates, Bases) offered as an option for a new vault; an existing vault is only reorganised after you see the moves and say yes. (c) **Canvas:** the Library and the galaxy export to JSON Canvas files Obsidian opens; Workplace export comes later, once Claude Code is done in those files. (d) **Places:** place notes (trips, Da Nang, Wilmington, clients' offices) get coordinates the way obsidian-geocoding-properties does it, and Nova's map shows them, as in obsidian-maps. Verification only: never a person's address or whereabouts. (e) **Yearly review:** a review note template of our own, in the spirit of kepano's 40 questions (that repo has no license, so the idea only). (f) **Headless sync:** a decision, not a build: a home-lab PC syncing the vault around the clock goes through the privacy check first. | S6, S12 | M |
+
 ## Parked
 
-Nothing. Everything is in Part 1 (S0–S16) or Part 2 (F1–F15).
+Nothing. Everything is in Part 1 (S0–S16) or Part 2 (F1–F16).
 
 ## Never (refused, not parked)
 
@@ -331,6 +333,7 @@ The old briefing cron retires after one clean week on the new one.
 3. Each take keeps the original copyright notice: a header line in the file, plus the license text in `licenses/` (as `plip-MIT.txt` does today).
 4. Run both test suites after every wave (`node --test`, `pytest`). Commit locally, then report to you. Push and publish only when you say so.
 5. Security takes keep the current gates: your own apps, or targets you are authorized to test.
+6. **Plain files, open formats** (kepano's "interoperable" principle): what Nova keeps for you stays in Markdown, JSON or JSON Canvas that other apps open, so you can leave Nova or Obsidian any time.
 
 ## Decisions (settled 2026-12-08: MIT/Apache/unlicensed only; Alan read-only)
 
@@ -510,3 +513,45 @@ Earlier parked items also go here, in your order when the time comes: kanban, gr
 | 9 | S–M, one session. Can run first: it is pure feel and low risk. |
 
 Each wave ends with a local commit, a test report and your "push". 6.4 and the small held fixes (OmniRoute text, flaky creative test) can ride along with Wave 1.
+
+## Obsidian stack (your list from 2026-12-10, licenses checked the same day)
+
+Licenses were read from each repo's LICENSE file. Star counts are the ones in your list. "App" means a theme or plugin you install inside Obsidian from its official community list, with the version pinned; Nova doesn't ship it. Nova never installs Obsidian plugins from anywhere else.
+
+**Capture:** the Web Clipper, clipper templates, Defuddle and tidy. **Organize:** kepano's vault, Categories and Bases, templates, Knap and the importer. **Think:** wikilinks and the graph, Canvas, Mermaid diagrams and maps. **Write:** Minimal, Flexoki, Hider and Serenity. **Agent:** obsidian-skills, the CLI and headless sync, the API and the sample plugin. **Extend safely:** the releases registry, plus the eslint and stylelint configs. **Leave any time:** plain Markdown and open formats.
+
+### @obsidianmd (official)
+
+| Repo | License | Verdict for Nova |
+|---|---|---|
+| obsidian-skills (57,660) | MIT | **Take, S6.** Installed into Claude Code next to claude-obsidian. |
+| obsidian-releases (24,061) | registry | **Rule.** The only source for Obsidian plugins and themes, with versions pinned. Too many plugins makes the vault fragile. |
+| obsidian-clipper (5,850) | MIT | **F16a.** You install the browser extension; Nova matches its note format. |
+| pele (5,015) | MIT | **Idea.** Fast Mermaid rendering, for when the Library shows notes that contain diagrams (Nova, NOSA, Shannon). Check the fit first. |
+| obsidian-sample-plugin (4,839) | MIT template | **Skip for now.** Nova writes plain files, so no plugin bridge is needed. This is where to start if that ever changes. |
+| jsoncanvas (4,090) | MIT | **F16c.** The open Canvas format for the Library, galaxy and idea maps. |
+| obsidian-api (2,365) | types | **Skip.** Only needed for a plugin bridge. |
+| obsidian-help (2,114) | docs | **Idea.** obsidian-skills already brings the rules; the help pages are the source when an answer needs one. |
+| obsidian-importer (1,941) | MIT | **App.** Brings Apple Notes, OneNote, Evernote and Notion into the vault; run it inside Obsidian. |
+| knap (707) | MIT | **Idea.** Batch notes from JSON/CSV (courses, workouts, ideas); only if a real batch comes up. |
+| obsidian-developer-docs (579) | docs | **Skip.** Plugin bridge only. |
+| obsidian-maps (547) | MIT | **F16d.** Place notes on a map, verification only. |
+| obsidian-translations (479) | | **App.** Vietnamese interface, if you want it. |
+| obsidian-sample-theme (287) | | **Skip.** |
+| obsidian-headless (261) | no license file | **F16f, decision only.** |
+| eslint-plugin, obsidian-workflows, stylelint-config, wordgard, pdfjs | | **Skip.** Plugin and theme publishing tools, or internal. |
+
+### @kepano (Steph Ango)
+
+| Repo | License | Verdict for Nova |
+|---|---|---|
+| defuddle (10,317) | MIT | **Take, S12.** The main-content step of the shared page reader. (defuddle-cli has moved into it.) |
+| kepano-obsidian (6,946) | MIT | **F16b.** The layout to start from; adapt it to your vault rather than copy it. |
+| obsidian-minimal (5,910), minimal-settings, hider, serenity | MIT (Minimal) | **App.** Calm reading and writing in Obsidian. |
+| flexoki (3,903), flexoki-obsidian | MIT | **App, plus a reference.** The palette may inform S13 reading surfaces; Nova's gold brand stays. |
+| 40-questions (1,991) | no license file | **F16e.** The idea only. |
+| clipper-templates (1,608) | MIT | **F16a.** One template per site (YouTube, GitHub, articles, reels). |
+| obsidian-geocoding-properties (9) | MIT | **F16d.** Coordinates for places, never for people. |
+| interoperable (108) | essay | **Rule 6** in "Rules for every take". |
+| tidy, list-to-table, aloha, highlights-sidebar, permalink-opener, minimal-publish, system-dark-mode, advanced-appearance | | **App or skip.** Small conveniences in Obsidian itself. |
+| flexoki-neovim, flexoki-sublime, farcaster theme, slashpackaging | | **Skip.** Not about Nova or the vault. |

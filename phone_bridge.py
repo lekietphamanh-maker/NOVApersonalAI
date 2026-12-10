@@ -24,6 +24,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
 from guards.approvals import ApprovalQueue
+from guards.body import body_length
 
 PORT = 8766       # the app, HTTPS
 SETUP_PORT = 8767  # the one-time setup page and the certificate download, plain HTTP
@@ -134,10 +135,12 @@ class _Handler(SimpleHTTPRequestHandler):
             return self._json(401, {"error": "not paired"})
         if self.path == "/api/voice":
             return self._voice()
+        length = body_length(self.headers)
         try:
-            length = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(length)) if 0 < length <= 64_000 else {}  # text is cut to 2,000 below
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
             data = {}
         if self.path == "/api/chat":
             text = str(data.get("text", "")).strip()[:2000]
@@ -159,7 +162,7 @@ class _Handler(SimpleHTTPRequestHandler):
 
     def _voice(self) -> None:
         """A recording from the phone (16 kHz mono WAV) becomes text on this PC; the audio is not kept."""
-        length = int(self.headers.get("Content-Length", "0"))
+        length = body_length(self.headers)
         if not 44 < length <= MAX_VOICE_BYTES:
             return self._json(400, {"error": "recording too long or empty"})
         try:
@@ -259,6 +262,10 @@ class PhoneBridge:
     @property
     def running(self) -> bool:
         return self._httpd is not None
+
+    @property
+    def port(self) -> int | None:
+        return self._httpd.server_address[1] if self._httpd else None
 
     def app_url(self) -> str:
         # The token rides in the #fragment: browsers never send it in requests, and "Add to Home Screen" keeps it.

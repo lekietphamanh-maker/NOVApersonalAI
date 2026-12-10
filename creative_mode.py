@@ -18,7 +18,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from guards.body import body_length
+
 import app_window
+from atomic_file import atomic_write
 
 # A fixed port keeps the page's origin stable, so the browser remembers the camera permission.
 PREFERRED_PORT = 8765
@@ -102,7 +105,7 @@ def update_average(folder: Path, jpeg: bytes) -> int:
     partial_path = average_path.with_suffix(".part")
     picture.save(partial_path, "JPEG", quality=95)
     os.replace(partial_path, average_path)
-    count_path.write_text(json.dumps({"count": count + 1}), encoding="utf-8")
+    atomic_write(count_path, json.dumps({"count": count + 1}))
     return count + 1
 
 
@@ -178,7 +181,7 @@ class _Handler(SimpleHTTPRequestHandler):
         if route.startswith("/immersive/") and self.server_state.immersive is not None:
             self.server_state.immersive.handle_post(self, route)
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        length = body_length(self.headers)
         limit = {"/snapshot": SNAPSHOT_BYTES, "/photo": PHOTO_BYTES}.get(route, 4096)
         if (route not in ("/control", "/seen", "/snapshot", "/photo") or self.headers.get("Content-Type") != "application/json"
                 or not 0 < length <= limit):
@@ -276,7 +279,11 @@ class CreativeServer:
 
     def page(self, name: str) -> str:
         """A page's address with this run's key: opening it hands the browser the cookie the routes ask for."""
-        return f"http://127.0.0.1:{self._httpd.server_address[1]}/{name}?k={self.key}"
+        return f"http://127.0.0.1:{self.port}/{name}?k={self.key}"
+
+    @property
+    def port(self) -> int | None:
+        return self._httpd.server_address[1] if self._httpd else None
 
     def start(self) -> str:
         if self._httpd is None:

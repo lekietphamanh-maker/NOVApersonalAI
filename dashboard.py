@@ -47,6 +47,11 @@ import drive_tools
 import node_runtime
 import google_mcp
 from guards.redact import redact
+from nova_log import LOG
+import analytics
+import doctor
+import telemetry
+import nova_log
 from guards.approvals import ApprovalQueue
 from guards.audit_log import AuditLog
 import world_monitor
@@ -138,6 +143,7 @@ from visual_notes import (add_ideas, apply_command, clean_extras, delete_map, lo
                           parse_spoken_visual_command, save_map, suggest_ideas)
 from walkthrough import Walkthrough, speakable_step
 from voice import SYSTEM_DEFAULT, SentenceSplitter, VoiceController, enumerate_input_devices, enumerate_speech_outputs
+from atomic_file import atomic_write
 
 IS_WINDOWS = sys.platform == "win32"
 USB = os.environ.get("ALFRED_PORTABLE_EDITION") == "1"
@@ -405,6 +411,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.agent.web = self.web
         self.agent.claude = claude_expert.available()
         self.agent.on_brain = lambda label, why: self.events.put(("brain", (label, why)))
+        self.analytics = analytics.Analytics()  # off unless the owner turns it on (Settings → This PC)
+        self._configure_analytics()
+        self.analytics.capture("app_started", {"version": VERSION, "os": {"win32": "windows"}.get(sys.platform, sys.platform)})
         self.agent.on_room = self._on_room
         self.agent.on_free_cloud = lambda problem: self.events.put(("free_cloud", problem))
         self.agent.private_topics = self._private_topics()
@@ -433,7 +442,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.knowledge: dict[str, Any] = {"packs": {}, "downloading": None, "notes": {"status": ""}, "city": ""}
         self.news_running = False
         self.agent.news = self._news_lookup if self.settings.get("news_on") else None
-        self.answers = deque(maxlen=12)  # who answered the latest requests (also in answers.jsonl in the data folder)
+        self.answers = deque(maxlen=12)  # who answered the latest requests (also in requests.jsonl in the data folder)
+        self._answering: tuple[str, str] | None = None  # (brain, why) of the answer in progress, for requests.jsonl
         self.pc_stats: dict[str, Any] = {}
         self.pc_stats_wanted = 0.0  # when the page last asked for live stats (the sampler stops 15 s later)
         self.cpu_meter = pc_monitor.CpuMeter()
@@ -546,6 +556,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                          "mini_orb": self.settings.get("mini_orb", True),
                          "soul": self.settings.get("soul", agent_module.DEFAULT_SOUL),
                          "node_path": self.settings.get("node_path", ""), "footprint": self._footprint_ids(),
+                         "analytics": self._analytics_state(),
                          **self._advance_settings()},
             "brief": None,
             "brief_loading": False,
@@ -720,6 +731,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                 self.tray.notify(text, "Nova")
                 return
             except Exception:
+                LOG.info("tray notice failed", exc_info=True)
                 pass
         self._toast(text, "info")
 
@@ -747,6 +759,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.voice.stop_wake()
         self.voice.stop_speaking()
         self.approvals.release_all()
+        self.analytics.flush()
         self.ui.stop()
         if self.tray is not None:
             self.tray.stop()
@@ -818,11 +831,13 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         try:
             path = _settings_path()
             path.parent.mkdir(parents=True, exist_ok=True)
-            partial = path.with_suffix(".tmp")  # written whole, then swapped in: a crash never leaves half a file
-            partial.write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
-            os.replace(partial, path)
-        except OSError:
-            pass  # the switch still works for this session
+            atomic_write(path, json.dumps(self.settings, indent=2))
+        except OSError as exc:  # the switch still works for this session; say once that it won't survive a restart
+            LOG.warning("settings save failed", exc_info=True)
+            if not getattr(self, "_told_settings_unsaved", False):
+                self._told_settings_unsaved = True
+                self.events.put(("toast", (f"Couldn't save your settings ({exc.strerror or exc}); "
+                                           "changes last until Nova closes.", "warn")))
 
     def _load_recent_chat(self) -> None:
         visible = [item for item in self.memory.recent_messages(limit=24) if item.get("role") in {"user", "assistant"}]
@@ -845,7 +860,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                "workplace_delete", "workplace_file", "build_sync", "build_save", "build_list", "build_load", "build_delete", "build_anatomy", "trading", "network", "advance", "advance_widgets", "advance_board", "advance_apps", "app_open", "app_stop", "app_page", "app_add", "app_remove",
                "walkthrough_next", "walkthrough_stop", "heart", "library", "library_topic", "library_save",
                "library_delete", "library_open", "library_view", "gesture_add", "gesture_delete", "news", "news_run",
-               "news_key", "news_key_forget", "news_search", "pc_stats", "model_load", "model_unload",
+               "news_key", "news_key_forget", "news_search", "pc_stats", "doctor", "analytics", "model_load", "model_unload",
                "version_create", "version_delete", "model_compare", "skill_run", "skills_suggest", "open_outputs", "reminder_cancel",
                "world", "claude_connectors", "google_mcp", "node_path", "route",
                "knowledge_catalog", "knowledge_download", "knowledge_remove", "notes_index", "keep_city",
@@ -865,6 +880,71 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             return reply.get(timeout=30)
         except queue.Empty:
             return {"ok": False, "error": "Nova is busy; try again."}
+
+    # ---------- doctor: one line per part Nova depends on ----------
+
+    def _act_doctor(self, _args: dict[str, Any]) -> dict[str, Any]:
+        self._update(doctor={"running": True, "lines": [], "summary": ""})
+        threading.Thread(target=self._run_doctor, name="NovaDoctor", daemon=True).start()  # Ollama may be slow
+        return {"ok": True}
+
+    def _run_doctor(self) -> None:
+        findings = doctor.run(doctor.standard_probes(
+            self.agent.base_url, self.agent.model, _data_dir(), VERSION, self._doctor_ports(),
+            camera_in_use=bool(self.gestures.running), online=self._doctor_online))
+        report = doctor.report(findings)
+        LOG.info("doctor\n%s", report)
+        self._update(doctor={"running": False, "summary": report.splitlines()[-1],
+                             "lines": [{"state": finding.state, "text": finding.line()} for finding in findings]})
+        self.analytics.capture("doctor_run", {"failed": sum(finding.state == doctor.FAIL for finding in findings),
+                                              "warned": sum(finding.state == doctor.WARN for finding in findings)})
+
+    # ---------- analytics: the owner's own PostHog project, off by default ----------
+
+    def _analytics_state(self) -> dict[str, Any]:
+        saved = self.settings.get("analytics") or {}
+        return {"enabled": bool(saved.get("enabled")), "host": str(saved.get("host", "")), "has_key": bool(saved.get("key"))}
+
+    def _configure_analytics(self) -> None:
+        saved = self.settings.get("analytics") or {}
+        self.analytics.configure(bool(saved.get("enabled")), str(saved.get("host", "")), str(saved.get("key", "")),
+                                 str(saved.get("id", "")))
+
+    def _act_analytics(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Turn usage analytics on (to the owner's own PostHog project) or off. The key is kept when left blank."""
+        saved = dict(self.settings.get("analytics") or {})
+        enabled = bool(args.get("enabled"))
+        host = str(args.get("host", saved.get("host", ""))).strip()
+        key = str(args.get("key") or saved.get("key", "")).strip()
+        if enabled:
+            problem = analytics.destination_problem(host, key)
+            if problem:
+                return {"ok": False, "error": problem}
+        saved.update(enabled=enabled, host=host, key=key, id=saved.get("id") or uuid.uuid4().hex)
+        self._save_setting("analytics", saved)
+        self._configure_analytics()
+        self._update(settings={"analytics": self._analytics_state()})
+        return {"ok": True}
+
+    def _doctor_ports(self) -> list[doctor.Port]:
+        served = [("HUD", "127.0.0.1", self.ui.port), ("creative", "127.0.0.1", self.creative.port),
+                  ("phone", self.phone.address, self.phone.port)]
+        return [(name, host, port, True) for name, host, port in served if port]
+
+    def _doctor_online(self) -> doctor.Finding:
+        choice = self._brain_choice()
+        if self.agent.secure:
+            return doctor.Finding("online", doctor.OK, "Secure Mode: nothing leaves this PC")
+        if choice == "local":
+            return doctor.Finding("online", doctor.OK, "off: every answer stays on this PC")
+        if choice == "free":
+            if self.agent.free_cloud:
+                return doctor.Finding("online", doctor.OK, f"Ollama Cloud ({self.agent.free_cloud})")
+            return doctor.Finding("online", doctor.WARN, "Ollama Cloud is chosen but not on: the local brain answers")
+        if self.agent.cloud is not None:
+            return doctor.Finding("online", doctor.OK, f"{getattr(self.agent.cloud, 'label', 'Claude')}, "
+                                                       f"via {'your plan' if self._claude_via() == 'plan' else 'an API key'}")
+        return doctor.Finding("online", doctor.WARN, "an online brain is chosen but not set up: the local brain answers")
 
     def _run_action(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -1338,7 +1418,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                 return {"ok": False, "error": "That JSON doesn't look like a Google OAuth client file."}
             dest = gmail_tools.client_path()
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            atomic_write(dest, json.dumps(data, indent=2))
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
         return self._act_gmail({}) or {"ok": True}
@@ -2582,27 +2662,29 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
 
     # ---------- who answered, and this PC's live load (Settings → Model and This PC) ----------
 
-    def _log_timing(self, latency_ms: int) -> None:
-        """Where the last answer's time went (shown in Settings → This PC, kept in timings.jsonl for comparing)."""
+    def _log_request(self, latency_ms: int) -> None:
+        """One line per answer in requests.jsonl: who answered and why, time, tokens, cost (telemetry). The timing
+        summary also shows in Settings → This PC."""
         stats = dict(self.agent.turn_stats)
-        summary = agent_module.describe_timing(stats)
-        self._update(timing={"latency_ms": latency_ms, "summary": summary, "local": bool(stats.get("eval_count"))})
+        self._update(timing={"latency_ms": latency_ms, "summary": agent_module.describe_timing(stats),
+                             "local": bool(stats.get("eval_count"))})
+        brain, why = self._answering or ("", "")
+        self._answering = None
+        record = telemetry.request_record(time=datetime.now().isoformat(timespec="seconds"), brain=brain, why=why,
+                                          billing=str(stats.pop("billing", "local")), latency_ms=latency_ms, stats=stats)
+        self.analytics.capture("answer_finished", {name: record[name] for name in (
+            "billing", "latency_ms", "tokens_in", "tokens_out", "cost_usd")} | {"tools": stats.get("tools")})
         try:
-            with (_data_dir() / "timings.jsonl").open("a", encoding="utf-8") as log:
-                log.write(json.dumps({"time": datetime.now().isoformat(timespec="seconds"), "latency_ms": latency_ms,
-                                      **stats}) + "\n")
-        except OSError:
-            pass  # the record is a convenience; the answer is what matters
+            with (_data_dir() / "requests.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps(record) + "\n")
+        except OSError as exc:
+            LOG.warning("request log not written: %s", exc)  # the answer is what matters
 
-    def _log_answer(self, label: str, why: str) -> None:
-        entry = {"time": datetime.now().strftime("%H:%M"), "brain": label, "why": why}
-        self.answers.appendleft(entry)
+    def _note_answering(self, label: str, why: str) -> None:
+        """Which brain is answering: shown at once in Settings, written to the request log when the answer ends."""
+        self._answering = (label, why)
+        self.answers.appendleft({"time": datetime.now().strftime("%H:%M"), "brain": label, "why": why})
         self._update(answers=list(self.answers))
-        try:
-            with (_data_dir() / "answers.jsonl").open("a", encoding="utf-8") as log:
-                log.write(json.dumps({**entry, "date": datetime.now().strftime("%Y-%m-%d")}) + "\n")
-        except OSError:
-            pass  # the list in Settings still shows it
 
     def _act_pc_stats(self, _args: dict[str, Any]) -> dict[str, Any]:
         """The latest sample; asking keeps the sampler going (it stops 15 s after the page stops asking)."""
@@ -2915,6 +2997,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             try:
                 self._route_tool(start, end, stops, mode, True)
             except Exception:
+                LOG.info("route failed", exc_info=True)
                 pass  # already shown on the Route screen
         threading.Thread(target=work, name="NovaRoute", daemon=True).start()
         return {"ok": True}
@@ -2979,6 +3062,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         try:
             runs = self._news().runs(1)
         except Exception:
+            LOG.info("news schedule failed", exc_info=True)
             return
         last_day = (datetime.fromisoformat(runs[0]["started_at"].replace("Z", "+00:00")).astimezone().date()
                     if runs else None)
@@ -3147,6 +3231,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                     if with_news:
                         self.events.put(("local_news", self.location.local_news()))
                 except Exception:
+                    LOG.info("weather refresh failed", exc_info=True)
                     pass  # offline: the readout keeps its last value
             threading.Thread(target=fetch, name="AlfredWeather", daemon=True).start()
         if repeat:
@@ -3633,6 +3718,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                 self._library().save(title, topic=topic, note=note, status="idea")
                 self.ui.emit({"type": "library_changed"})
             except Exception:  # no vault right now: the report is still on disk
+                LOG.info("library filing failed", exc_info=True)
                 pass
         return file
 
@@ -4434,12 +4520,19 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         if self.closing:
             return
         try:
-            while True:
-                event_type, payload = self.events.get_nowait()
-                self._handle_event(event_type, payload)
-        except queue.Empty:
-            pass
-        self.root.after(50, self._poll_events)
+            for _ in range(EVENTS_PER_TICK):  # leave Tk time to draw even when a burst arrives
+                try:
+                    event_type, payload = self.events.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    self._handle_event(event_type, payload)
+                except Exception as exc:  # one bad event must not stop every later one
+                    LOG.error("event %s failed", event_type, exc_info=True)
+                    if event_type == "ui_action":  # the HUD request is still waiting for an answer
+                        payload[2].put({"ok": False, "error": f"That didn't work: {exc}"})
+        finally:
+            self.root.after(50, self._poll_events)
 
     def _handle_event(self, event_type: str, payload: Any) -> None:
         if event_type == "ui_action":
@@ -4463,7 +4556,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._append_chat("NOVA", reply, "assistant")
             self._finish_skill(reply)
             self._update(busy=False, latency_ms=latency, reminders=self._reminders_state())
-            self._log_timing(latency)
+            self._log_request(latency)
             self._refresh_tasks()
             self._set_idle_voice()
             threading.Thread(target=self._status_worker, daemon=True).start()
@@ -4629,7 +4722,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._update(downloads=self._downloads_state())
         elif event_type == "brain":
             self._update(brain={"label": payload[0], "why": payload[1]})
-            self._log_answer(*payload)
+            self._note_answering(*payload)
         elif event_type == "pcs":
             changed, error = payload
             if changed:
@@ -4785,10 +4878,15 @@ def _ring_bell() -> None:
         pass  # no sound off Windows
 
 
+EVENTS_PER_TICK = 200
+
+
 def _console_log(message: str, *, error: bool = False) -> None:
     stream = sys.stderr if error else sys.stdout
     if stream is not None:
         print(redact(message), file=stream, flush=True)
+    if error:
+        LOG.error(message)
 
 
 def _choose_usb_model(notices: list[dict[str, str]]) -> tuple[Any, dict[str, Any] | None]:
@@ -4832,6 +4930,7 @@ def _quietly(action) -> None:
     try:
         action()
     except Exception:
+        LOG.info("background task failed", exc_info=True)
         pass
 
 
@@ -4938,6 +5037,7 @@ def _log_smoke_never_connected(app: "AlfredApp") -> None:
 
 def main() -> int:
     global MODEL
+    nova_log.start(_data_dir())
     if "--screen-assist" in sys.argv:
         from assist_helper import serve
         return serve()
@@ -4958,6 +5058,7 @@ def main() -> int:
             installed = [item["name"] for item in _http_json(f"{Agent().base_url}/api/tags", timeout=10).get("models", [])]
             config.llm_model = choose_model(settings.get("model", "auto"), installed, detect_hardware()).model
         except Exception:
+            LOG.info("news model pick failed", exc_info=True)
             pass
         report = news_pipeline.run(config, progress=print)
         print(report.line())

@@ -17,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
+from atomic_file import atomic_write
 
 PAIRING_SECONDS = 300
 MAX_PENDING = 4
@@ -55,7 +56,7 @@ class ScreenPairing:
 
     def _save(self, tokens: list[str]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"tokens": tokens[-12:]}), encoding="utf-8")
+        atomic_write(self.path, json.dumps({"tokens": tokens[-12:]}))
 
     def hello(self) -> dict[str, str]:
         """A TV asks: a session for it to poll and a code to show (the owner allows that code in Nova)."""

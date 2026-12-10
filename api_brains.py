@@ -205,6 +205,7 @@ class OpenAIBrain:
     label: str = "API brain"
     opener: Callable[..., Any] = field(default=urlopen, repr=False)
     plan = False
+    billing = "provider"  # prices differ per provider: telemetry leaves the cost empty
     sees_screen = False  # screenshots stay with Claude or the AI on this PC
     probe_timeout: float = 8.0  # first check of a server on this PC: fail fast when it isn't running
     _proved: bool = field(default=False, repr=False)  # the loopback server answered once; no probe after that

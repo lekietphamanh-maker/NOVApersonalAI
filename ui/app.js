@@ -352,6 +352,7 @@ let offlineTimer = 0;
 let openPane = null;
 let shownApproval = null;
 let modalOnClose = null;
+let approvalModal = null;  // { dismiss } of the open approval question
 const chatIds = new Set();
 
 // ---------- talking to Nova ----------
@@ -364,7 +365,8 @@ async function act(name, args = {}) {
       headers: { "Content-Type": "application/json", "X-Nova-Token": token },
       body: JSON.stringify({ name, args }),
     });
-    result = await response.json();
+    result = await response.json().catch(() => ({}));
+    if (!response.ok && !result.error) result = { ok: false, error: `Nova said no (${response.status}).` };
   } catch {
     toast("Nova is not answering.", "error");
     return { ok: false };
@@ -381,7 +383,11 @@ function connect() {
   const events = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
   events.onopen = () => setOnline(true);
   events.onerror = () => setOnline(false); // EventSource reconnects by itself
-  events.onmessage = (message) => handle(JSON.parse(message.data));
+  events.onmessage = (message) => {
+    let event;
+    try { event = JSON.parse(message.data); } catch { return; }  // one torn message must not stop the stream
+    handle(event);
+  };
 }
 
 function setOnline(value) {
@@ -554,7 +560,7 @@ requestAnimationFrame(drawMusic);
 
 let hotkeyCapture = null; // recording a new hotkey: { which, held: Set of key codes, most: [] }
 
-function render() {
+function renderSwitches() {
   const switches = state.switches || {};
   $("#takeover").hidden = !state.acting;
   $$("[data-switch]").forEach((button) => button.classList.toggle("on", Boolean(switches[button.dataset.switch])));
@@ -566,47 +572,59 @@ function render() {
   status.textContent = voice.text || "";
   status.className = `status-line ${voice.tone === "warn" || voice.tone === "error" || voice.tone === "ok" ? voice.tone : ""}`;
   $("#edition").textContent = state.edition === "usb" ? "USB EDITION" : "LOCAL CORE";
-  renderModel();
+}
+
+function renderRoomStage() {
   roomStage.refresh();
   const maxMode = Boolean((state.settings || {}).advance);
   if (maxMode !== lastMaxMode && menuRoomId === "max" && !roomStage.isDocked()) openRoomStage(ROOM_BY_ID.max);
   lastMaxMode = maxMode;
-  renderAnswering();
-  renderTelegram();
-  renderUpdate();
-  renderCapabilities();
-  renderDiscover();
-  renderClaude();
-  renderEdge0();
-  renderFreeCloud();
-  renderAccent();
-  renderAdvance();
-  refreshOrbits();
-  renderCore();
-  renderTasks();
-  renderSkills();
-  renderReminders();
-  renderBrief();
-  renderConnections();
-  renderGoogleMcp();
-  renderKnowledge();
-  renderTuning();
-  renderApproval();
-  renderReadouts();
-  renderTimers();
-  renderSteps();
-  renderFacts();
-  renderNotes();
-  renderGestures();
-  renderDownloads();
-  renderNewsDesk();
-  $("#keep-running").checked = (state.settings || {}).keep_running !== false;
-  $("#mini-orb").checked = (state.settings || {}).mini_orb !== false;
-  $("#neural-voice").checked = Boolean((state.settings || {}).neural_voice);
-  if (document.activeElement?.id !== "owner-name") $("#owner-name").value = (state.settings || {}).owner_name || "";
-  renderFootprintIds((state.settings || {}).footprint || {});
-  if (document.activeElement?.id !== "nova-soul") $("#nova-soul").value = (state.settings || {}).soul || "";
+}
+
+function renderDoctor() {
+  const doctor = state.doctor || {};
+  $("#doctor-run").disabled = Boolean(doctor.running);
+  $("#doctor-run").textContent = doctor.running ? "Checking..." : "Check this PC";
+  $("#doctor-lines").replaceChildren(...(doctor.lines || []).map((line) =>
+    Object.assign(document.createElement("li"), { className: line.state, textContent: line.text })));
+  $("#doctor-summary").textContent = doctor.summary || "";
+}
+
+function renderAnalytics() {
+  const analytics = (state.settings || {}).analytics || {};
+  $("#analytics-on").checked = Boolean(analytics.enabled);
+  if (document.activeElement?.id !== "analytics-host") $("#analytics-host").value = analytics.host || "";
+  $("#analytics-key").placeholder = analytics.has_key ? "key saved (paste to replace)" : "phc_... project key";
+}
+
+function renderSettingsFields() {
+  const settings = state.settings || {};
+  $("#keep-running").checked = settings.keep_running !== false;
+  $("#mini-orb").checked = settings.mini_orb !== false;
+  $("#neural-voice").checked = Boolean(settings.neural_voice);
+  if (document.activeElement?.id !== "owner-name") $("#owner-name").value = settings.owner_name || "";
+  renderFootprintIds(settings.footprint || {});
+  if (document.activeElement?.id !== "nova-soul") $("#nova-soul").value = settings.soul || "";
   $("#send").disabled = Boolean(state.busy);
+}
+
+const RENDER_SECTIONS = [renderAnalytics, renderSwitches, renderModel, renderRoomStage, renderAnswering, renderTelegram, renderUpdate,
+  renderCapabilities, renderDiscover, renderClaude, renderEdge0, renderFreeCloud, renderAccent, renderAdvance, refreshOrbits,
+  renderCore, renderTasks, renderSkills, renderReminders, renderBrief, renderConnections, renderGoogleMcp, renderKnowledge,
+  renderTuning, renderApproval, renderReadouts, renderTimers, renderSteps, renderFacts, renderNotes, renderGestures,
+  renderDownloads, renderNewsDesk, renderDoctor, renderSettingsFields];
+const brokenSections = new Set();
+
+function render() {
+  // Each section on its own: one missing element or bad field must not blank every panel after it.
+  for (const section of RENDER_SECTIONS) {
+    try {
+      section();
+    } catch (error) {
+      if (!brokenSections.has(section.name)) console.error(`HUD section ${section.name} failed`, error);
+      brokenSections.add(section.name);
+    }
+  }
 }
 
 function renderReadouts() {
@@ -1653,13 +1671,34 @@ function briefItem(item, meta) {
 
 // ---------- dialogs ----------
 
-function modal(title, body, buttons, { wide = false } = {}) {
+// Modals stack: a newer one covers the open one, which comes back when the newer one closes, so no caller is
+// left waiting and an open question (an approval, say) is never answered by another popup replacing it.
+// handle.dismiss() closes a modal with no answer (undefined), even while it is covered.
+const coveredModals = [];
+let topModal = null;
+
+function modal(title, body, buttons, { wide = false, handle = {} } = {}) {
   return new Promise((resolve) => {
+    if (topModal) coveredModals.push(saveModal());
+    const entry = {};
+    const close = (value) => {
+      if (entry.closed) return;
+      entry.closed = true;
+      handle.dismiss = null;
+      if (topModal === entry) {
+        const below = coveredModals.pop();
+        if (below) restoreModal(below);
+        else { $("#modal").hidden = true; modalOnClose = null; topModal = null; }
+      } else {
+        coveredModals.splice(coveredModals.findIndex((saved) => saved.entry === entry), 1);
+      }
+      resolve(value);
+    };
+    handle.dismiss = () => close(undefined);
+    topModal = entry;
     $("#modal-title").textContent = title;
-    const bodyElement = $("#modal-body");
-    bodyElement.replaceChildren(...(Array.isArray(body) ? body : [document.createTextNode(body)]));
+    $("#modal-body").replaceChildren(...(Array.isArray(body) ? body : [document.createTextNode(body)]));
     $(".modal-card").classList.toggle("wide", wide);
-    const close = (value) => { $("#modal").hidden = true; modalOnClose = null; resolve(value); };
     modalOnClose = () => close(buttons.find((button) => button.cancel)?.value ?? null);
     $("#modal-buttons").replaceChildren(...buttons.map((button) => {
       const element = document.createElement("button");
@@ -1668,7 +1707,11 @@ function modal(title, body, buttons, { wide = false } = {}) {
       if (button.key) element.append(Object.assign(document.createElement("span"), { className: "key-hint", textContent: `[${button.key}]` }));
       element.dataset.key = button.key || "";
       element.onclick = async () => {
-        if (button.run) await button.run();
+        try {
+          if (button.run) await button.run();
+        } catch (error) {
+          toast(`That didn't work: ${error.message || error}`, "error");
+        }
         if (!button.keepOpen) close(button.value);
       };
       return element;
@@ -1676,6 +1719,20 @@ function modal(title, body, buttons, { wide = false } = {}) {
     $("#modal").hidden = false;
     $("#modal-buttons .on")?.focus();
   });
+}
+
+function saveModal() {
+  return { entry: topModal, title: $("#modal-title").textContent, body: [...$("#modal-body").childNodes],
+    buttons: [...$("#modal-buttons").childNodes], wide: $(".modal-card").classList.contains("wide"), onClose: modalOnClose };
+}
+
+function restoreModal(saved) {
+  $("#modal-title").textContent = saved.title;
+  $("#modal-body").replaceChildren(...saved.body);
+  $("#modal-buttons").replaceChildren(...saved.buttons);
+  $(".modal-card").classList.toggle("wide", saved.wide);
+  modalOnClose = saved.onClose;
+  topModal = saved.entry;
 }
 
 const yesNo = (title, text, yes = "Turn on") =>
@@ -1716,16 +1773,20 @@ function renderApproval() {
   const approval = state.approval;
   if (!approval && shownApproval) {
     shownApproval = null; // answered elsewhere or cancelled with Esc
-    $("#modal").hidden = true;
-    modalOnClose = null;
+    approvalModal?.dismiss?.();
+    approvalModal = null;
     return;
   }
   if (!approval || shownApproval === approval.id) return;
   shownApproval = approval.id;
+  const handle = approvalModal = {};
   modal(approval.title, approval.body, [
     { label: "No", value: false, key: "N", cancel: true },
     { label: "Yes", value: true, key: "Y", primary: true },
-  ]).then((yes) => act("approve", { id: approval.id, yes: Boolean(yes) }));
+  ], { handle }).then((yes) => {
+    if (approvalModal === handle) approvalModal = null;
+    if (yes !== undefined) act("approve", { id: approval.id, yes: Boolean(yes) });
+  });
 }
 
 function showReview(title, warning, text) {
@@ -1757,7 +1818,7 @@ async function screenMenu() {
   };
   const button = (label, onClick, on = false) => {
     const element = Object.assign(document.createElement("button"), { className: `box ${on ? "on" : ""}`, textContent: label });
-    element.onclick = () => { $("#modal").hidden = true; modalOnClose = null; onClick(); };
+    element.onclick = () => { modalOnClose?.(); onClick(); };
     return element;
   };
   const displayPicker = document.createElement("div");
@@ -2015,6 +2076,13 @@ addEventListener("keyup", (event) => {
 }, true);
 $("#skills-suggest").onclick = () => act("skills_suggest");
 $("#outputs-open").onclick = () => act("open_outputs");
+$("#doctor-run").onclick = () => act("doctor");
+$("#analytics-on").onchange = async (event) => {
+  const answer = await act("analytics", { enabled: event.target.checked, host: $("#analytics-host").value,
+    key: $("#analytics-key").value });
+  if (answer.ok) $("#analytics-key").value = "";
+  else event.target.checked = false;
+};
 for (const which of ["talk", "stop", "clip", "yes", "no", "dictate"]) {
   $(`#hotkey-${which}-change`).onclick = () => {
     if (hotkeyCapture) { hotkeyCapture = null; render(); return; }
@@ -2030,7 +2098,10 @@ $("#tv-drop").addEventListener("dragleave", () => $("#tv-drop").classList.remove
 $("#tv-drop").addEventListener("drop", (event) => {
   event.preventDefault();
   if (slidePayload) act("tv_show", slidePayload);
-  else if (event.dataTransfer.files.length) slideFile(event.dataTransfer.files[0]);
+  else if (event.dataTransfer.files.length) {
+    // a broken or unsupported picture (HEIC on Windows, say) rejects in createImageBitmap
+    slideFile(event.dataTransfer.files[0]).catch(() => toast("Couldn't open that file for the TV.", "warn"));
+  }
   endSlide();
 });
 // A photo or a text file dragged in from Explorer (or a picture from a web page) slides onto the TV too.

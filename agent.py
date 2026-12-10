@@ -25,13 +25,15 @@ from edge0_local import LABEL as EDGE0_LABEL, Edge0, Edge0Busy
 import instant_commands
 import roommasters
 from roommasters import RoomMemory
+import telemetry
 import token_budget
 from guards import execute
 from guards.redact import redact
 from guards.turn import TurnGuard
 from tool_selection import about_the_screen, fit, for_question
+from nova_log import LOG
 from tools import (CLAUDE_TOOL, GENERAL_TOOLS, GMAIL_TOOLS, LIBRARY_TOOL, LOCATION_TOOLS, NEWS_TOOL, PERSONAL_TOOLS,
-                   PRIMING_TOOL, BRING_IN_TOOL, NOTEBOOK_TOOL, SCREEN_TOOLS, SECOND_BRAIN_TOOLS, SKILL_TOOLS, TOOLS, TV_TOOL, execute_tool)
+                   PRIMING_TOOL, BRING_IN_TOOL, NOTEBOOK_TOOL, SCREEN_TOOLS, SECOND_BRAIN_TOOLS, SKILL_TOOLS, TOOLS, TV_TOOL, TOOL_FAILED, execute_tool)
 
 DEFAULT_MODEL = "qwen3:8b"
 SYSTEM_PROMPT = f"""You are Nova, a warm, patient personal assistant. You run locally on your owner's Windows PC, and the person talking to you is your owner: the one person you work for. Speak to them directly ("you"), like a trusted assistant who knows them; never talk about them as "the user". Your voice is a woman's.
@@ -671,6 +673,7 @@ class Agent:
                 break
             if response is None:  # stopped
                 break
+            self._count_cloud(response)
             messages.append({"role": "assistant", "content": response.content})
             if response.stop_reason == "pause_turn":  # a long web search: Claude carries on where it paused
                 continue
@@ -728,6 +731,7 @@ class Agent:
                 return None
             on_text(f" (I lost {self._online_name()} part way: {exc.why}.)")
             answer = "".join(said)
+        self.turn_stats["billing"] = getattr(self.cloud, "billing", "plan")
         answer = plain_reply(answer or "").strip() or ("Stopped." if cancel is not None and cancel.is_set()
                                                          else f"I didn't get an answer from {self._online_name()}. Please try again.")
         self.memory.save_message({"role": "assistant", "content": answer, "brain": "claude-plan"})
@@ -766,9 +770,8 @@ class Agent:
         elif quick.tool in ("set_timer", "cancel_timer") and self.timers is None:
             return None
         else:
-            try:
-                result = self._run_tool(quick.tool, dict(quick.arguments), approve_tool, prompt, None)
-            except Exception:  # e.g. media keys outside Windows: the AI answers it the usual way
+            result = self._run_tool(quick.tool, dict(quick.arguments), approve_tool, prompt, None)
+            if result.startswith(TOOL_FAILED):  # e.g. media keys outside Windows: the AI answers it the usual way
                 return None
             answer = quick.said or result
         self._private = False
@@ -876,6 +879,7 @@ class Agent:
                 break
             if response is None:  # stopped
                 break
+            self._count_cloud(response)
             messages.append({"role": "assistant", "content": response.content})
             tool_uses = [block for block in response.content if block.type == "tool_use"]
             if not tool_uses or response.stop_reason in ("max_tokens", "refusal") or round_number >= SCREEN_TOOL_ROUNDS:
@@ -897,6 +901,11 @@ class Agent:
         result = self._run_tool(name, block.input, approve_tool, prompt, screen)
         picture = screen.screenshot() if SCREEN_LIST.search(result) else None
         return {"type": "tool_result", "tool_use_id": block.id, "content": with_screenshot(result, picture)}
+
+    def _count_cloud(self, response: Any) -> None:
+        """Tokens and the model that served one online call, for the request log (telemetry)."""
+        telemetry.add_usage(self.turn_stats, response)
+        self.turn_stats["billing"] = getattr(self.cloud, "billing", "provider")
 
     def _free_cloud_ready(self) -> bool:
         return self.free_cloud is not None and time.monotonic() >= self._free_cloud_until
@@ -947,6 +956,7 @@ class Agent:
                     return None
                 on_text(f" (I lost the online brain part way: {self._fallback}.)")
                 break
+            self.turn_stats["billing"] = "free"
             message = response.get("message") if isinstance(response.get("message"), dict) else {}
             content = str(message.get("content") or "")
             if self.on_text is None and content:
@@ -1357,6 +1367,9 @@ def main() -> int:
             print(f"\nNova: {reply}")
         except OllamaError as exc:
             print(f"\nLocal Ollama error: {exc}")
+        except Exception as exc:  # one bad turn must not end the session
+            LOG.warning("CLI turn failed", exc_info=True)
+            print(f"\nThat didn't work: {exc}")
 
 
 if __name__ == "__main__":

@@ -82,30 +82,30 @@ Status: **open** = still in the code; **fixed**; **gone** = the code was removed
 | F-D7 | `NOVA_BROWSER` env overrides the browser binary | **fixed S4** (`NOVA_BROWSER` ignored in the frozen build) | S4 |
 | F-D8 | Password field fillable | **fixed** (`web_tasks.py:31` skips password fields) | — |
 | F-E1–E3 | Update pipeline | gone (removed in `1e2c29c`) | — |
-| F-F1 | `except Exception: pass` clusters | partly (9 left in `dashboard.py`) | S5 |
-| F-F2 | Settings writes hide failures | re-check | S5 |
+| F-F1 | `except Exception: pass` clusters | **fixed S5** (each failure goes to the redacted `nova.log`; none left silent in `dashboard.py`) | S5 |
+| F-F2 | Settings writes hide failures | **fixed S5** (atomic save; a failed save is logged and the owner is told once) | S5 |
 | F-F3 | Approval wait never times out in pop-up mode | **fixed S4** (pop-up gives up after `POPUP_GIVE_UP_SECONDS` and counts as no) | S4 |
-| F-F4 | Event queue drained on the UI thread | re-check | S5 |
-| F-F5 | `execute_tool` only catches `NotHere` | open | S5 |
-| F-F6 | `nova_mcp` unguarded `int(Content-Length)` | open (`nova_mcp.py:106`) | S5 |
-| F-F7 | `plan_brain` `wait(timeout=10)` uncaught | open (`plan_brain.py:252`) | S5 |
-| F-F8 | OBS `recv()` with no timeout | open (`app_control.py:204,211`) | S5 |
-| F-F9 | `discover._search` assumes a dict | re-check | S5 |
+| F-F4 | Event queue drained on the UI thread | **fixed S5** (one bad event no longer stops the pump; 200 events per tick; a failed HUD action still answers) | S5 |
+| F-F5 | `execute_tool` only catches `NotHere` | **fixed S5** (any tool crash becomes a `Tool error:` result and is logged) | S5 |
+| F-F6 | `nova_mcp` unguarded `int(Content-Length)` | **fixed S5** (`guards/body.body_length` in MCP, creative, HUD and phone servers) | S5 |
+| F-F7 | `plan_brain` `wait(timeout=10)` uncaught | **fixed S5** | S5 |
+| F-F8 | OBS `recv()` with no timeout | **by design** (`create_connection(timeout=5)` sets the socket timeout every `recv` uses) | S5 |
+| F-F9 | `discover._search` assumes a dict | **fixed S5** (anything but a list of repos reads as none) | S5 |
 | F-F10 | Image URL from the provider trusted | **fixed S4** (`guards/address.check_url` on provider image URLs) | S4 |
-| F-F11 | `restart_ollama` ignores kill failures | re-check | S5 |
+| F-F11 | `restart_ollama` ignores kill failures | **fixed S5** (a refused kill stops the restart instead of starting a second Ollama) | S5 |
 | F-F12 | AiSOC rationale swallows crashes | gone | — |
-| F-F13 | Six swallowed exceptions in `second_brain` | re-check | S5 |
+| F-F13 | Six swallowed exceptions in `second_brain` | **fixed S5** (the four broad ones are logged; the two `OSError`/`ValueError` reads are expected) | S5 |
 | F-G1 | 300-round screen loop | partly fixed S4 (`guards/loop_guard` stops repeats, polling and cycles); round cap left to S10 | S4/S10 |
 | F-G2 | Pipeline fix loop | gone | — |
-| F-G3 | `DeepWork.running` race | open (`claude_code.py:127,136`) | S5 |
-| F-G4 | `Discover` load/save race | re-check | S5 |
-| F-G5 | Route fetch reads up to 200 MB | open (`routes.py:257`) | S5 |
-| F-G6 | Heavy sync work on acting paths | re-check | S5 |
-| F-G7 | `location.with_time_limit` leaks threads | re-check | S5 |
-| F-G8 | Non-atomic saves | open (`second_brain.py:172,219` and others) | S5 |
+| F-G3 | `DeepWork.running` race | **fixed S5** (claims under a lock; the same job can't run twice at once) | S5 |
+| F-G4 | `Discover` load/save race | **fixed S5** (writes under the lock and atomic, so reads see a whole file) | S5 |
+| F-G5 | Route fetch reads up to 200 MB | **fixed S5** (2 MB cap for place searches, 200 MB for a city's roads, an oversize answer fails at once) | S5 |
+| F-G6 | Heavy sync work on acting paths | moved to S10 (acting paths) | S5 |
+| F-G7 | `location.with_time_limit` leaks threads | **by design** (the only caller's own `wait_for` ends the thread at the time limit) | S5 |
+| F-G8 | Non-atomic saves | **fixed S5** (`atomic_file.atomic_write` for every saved file that was written in place) | S5 |
 | F-G9 | Recorder truncation | gone | — |
 | F-G10 | 10-year local CA, no expiry check | **fixed S4** (5-year CA renewed 30 days before its end; server cert re-issued when the CA changes and never outlives it) | S4 |
-| F-G11 | CLI loop catches only `OllamaError` | re-check | S5 |
+| F-G11 | CLI loop catches only `OllamaError` | **fixed S5** | S5 |
 | F-G12 | Speaker threads never shut down | open (`voice.py:651,668`) | S9 |
 | F-G13 | Long blocking waits with no cancel | re-check | S9 |
 | F-G14 | Shannon kill-timer race | re-check | S14 |
@@ -113,16 +113,16 @@ Status: **open** = still in the code; **fixed**; **gone** = the code was removed
 | F-H1 | Shannon allows the whole private LAN | by design (`shannon_runner.py:59`); RoE gate in S14 | S14 |
 | F-H2 | Simulated findings look real | gone | — |
 | F-H3 | `_check_ui_token` builds a throwaway server | re-check | S14 |
-| F-I1 | One null lookup kills the HUD | re-check | S5 |
-| F-I2 | Uncaught `JSON.parse` on the event stream | open (`ui/app.js:384`) | S5 |
-| F-I3 | Unhandled rejection in the TV photo drop | re-check | S5 |
+| F-I1 | One null lookup kills the HUD | **fixed S5** (each HUD section renders on its own; a broken one is logged once) | S5 |
+| F-I2 | Uncaught `JSON.parse` on the event stream | **fixed S5** | S5 |
+| F-I3 | Unhandled rejection in the TV photo drop | **fixed S5** | S5 |
 | F-I4 | Anatomy SVG via `innerHTML` | **fixed S4** (`cleanSvg`: no scripts, handlers, foreignObject or outside links) | S4 |
 | F-I5 | Creative iframe without `sandbox` | **fixed S4** (`sandbox="allow-scripts allow-same-origin"`; parent checks the 127.0.0.1 origin) | S4 |
-| F-I6 | `modal()` promise leak | re-check | S5 |
+| F-I6 | `modal()` promise leak | **fixed S5** (modals stack: a newer one covers the open one and gives it back; an approval answered elsewhere closes its own popup only) | S5 |
 | F-I7 | `build.js` reaches into bench privates | re-check | S15 |
-| F-I8 | Always-on animation loops | partly fixed (shared frame clock, task 170) | S5 |
-| F-I9 | `act()` hides HTTP failures | open (no `response.ok` in `ui/app.js`) | S5 |
-| F-I10 | Stale-board failures silent | re-check | S5 |
+| F-I8 | Always-on animation loops | moved to S16 (speed pass); shared frame clock already in (task 170) | S5 |
+| F-I9 | `act()` hides HTTP failures | **fixed S5** (a non-OK answer shows its error) | S5 |
+| F-I10 | Stale-board failures silent | **fixed S5** (the TV keeps polling after a bad answer and says when Nova stops answering) | S5 |
 | F-I11 | Shannon sim timers | gone | — |
 | F-I12 | Ticker match picks the word "I" | open (`ui/trading.js:254`) | S14 |
 | F-I13 | Help text pipes a remote script to the shell | open (`ui/index.html:603`) | S13 |
@@ -131,5 +131,8 @@ Status: **open** = still in the code; **fixed**; **gone** = the code was removed
 
 **Totals at S0:** about 30 open, 2 fixed, 9 gone, 3 by design, the rest to re-check in their owner step.
 **After S4:** every S4-owned finding is fixed or recorded as by design; F-G1 finishes in S10.
+**After S5:** 20 S5-owned findings fixed, 2 by design (F-F8, F-G7), 2 moved on (F-G6 to S10, F-I8 to S16).
 
 S4 also added: one approval queue for the PC, phone and Telegram with a hash-chained ledger (`guards/approvals.py`, `guards/audit_log.py`; only an owner channel can answer), the execute guard (`guards/execute.py`), Secure Mode, and the app allow-list for autopilot (`guards/screen_apps.py`).
+
+S5 also added: a redacted rotating log (`nova_log.py`, `nova.log` in the data folder), tool failures returned to the model as results instead of crashes, atomic saves (`atomic_file.py`) for every settings and data file, HUD guards (each render section isolated, a modal stack so a buried approval can't be auto-declined), the Doctor (`doctor.py`, Settings → This PC, or `python doctor.py`), one request log per answer (`telemetry.py` → `requests.jsonl`: brain, why, latency, tokens, cost, watts; replaces `timings.jsonl` and `answers.jsonl`), and PostHog usage analytics (`analytics.py`), off by default and only to the owner's own project.

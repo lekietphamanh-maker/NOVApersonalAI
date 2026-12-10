@@ -125,6 +125,7 @@ def _sweep_stale_folders(root: Path | None = None) -> None:
 
 class PlanBrain:
     plan = True  # the agent hands this one a whole turn: Claude Code runs the tool loop itself
+    billing = "plan"  # the subscription the owner already pays: no per-token cost
     sees_screen = False  # screenshots stay with the API brain or the AI on this PC
 
     def __init__(self, model: str = DEFAULT_MODEL, effort: str = DEFAULT_EFFORT, tools: ToolServer | None = None,
@@ -263,7 +264,10 @@ class PlanBrain:
             except queue.Empty:
                 continue
             if line is None:  # Claude Code ended
-                session.process.wait(timeout=10)
+                try:
+                    session.process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass  # its output closed but it hangs on: _end() below stops it
                 if session.stderr_reader is not None:
                     session.stderr_reader.join(timeout=2)  # what it said on the way out, before deciding why
                 if not said and session.turns > 0 and not session.errors:

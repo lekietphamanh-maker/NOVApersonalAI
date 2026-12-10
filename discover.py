@@ -25,6 +25,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 import secret_store
+from atomic_file import atomic_write
 
 GITHUB = "https://api.github.com"
 CACHE_HOURS = 12
@@ -192,7 +193,7 @@ class Discover:
 
     def _save(self, data: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        atomic_write(self.path, json.dumps(data, ensure_ascii=False, indent=1))
 
     def history(self) -> dict[str, list[dict[str, Any]]]:
         data = self._load()
@@ -219,8 +220,10 @@ class Discover:
 
     def _search(self, interest: str, since: str) -> list[dict[str, Any]]:
         query = f"{interest} stars:>30 pushed:>{since} archived:false"
-        return self._get("/search/repositories?" + urlencode(
-            {"q": query, "sort": "stars", "order": "desc", "per_page": PER_INTEREST})).get("items", [])
+        answer = self._get("/search/repositories?" + urlencode(
+            {"q": query, "sort": "stars", "order": "desc", "per_page": PER_INTEREST}))
+        items = answer.get("items") if isinstance(answer, dict) else None
+        return [repo for repo in items if isinstance(repo, dict)] if isinstance(items, list) else []
 
     def _owner_repos(self, username: str) -> list[dict[str, Any]]:
         if not USER_NAME.match(username or ""):

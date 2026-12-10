@@ -31,6 +31,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from second_brain import page_name
+from atomic_file import atomic_write
 
 STATUSES = ("idea", "building", "shipped", "paused")
 STALE_DAYS = 7      # building, untouched this long: stalled
@@ -216,7 +217,7 @@ class Library:
             target = self.folder / f"{name}.md"
             if old is not None and old.title != name:
                 (self.folder / f"{old.title}.md").replace(target)  # a rename (also only the letters' case, on Windows)
-            target.write_text(render(project), encoding="utf-8")
+            atomic_write(target, render(project))
         return project
 
     def delete(self, title: str) -> bool:

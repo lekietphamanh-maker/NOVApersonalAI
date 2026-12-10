@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from workplace import safe_name
+from atomic_file import atomic_write
 
 MAX_PLAN_PARTS = 12
 MAX_PLAN_WIRES = 60
@@ -436,10 +437,9 @@ class BuildingBench:
     def save(self, name: str, title: str, circuit: Any, bom: Any, steps: Any, notes: str) -> str:
         label = safe_name(name or title or f"Building {datetime.now():%Y-%m-%d %H%M}")
         self.folder.mkdir(parents=True, exist_ok=True)
-        (self.folder / f"{label}.json").write_text(json.dumps({
+        atomic_write(self.folder / f"{label}.json", json.dumps({
             "name": label, "saved": datetime.now().isoformat(timespec="seconds"), "title": _line(title, 80),
-            "circuit": clean_circuit(circuit), "bom": clean_bom(bom), "steps": clean_steps(steps), "notes": _line(notes, 600)}),
-            encoding="utf-8")
+            "circuit": clean_circuit(circuit), "bom": clean_bom(bom), "steps": clean_steps(steps), "notes": _line(notes, 600)}))
         return label
 
     def saved(self) -> list[dict[str, Any]]:

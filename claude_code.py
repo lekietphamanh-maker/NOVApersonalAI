@@ -87,17 +87,31 @@ class DeepWork:
         self.folder, self.save, self.done, self.command = folder, save, done, command
         self.built, self.projects = built, projects
         self.running: list[str] = []
+        self._running_lock = threading.Lock()
 
     @property
     def available(self) -> bool:
         return self.command() is not None
+
+    def _claim(self, label: str) -> bool:
+        """False when the same job is already running: two copies would write the same file or folder at once."""
+        with self._running_lock:
+            if label in self.running:
+                return False
+            self.running.append(label)
+            return True
+
+    def _release(self, label: str) -> None:
+        with self._running_lock:
+            self.running.remove(label)
 
     def start(self, title: str, task: str) -> str:
         command = self.command()
         if command is None:
             return "Claude Code isn't installed on this PC, so Nova can't hand this off. Do it here instead."
         title = " ".join(str(title).split())[:80] or "Deep work"
-        self.running.append(title)
+        if not self._claim(title):
+            return f'Claude Code is already working on "{title}". Tell the owner it is still going.'
         threading.Thread(target=self._work, args=(title, str(task), command), name="NovaDeepWork", daemon=True).start()
         return (f'Claude Code is working on "{title}" in the background. It will be saved in outputs/ and the owner will '
                 "be told when it's ready. Tell them that in one sentence.")
@@ -109,7 +123,8 @@ class DeepWork:
         folder = project_folder(name, self.projects)
         folder.mkdir(parents=True, exist_ok=True)
         label = f"Build: {folder.name}"
-        self.running.append(label)
+        if not self._claim(label):
+            return f"Claude Code is already building {folder.name}. Tell the owner it is still going."
         threading.Thread(target=self._build, args=(label, folder, str(task), command), name="NovaBuild", daemon=True).start()
         return (f"Claude Code is building it in {folder} in the background; Nova opens it when it is done. Tell the owner "
                 "that in one sentence.")
@@ -124,7 +139,7 @@ class DeepWork:
             if self.built is not None:
                 self.built(folder.name, folder, False, str(exc))
         finally:
-            self.running.remove(label)
+            self._release(label)
 
     def _work(self, title: str, task: str, command: str) -> None:
         try:
@@ -133,4 +148,4 @@ class DeepWork:
         except Exception as exc:
             self.done(title, str(exc), False)
         finally:
-            self.running.remove(title)
+            self._release(title)

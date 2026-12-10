@@ -33,6 +33,7 @@ import node_runtime
 import rea_fit
 from lab_jobs import JobLog
 from claude_code import API_KEY_VARIABLES, find as find_claude
+from atomic_file import atomic_write
 
 REA_PACKAGE = "rea-agents@6.9.0"  # pinned: a new REA version is a change to Nova, reviewed like any other
 NODE_NEEDED = ((22, 23, 4), (24, 22, 1), (26, 12, 1))  # REA's engines: ^22.23.4 || ^24.22.1 || >=26.12.1
@@ -383,7 +384,7 @@ class ReverseEngineering:
                 fit = {"findings": [], "message": "Fit scoring didn't run for this report."}
             path = self.save(title, f"Target: {target}\n\n{report}")
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "blueprint.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
+            atomic_write(folder / "blueprint.json", json.dumps(plan, ensure_ascii=False, indent=1))
             rea_fit.write_fit(folder, fit)
             summary = "\n".join(report.splitlines()[:6])
             fit_line = f"Fit: {rea_fit.fit_summary(fit['findings'])}\n" if fit["findings"] else ""

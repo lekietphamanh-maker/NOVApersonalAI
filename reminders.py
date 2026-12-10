@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
+from atomic_file import atomic_write
 
 REPEATS = ("none", "daily", "weekdays", "weekly", "monthly")
 TIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S")
@@ -69,7 +70,7 @@ class Reminders:
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps([asdict(item) for item in self._items], ensure_ascii=False, indent=1), encoding="utf-8")
+        atomic_write(self.path, json.dumps([asdict(item) for item in self._items], ensure_ascii=False, indent=1))
 
     def items(self) -> list[Reminder]:
         with self._lock:

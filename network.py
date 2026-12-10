@@ -26,6 +26,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from atomic_file import atomic_write
 
 TIMEOUT_SECONDS = 15
 PING_TIMEOUT_MS = 1000
@@ -240,7 +241,7 @@ class NetworkPanel:
     def _save_json(self, name: str, rows: list[dict[str, Any]]) -> None:
         try:
             self._data_dir.mkdir(parents=True, exist_ok=True)
-            (self._data_dir / name).write_text(json.dumps(rows, indent=1), encoding="utf-8")
+            atomic_write(self._data_dir / name, json.dumps(rows, indent=1))
         except OSError:
             pass  # history is a bonus; a failed save must never break a measurement
 

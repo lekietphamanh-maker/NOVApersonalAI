@@ -1065,6 +1065,18 @@
         <button class="box" id="model-unload">Unload (free graphics memory)</button></div>
       <p class="muted small" id="gpu-tip"></p>
       <dl class="facts" id="system-facts"></dl>
+      <h4>Doctor</h4>
+      <p class="muted small">One line per part Nova needs. The camera and mic are counted, never turned on.</p>
+      <div class="row wrap"><button class="box" id="doctor-run">Check this PC</button></div>
+      <ul class="list doctor" id="doctor-lines" aria-live="polite"></ul>
+      <p class="small" id="doctor-summary"></p>
+      <h4>Usage analytics</h4>
+      <p class="muted small">Off unless you turn it on. Sends to your own PostHog project only: app start (version, OS),
+        each answer's brain kind, time, tokens and cost, and Doctor counts. Never what you say, Nova's answers, names,
+        paths or addresses.</p>
+      <label class="check"><input type="checkbox" id="analytics-on"> Send usage analytics to my PostHog project</label>
+      <div class="row wrap"><input class="field" id="analytics-host" placeholder="https://us.i.posthog.com" aria-label="PostHog address" autocomplete="off">
+        <input class="field" id="analytics-key" type="password" placeholder="phc_... project key" aria-label="PostHog project key" autocomplete="off"></div>
     </div>
   </section>
 </aside>

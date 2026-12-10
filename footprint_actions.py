@@ -15,6 +15,7 @@ from typing import Any
 
 import bughunter
 import footprint
+from atomic_file import atomic_write
 
 MAX_IDS = 8
 MAX_CASES = 50
@@ -116,7 +117,7 @@ class FootprintActions:
         folder = self._footprint_folder() / "cases"
         folder.mkdir(parents=True, exist_ok=True)
         case = {"id": time.strftime("%Y%m%d-%H%M%S"), **result.as_dict()}
-        (folder / f"{case['id']}.json").write_text(json.dumps(case, indent=1), encoding="utf-8")
+        atomic_write(folder / f"{case['id']}.json", json.dumps(case, indent=1))
         for old in sorted(folder.glob("*.json"))[:-MAX_CASES]:
             old.unlink(missing_ok=True)
         title = ("Footprint self-audit " if result.kind == "self" else "Footprint case ") + case["id"]

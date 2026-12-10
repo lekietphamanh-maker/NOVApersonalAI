@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
+from atomic_file import atomic_write
+from nova_log import LOG
 
 DEFAULT_EXCLUDE = ("inprivate, incognito, private browsing, password, 1password, bitwarden, keepass, lastpass, bank, "
                    "zoom, teams, meet -, skype, discord, whatsapp, messenger, telegram, signal, zalo, facetime")
@@ -216,7 +218,7 @@ class Vault:
             while unique and path.exists():
                 counter += 1
                 path = path.with_name(f"{datetime.now():%Y-%m-%d} {name} {counter}.md")
-            path.write_text(f"# {title}\n\nClipped {datetime.now():%Y-%m-%d %H:%M}\n\n{text.strip()}\n", encoding="utf-8")
+            atomic_write(path, f"# {title}\n\nClipped {datetime.now():%Y-%m-%d %H:%M}\n\n{text.strip()}\n")
         return path
 
     def recent(self, days: int = 7, limit: int = 12_000) -> str:
@@ -323,7 +325,7 @@ class Vault:
 
     def _save_ledger(self, ledger: dict) -> None:
         import json
-        (self.wiki / ".ingested.json").write_text(json.dumps(ledger, indent=1), encoding="utf-8")
+        atomic_write(self.wiki / ".ingested.json", json.dumps(ledger, indent=1))
 
     def new_sources(self) -> list[tuple[str, str]]:
         """(source link, new text) for each raw file added or grown since the last ingest. Notes that only grow
@@ -359,6 +361,7 @@ def read_source(path: Path) -> str:
             from pypdf import PdfReader
             return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
         except Exception:
+            LOG.info("second brain could not read %s", path.name, exc_info=True)
             return ""
     return path.read_text(encoding="utf-8", errors="replace")
 
@@ -451,6 +454,7 @@ class SecondBrain:
         try:
             text = self.read_text()
         except Exception:
+            LOG.info("second brain could not read the screen", exc_info=True)
             return
         if len(text.strip()) > 200:
             self.last_seen = (title, text)
@@ -552,7 +556,7 @@ class SecondBrain:
             try:
                 self.ingest()
             except Exception:
-                pass
+                LOG.warning("second brain could not fold the summary into the wiki", exc_info=True)
         return f"Added to {path.name} in the vault."
 
     # ---- the wiki ----
@@ -701,7 +705,7 @@ def make_video_ear(transcribe: Callable[[bytes], str], busy: Callable[[], bool])
                 import pythoncom
                 pythoncom.CoInitializeEx(0)  # this thread talks to Windows audio (COM, multithreaded)
             except Exception:
-                pass
+                LOG.info("second brain: COM was already set up on this thread", exc_info=True)
             speaker = soundcard.default_speaker()
             state["recorder"] = soundcard.get_microphone(str(speaker.name), include_loopback=True)
         if busy():

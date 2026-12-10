@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from atomic_file import atomic_write
 
 SCORE_PER_KEYWORD = 10
 SCORE_PER_PART = 20
@@ -248,7 +249,7 @@ def write_fit(folder: Path, fit: dict[str, Any]) -> Path:
     """The findings next to the report (fit.json), best effort — a failure here must never fail the job."""
     path = Path(folder) / "fit.json"
     try:
-        path.write_text(json.dumps(fit, ensure_ascii=False, indent=1), encoding="utf-8")
+        atomic_write(path, json.dumps(fit, ensure_ascii=False, indent=1))
     except OSError:
         pass
     return path

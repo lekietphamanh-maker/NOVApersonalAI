@@ -28,6 +28,7 @@ from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+from atomic_file import atomic_write
 
 SITES_URL = "https://raw.githubusercontent.com/sherlock-project/sherlock/master/sherlock_project/resources/data.json"
 SITES_MAX_AGE_S = 7 * 24 * 3600
@@ -132,7 +133,7 @@ def load_sites(cache: Path, get: Fetch = fetch, now: float | None = None) -> dic
                 raise RuntimeError("Couldn't download Sherlock's site list. Check the internet and try again.")
         else:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps(data), encoding="utf-8")
+            atomic_write(cache, json.dumps(data))
     return {name: site for name, site in data.items()
             if isinstance(site, dict) and "url" in site and not site.get("isNSFW")}
 
