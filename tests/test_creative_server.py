@@ -218,3 +218,22 @@ class OpenWindowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CreativeServerPortTests(unittest.TestCase):
+    def test_a_stopped_server_lets_go_of_its_port_and_two_live_ones_never_share_one(self) -> None:
+        import socket
+
+        first = creative_mode.CreativeServer()
+        first.start()
+        second = creative_mode.CreativeServer()
+        second.start()
+        self.addCleanup(second.stop)
+        self.assertNotEqual(first.port, second.port, "a second server bound the port beside the first")
+        port = first.port
+        still_referenced = first._httpd  # as a browser's keep-alive connection keeps its handler thread, and the server
+        first.stop()
+        # A socket left open after stop keeps accepting into its backlog: the next page's requests would hang there.
+        with self.assertRaises(OSError):
+            socket.create_connection(("127.0.0.1", port), timeout=2).close()
+        del still_referenced

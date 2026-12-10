@@ -241,6 +241,12 @@ class _Handler(SimpleHTTPRequestHandler):
         return None
 
 
+class _Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second server bind the same port beside a live one (or a stopped one still
+    # holding its socket), and the browser's requests can land on the wrong one and hang; off there.
+    allow_reuse_address = sys.platform != "win32"
+
+
 def creative_profile_dir() -> Path:
     """A browser profile of Nova's own for the standalone creative window, apart from the owner's own browser."""
     return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Alfred" / "creative-browser"
@@ -289,9 +295,9 @@ class CreativeServer:
         if self._httpd is None:
             handler = partial(_Handler, directory=str(creative_folder()), server_state=self)
             try:
-                self._httpd = ThreadingHTTPServer(("127.0.0.1", PREFERRED_PORT), handler)
+                self._httpd = _Server(("127.0.0.1", PREFERRED_PORT), handler)
             except OSError:
-                self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+                self._httpd = _Server(("127.0.0.1", 0), handler)
             threading.Thread(target=self._httpd.serve_forever, name="AlfredCreative", daemon=True).start()
         return self.url
 
@@ -381,6 +387,7 @@ class CreativeServer:
     def stop(self) -> None:
         if self._httpd is not None:
             self._httpd.shutdown()
+            self._httpd.server_close()
             self._httpd = None
 
 

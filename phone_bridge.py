@@ -88,6 +88,11 @@ def lan_address() -> str:
             return "127.0.0.1"
 
 
+class _Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets another program bind the same port beside Nova (and hear its requests); off there.
+    allow_reuse_address = sys.platform != "win32"
+
+
 class _Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".html": "text/html", ".png": "image/png"}
 
@@ -283,10 +288,10 @@ class PhoneBridge:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(certificate, key)
-            self._httpd = ThreadingHTTPServer((host, port), partial(_Handler, directory=str(phone_folder()), bridge=self))
+            self._httpd = _Server((host, port), partial(_Handler, directory=str(phone_folder()), bridge=self))
             # The handshake happens on the request's own thread, so a slow phone never blocks the others.
             self._httpd.socket = context.wrap_socket(self._httpd.socket, server_side=True, do_handshake_on_connect=False)
-            self._setup = ThreadingHTTPServer((host, setup_port), partial(_SetupHandler, directory=str(phone_folder()), bridge=self))
+            self._setup = _Server((host, setup_port), partial(_SetupHandler, directory=str(phone_folder()), bridge=self))
             for server, name in ((self._httpd, "AlfredPhone"), (self._setup, "AlfredPhoneSetup")):
                 server.daemon_threads = True
                 server.handle_error = lambda _request, _address: None  # e.g. a phone that doesn't trust the certificate yet
