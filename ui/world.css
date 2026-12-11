@@ -28,6 +28,7 @@
 .world-list button { display: grid; grid-template-columns: 12px 1fr; column-gap: 8px; width: 100%; padding: 8px 2px; text-align: left;
   border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: 400 12.5px/1.35 var(--sans, inherit); cursor: pointer; }
 .world-list button:hover, .world-list button:focus-visible { background: rgba(var(--accent-rgb), 0.08); outline: none; }
+.world-list button:focus-visible { box-shadow: inset 2px 0 0 var(--accent); }
 .world-list i { margin-top: 4px; }
 .world-list small { grid-column: 2; color: var(--dim); font-size: 11px; }
 @media (max-width: 900px) {

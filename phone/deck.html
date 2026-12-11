@@ -215,6 +215,7 @@
     .time-card, .music-card { display: none; }
     #keyboard, #input-area { height: 62vh; }
   }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 </style>
 </head>
 <body>
@@ -238,7 +239,7 @@
   <article class="card actions-card">
     <div class="tabs"><button data-tab="nova">Nova</button><button data-tab="shortcuts">Shortcuts</button><button data-tab="apps">Apps</button></div>
     <div id="chips"></div>
-    <form id="type" autocomplete="off"><input id="type-text" maxlength="1000" placeholder="Type on the PC (any language, emoji)…" enterkeyhint="send"><button>Type</button></form>
+    <form id="type" autocomplete="off"><input id="type-text" aria-label="Type on the PC" maxlength="1000" placeholder="Type on the PC (any language, emoji)…" enterkeyhint="send"><button>Type</button></form>
   </article>
 </section>
 <section id="input-area">

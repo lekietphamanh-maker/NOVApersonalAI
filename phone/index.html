@@ -74,6 +74,7 @@
   #unpaired { display: none; padding: 30px 22px; line-height: 1.6; }
   body.unpaired #unpaired { display: block; }
   body.unpaired #screen, body.unpaired form { display: none; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 </style>
 </head>
 <body>
@@ -105,7 +106,7 @@
 </main>
 <form id="ask">
   <button type="button" id="mic" aria-label="Hold to talk to Nova" hidden>HOLD<br>TO TALK</button>
-  <input id="text" type="text" placeholder="Ask Nova…" autocomplete="off" enterkeyhint="send" maxlength="2000">
+  <input id="text" aria-label="Ask Nova" type="text" placeholder="Ask Nova…" autocomplete="off" enterkeyhint="send" maxlength="2000">
   <button type="submit">Send</button>
 </form>
 <div id="approval" role="dialog" aria-modal="true">

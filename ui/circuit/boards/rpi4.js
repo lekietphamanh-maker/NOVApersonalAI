@@ -194,7 +194,7 @@ while True:
     { q: 'Where is the Wi-Fi hiding?', part: 'wifi', hint: 'Under the metal can next to the GPIO header' },
   ],
   facts: [
-    'The Raspberry Pi 4 is roughly 40 times faster than the very first model from 2012, yet the starting price is the same $35.',
+    'The Raspberry Pi 4 is many times faster than the very first model from 2012, yet its cheapest version launched at the same $35.',
     'The Wi-Fi antenna is not a component at all — it is a specially shaped cut-out in the copper layer of the board itself.',
     'Raspberry Pi boards are built at the Sony factory in Wales, and tens of millions of them have been sold.',
   ],

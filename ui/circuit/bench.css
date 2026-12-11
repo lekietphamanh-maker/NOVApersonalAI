@@ -10,7 +10,7 @@
 .rl-title { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-size: 18px; }
 .rl-title b { font-weight: 600; } .rl-title span { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); margin-left: 8px; letter-spacing: .02em; }
 .rl-btn { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 6px 14px; font-size: 13px; transition: background .15s, border-color .15s, transform .1s; }
-.rl-btn:hover { border-color: rgba(29, 27, 22, .4); } .rl-btn:active { transform: translateY(1px); }
+.rl-btn:hover, .rl-btn:focus-visible { border-color: rgba(29, 27, 22, .4); } .rl-btn:active { transform: translateY(1px); }
 .rl-primary { background: var(--ink); color: #fff !important; border-color: var(--ink); padding-inline: 20px; font-weight: 600; }
 .rl-primary.is-ready { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 4px rgba(47, 143, 78, .18); }
 .rl-primary.is-stop { background: var(--acc); border-color: var(--acc); }

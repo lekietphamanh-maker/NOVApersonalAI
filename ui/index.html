@@ -97,13 +97,13 @@
     <h4 id="map-note-title"></h4>
     <div id="map-colors" class="map-swatches" aria-label="Colour"></div>
     <div id="map-icons" class="map-icons" aria-label="Icon"></div>
-    <input id="map-own-icon" class="map-own-icon" maxlength="16" placeholder="Or type / paste your own emoji (Win + .)" autocomplete="off">
-    <textarea id="map-note-text" placeholder="Notes for this idea: details, links, to-dos… (saved with the map)"></textarea>
+    <input id="map-own-icon" aria-label="Your own emoji" class="map-own-icon" maxlength="16" placeholder="Or type / paste your own emoji (Win + .)" autocomplete="off">
+    <textarea id="map-note-text" aria-label="Notes for this idea" placeholder="Notes for this idea: details, links, to-dos… (saved with the map)"></textarea>
     <button id="map-link" class="box small" type="button" title="L">🔗 Link to another idea</button>
   </aside>
   <form id="map-quick" class="map-quick" autocomplete="off">
     <span id="map-quick-where" class="map-quick-where"></span>
-    <input id="map-quick-text" placeholder="Type an idea and press Enter · paste many lines · “Idea > sub-idea”" maxlength="2000">
+    <input id="map-quick-text" aria-label="Add an idea" placeholder="Type an idea and press Enter · paste many lines · “Idea > sub-idea”" maxlength="2000">
     <button type="button" class="box small on" id="map-ask" title="Nova adds ideas about the selected idea, or the topic">✦ Ask Nova</button>
   </form>
   <p class="map-help">Double-click: new idea (on the core: rename the topic) · drag: move · drop on an idea: sub-idea · drop on the core: main idea ·
@@ -138,8 +138,8 @@
       <header><h3>Separate apps</h3><span class="adv-note">Run on their own, beside Nova</span>
         <details class="adv-add"><summary class="box small">+ Your app</summary>
           <form id="adv-app-form" autocomplete="off">
-            <input name="name" maxlength="40" placeholder="Name" required>
-            <input name="target" maxlength="400" placeholder="https://… or C:\path\to\app.exe" required>
+            <input name="name" aria-label="Name" maxlength="40" placeholder="Name" required>
+            <input name="target" aria-label="Address or program" maxlength="400" placeholder="https://… or C:\path\to\app.exe" required>
             <button class="box small on" type="submit">Add</button>
           </form>
         </details>
@@ -173,7 +173,7 @@
   </div>
   <aside class="build-reply" id="build-reply" hidden aria-live="polite"></aside>
   <form class="build-ask" id="build-ask" autocomplete="off">
-    <input id="build-question" class="field" maxlength="2000" placeholder="Describe what to build (“a blinking LED on an Uno”) or ask about the bench; or just talk">
+    <input id="build-question" aria-label="Ask about the build" class="field" maxlength="2000" placeholder="Describe what to build (“a blinking LED on an Uno”) or ask about the bench; or just talk">
     <button class="box small on" type="submit">Ask Nova</button>
   </form>
   <div class="build-dialog" id="build-dialog" hidden role="dialog" aria-modal="true"><div><p></p><div class="build-choices"></div></div></div>
@@ -211,7 +211,7 @@
       <span class="wp-orb-hint">Tap Nova to start projecting</span></button>
   </div>
   <form class="wp-ask" id="wp-ask" autocomplete="off">
-    <input id="wp-question" class="field" maxlength="2000" placeholder="Ask Nova about the board (select items to ask about them; or just talk)">
+    <input id="wp-question" aria-label="Ask Nova about the board" class="field" maxlength="2000" placeholder="Ask Nova about the board (select items to ask about them; or just talk)">
     <button class="box small on" type="submit">Ask Nova</button>
   </form>
   <aside class="wp-reply" id="wp-reply" hidden aria-live="polite"></aside>
@@ -480,11 +480,11 @@
       <div class="row wrap"><button class="box" id="news-toggle">Turn on</button>
         <button class="box" id="news-run" hidden>Collect now</button></div>
       <p class="status-line" id="news-status"></p>
-      <div class="row"><input id="news-key" class="field" type="password" maxlength="80" autocomplete="off"
+      <div class="row"><input id="news-key" aria-label="GNews API key" class="field" type="password" maxlength="80" autocomplete="off"
           placeholder="GNews API key (free at gnews.io, optional)">
         <button class="box" id="news-key-save">Save key</button>
         <button class="box" id="news-key-forget" hidden>Remove</button></div>
-      <div class="row"><input id="news-query" class="field" maxlength="200" placeholder="Search the news: a company, person or topic" autocomplete="off">
+      <div class="row"><input id="news-query" aria-label="Search the news" class="field" maxlength="200" placeholder="Search the news: a company, person or topic" autocomplete="off">
         <select id="news-days" class="field news-days"><option value="1">Today</option><option value="7">7 days</option>
           <option value="30">30 days</option><option value="365">A year</option></select></div>
       <select id="news-category" class="field"><option value="">All topics</option></select>
@@ -602,7 +602,7 @@
         <summary><span class="folder" aria-hidden="true"></span>Claude · Nova's online brain <span class="need-state" id="need-claude-state"></span></summary>
         <h4>On your Claude plan (no API credit)</h4>
         <ol class="need-steps">
-          <li>Install <b>Claude Code</b>: in PowerShell run <code>irm https://claude.ai/install.ps1 | iex</code> (or get it from claude.com/product/claude-code).</li>
+          <li>Install <b>Claude Code</b> from claude.com/product/claude-code (or, in PowerShell, <code>irm https://claude.ai/install.ps1 | iex</code>).</li>
           <li>Open a new terminal, run <code>claude</code> once and sign in with your Claude account (Pro or Max). Close it with <code>/exit</code>.</li>
           <li>In Settings → Nova's brain choose <b>Claude</b> (or Auto), and <b>Pay with: My Claude plan</b>. It counts toward your plan's usage limit; at the limit the AI on this PC answers.</li>
         </ol>
@@ -650,7 +650,7 @@
         </ol>
         <p class="muted small" id="telegram-info"></p>
         <p class="small" id="telegram-code-row" hidden>Pairing code: <b id="telegram-code"></b></p>
-        <div class="row"><input id="telegram-token" class="field" type="password" maxlength="80" autocomplete="off"
+        <div class="row"><input id="telegram-token" aria-label="Telegram bot token" class="field" type="password" maxlength="80" autocomplete="off"
             placeholder="Bot token from @BotFather (123456789:AA…)">
           <button class="box" id="telegram-token-save">Save token</button></div>
         <div class="row wrap"><button class="box on" id="telegram-toggle">Turn Telegram on</button>
@@ -663,7 +663,7 @@
           <li>Paste it below, choose who answers while the PC is off, and click <b>Set up relay</b>. Nova uses the token once and doesn't keep it.</li>
         </ol>
         <p class="muted small" id="telegram-relay-info"></p>
-        <input id="telegram-cloudflare" class="field" type="password" maxlength="100" autocomplete="off"
+        <input id="telegram-cloudflare" aria-label="Cloudflare API token" class="field" type="password" maxlength="100" autocomplete="off"
           placeholder="Cloudflare API token (used once, not kept)">
         <label class="field-label" for="telegram-relay-brain">While the PC is off</label>
         <select id="telegram-relay-brain" class="field">
@@ -755,7 +755,7 @@
           <li>Tasks → Reverse engineering → <b>Turn on</b>, and read what it does.</li>
           <li>Say “reverse engineer &lt;app, site, file or folder&gt; and tell me how &lt;part&gt; works”. Only on things you're allowed to analyse. The report lands in outputs/ and the Library.</li>
         </ol>
-        <div class="row"><input id="node-path" class="field" maxlength="400" autocomplete="off" spellcheck="false"
+        <div class="row"><input id="node-path" aria-label="Where node.exe is" class="field" maxlength="400" autocomplete="off" spellcheck="false"
             placeholder="Where node.exe is (only if Nova can't find it)">
           <button class="box" id="node-path-save">Save</button></div>
       </details>
@@ -767,7 +767,7 @@
           <li><b>VS Code:</b> install it, then in VS Code press Ctrl+Shift+P → <b>Shell Command: Install 'code' command in PATH</b> (the installer usually does this). Then: “open my portfolio project in VS Code”.</li>
           <li>Anything else still works the old way: Nova clicks on the screen with Screen assist.</li>
         </ol>
-        <div class="row"><input id="obs-password" class="field" type="password" maxlength="120" autocomplete="off" placeholder="OBS WebSocket password (only if authentication is on)">
+        <div class="row"><input id="obs-password" aria-label="OBS WebSocket password" class="field" type="password" maxlength="120" autocomplete="off" placeholder="OBS WebSocket password (only if authentication is on)">
           <button class="box" id="obs-password-save">Save</button></div>
       </details>
       <details class="sub" id="need-ollama-cloud">
@@ -806,10 +806,10 @@
         <summary>Custom versions and comparing models</summary>
         <p class="muted small">Make your own version of an installed model: its own instructions, temperature and context length, under a new name (nova-…). The original stays exactly as it is.</p>
         <div class="row"><select id="version-base" class="field" aria-label="Start from"></select>
-          <input id="version-name" class="field" maxlength="40" placeholder="Name, e.g. study" autocomplete="off"></div>
-        <textarea id="version-system" class="field" rows="3" maxlength="4000" placeholder="Its own instructions (system prompt), optional"></textarea>
-        <div class="row"><input id="version-temp" class="field" type="number" step="0.1" min="0" max="2" placeholder="Temperature (0–2)">
-          <input id="version-ctx" class="field" type="number" step="1024" min="2048" max="32768" placeholder="Context (e.g. 8192)">
+          <input id="version-name" aria-label="Version name" class="field" maxlength="40" placeholder="Name, e.g. study" autocomplete="off"></div>
+        <textarea id="version-system" aria-label="Version instructions" class="field" rows="3" maxlength="4000" placeholder="Its own instructions (system prompt), optional"></textarea>
+        <div class="row"><input id="version-temp" aria-label="Temperature" class="field" type="number" step="0.1" min="0" max="2" placeholder="Temperature (0–2)">
+          <input id="version-ctx" aria-label="Context length" class="field" type="number" step="1024" min="2048" max="32768" placeholder="Context (e.g. 8192)">
           <button class="box on" id="version-create">Create</button></div>
         <ul id="versions-list" class="memory-list"></ul>
         <label class="field-label">Compare two models (Nova's 7 quick checks)</label>
@@ -838,8 +838,8 @@
       <h3>Edge0 on this PC</h3>
       <p class="muted small" id="edge0-info"></p>
       <label class="check"><input type="checkbox" id="edge0-on"> Edge0 35B answers the questions that stay on this PC (Ollama answers when Edge0 is busy or off)</label>
-      <input id="edge0-exe" class="field" maxlength="400" placeholder="edge0-infer.exe, so Nova starts it (optional)" autocomplete="off" spellcheck="false">
-      <input id="edge0-model" class="field" maxlength="400" placeholder="Converted model folder, the one with model.json" autocomplete="off" spellcheck="false">
+      <input id="edge0-exe" aria-label="edge0-infer.exe path" class="field" maxlength="400" placeholder="edge0-infer.exe, so Nova starts it (optional)" autocomplete="off" spellcheck="false">
+      <input id="edge0-model" aria-label="Converted model folder" class="field" maxlength="400" placeholder="Converted model folder, the one with model.json" autocomplete="off" spellcheck="false">
       <div class="row"><select id="edge0-device" class="field" aria-label="Edge0 runs on">
           <option value="cpu">Processor (CPU)</option><option value="vulkan">Graphics card (Vulkan build)</option></select>
         <button class="box" id="edge0-save" type="button">Save</button></div>
@@ -850,9 +850,9 @@
         <summary>Add an API brain</summary>
         <label class="field-label" for="api-provider">Provider</label>
         <select id="api-provider" class="field"></select>
-        <input id="api-base" class="field" maxlength="200" placeholder="Address (https://…/v1)" autocomplete="off" spellcheck="false">
-        <input id="api-key" class="field" type="password" maxlength="400" autocomplete="off" placeholder="API key">
-        <div class="row"><input id="api-model" class="field" list="api-models" maxlength="120" placeholder="Model" autocomplete="off" spellcheck="false">
+        <input id="api-base" aria-label="API address" class="field" maxlength="200" placeholder="Address (https://…/v1)" autocomplete="off" spellcheck="false">
+        <input id="api-key" aria-label="API key" class="field" type="password" maxlength="400" autocomplete="off" placeholder="API key">
+        <div class="row"><input id="api-model" aria-label="Model" class="field" list="api-models" maxlength="120" placeholder="Model" autocomplete="off" spellcheck="false">
           <button class="box" id="api-load-models" type="button">Load models</button></div>
         <datalist id="api-models"></datalist>
         <p class="muted small" id="api-hint"></p>
@@ -934,7 +934,7 @@
         </select>
         <select id="gesture-action" class="field" aria-label="What it does"></select>
       </div>
-      <input id="gesture-phrase" class="field" maxlength="200" placeholder="What to ask Nova, e.g. what's the weather today?" autocomplete="off" hidden>
+      <input id="gesture-phrase" aria-label="What to ask Nova" class="field" maxlength="200" placeholder="What to ask Nova, e.g. what's the weather today?" autocomplete="off" hidden>
       <div class="row"><button class="box on" id="gesture-add">Record · hold your pose 3 s</button></div>
       <p id="gesture-status" class="status-line"></p>
     </div>
@@ -960,7 +960,7 @@
       </div>
       <h3>Location</h3>
       <p class="muted small" id="location-info"></p>
-      <div class="row"><input id="location-city" class="field" maxlength="80" placeholder="Your city, e.g. Da Nang or Sydney, Australia" autocomplete="off">
+      <div class="row"><input id="location-city" aria-label="Your city" class="field" maxlength="80" placeholder="Your city, e.g. Da Nang or Sydney, Australia" autocomplete="off">
         <button class="box" id="location-save">Save</button></div>
       <div class="row wrap"><button class="box" id="location-device">Use this PC's location</button>
         <button class="box" id="location-forget" hidden>Forget my location</button></div>
@@ -986,7 +986,7 @@
         <button class="box" id="brain-ingest" hidden title="Turn new files in raw/ into wiki pages">Ingest</button>
         <button class="box" id="brain-open">Open in Obsidian</button>
         <button class="box" id="brain-skills" title="Install claude-obsidian and obsidian-skills (both MIT) into Nova's Claude Code: ingest, query, lint, search, research, canvases, and correct Obsidian Markdown, properties, Bases and Canvas">Upgrade skills</button></div>
-      <div class="row"><input id="brain-vault" class="field" maxlength="400" placeholder="Vault folder, e.g. C:\Users\you\Documents\Second Brain" autocomplete="off">
+      <div class="row"><input id="brain-vault" aria-label="Vault folder" class="field" maxlength="400" placeholder="Vault folder, e.g. C:\Users\you\Documents\Second Brain" autocomplete="off">
         <button class="box" id="brain-vault-save">Save</button></div>
       <label class="check"><input type="checkbox" id="brain-videos"> Also listen to videos and reels I watch (YouTube, Instagram, Facebook, TikTok) and write down what they say (needs Whisper)</label>
       <p class="muted small">Never read (one per comma; window titles or app names containing these):</p>
@@ -1030,7 +1030,7 @@
       <div class="row wrap"><button class="box" id="notes-index">Index my notes</button></div>
       <h4>Roads for offline routes</h4>
       <p class="muted small" id="cities-info"></p>
-      <div class="row"><input id="keep-city" class="field" maxlength="80" autocomplete="off" placeholder="City, e.g. Ho Chi Minh City">
+      <div class="row"><input id="keep-city" aria-label="City" class="field" maxlength="80" autocomplete="off" placeholder="City, e.g. Ho Chi Minh City">
         <button class="box" id="keep-city-save">Keep its roads</button></div>
     </div>
     <div class="card" id="update-card">
@@ -1112,7 +1112,7 @@
   </div>
   <form id="ask" class="ask" autocomplete="off">
     <button type="button" class="icon-button" id="speak-toggle" aria-pressed="false" title="Speak replies">🔈</button>
-    <input id="text" placeholder="Ask Nova…   ( / )" maxlength="4000" enterkeyhint="send">
+    <input id="text" aria-label="Ask Nova" placeholder="Ask Nova…   ( / )" maxlength="4000" enterkeyhint="send">
     <button type="submit" class="box on" id="send">Send</button>
   </form>
   <div class="status-right">

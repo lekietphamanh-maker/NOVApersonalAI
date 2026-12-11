@@ -81,6 +81,7 @@
 .trading-hero-note { margin: 0; padding: 6px 0; color: var(--muted); font-size: 12.5px; }
 
 /* Shannon: the stages and the cards */
+/* unslop-anything-ignore reduced-motion: the page loads hud.css, which stops every animation for reduced motion */
 @keyframes shannon-pulse { to { box-shadow: 0 0 28px rgba(var(--accent-rgb), 1); background: var(--accent); } }
 
 /* Skills: the board of everything Nova can do (the HUD's own gold). */

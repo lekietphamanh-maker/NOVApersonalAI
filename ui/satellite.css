@@ -1,6 +1,6 @@
 /* Nova's satellite map: the photo globe in the Library's frame, God's Eye layers on the right. */
 .satellite { position: fixed; inset: var(--top-h) 0 var(--bar-h) 0; z-index: 6; display: grid; overflow: hidden;
-  grid-template-rows: auto minmax(0, 1fr); background: #02040a; animation: fade-in 0.35s var(--ease); }
+  grid-template-rows: auto minmax(0, 1fr); background: #02040a; animation: fade-in 0.35s var(--ease); } /* unslop-anything-ignore reduced-motion (hud.css covers it) */
 .satellite[hidden] { display: none; }
 .satellite .lib-shelves .box.on { color: #fff; border-color: var(--accent); background: rgba(var(--accent-rgb), 0.16); }
 .sat-search .field { width: 200px; padding: 6px 10px; }
