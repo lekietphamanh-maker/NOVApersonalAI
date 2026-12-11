@@ -399,12 +399,14 @@ TRADING_TOOL = _tool(
     "`symbols`, comma-separated, or leave it blank for the default watchlist), news (headlines and filings for "
     "`symbol`), entry (the moment to get in for `symbol`), exit (the stop and target: give `symbol`, or `entry` and "
     "`stop`), odds (the Time Machine: 10,000 replays of the trade for `symbol`), risk (PASS or BLOCK for `shares` "
-    "against the limits: give `symbol` or `entry` and `stop`, and `account`), budget (how many shares the account "
+    "against the limits: give `symbol` or `entry` and `stop`, and `account`; or several `orders` checked together, "
+    "e.g. \"AAPL 10, MSFT 5\"), budget (how many shares the account "
     "allows: give `symbol` or `entry` and `stop`, and `account`). `account` is the paper account in dollars "
     "(default 5000). Not financial advice.",
     {"action": {"type": "string", "enum": ["scan", "news", "entry", "exit", "odds", "risk", "budget"]},
      "symbol": _TEXT, "symbols": _TEXT, "entry": {"type": "number"}, "stop": {"type": "number"},
-     "target": {"type": "number"}, "account": {"type": "number"}, "shares": {"type": "number"}}, ["action"])
+     "target": {"type": "number"}, "account": {"type": "number"}, "shares": {"type": "number"},
+     "orders": _TEXT}, ["action"])
 NETWORK_TOOL = _tool(
     "network", "Your home network, measured on this PC — no account, no key, nothing leaves the PC. action: speed "
     "(a real download and upload against Cloudflare's speed test: download, upload and ping, saved to history), "

@@ -191,6 +191,46 @@ class DeskTests(unittest.TestCase):
         self.assertIn("BLOCK", " ".join(blocked["lines"]))
         self.assertIn("over the $50.00 limit", " ".join(blocked["lines"]))
 
+    def test_orders_are_checked_together_as_if_each_pass_had_filled(self) -> None:
+        # Each order is fine alone; together they run out of cash, then past the daily loss limit.
+        orders = [{"symbol": "AAA", "shares": 30, "entry": 100.0, "stop": 98.5},
+                  {"symbol": "BBB", "shares": 10, "entry": 100.0, "stop": 96.0},
+                  {"symbol": "CCC", "shares": 10, "entry": 100.0, "stop": 96.0},
+                  {"symbol": "DDD", "shares": 1, "entry": 10.0, "stop": 9.0}]
+        verdicts = trading.check_orders(5000, orders)
+        self.assertEqual([v["verdict"] for v in verdicts], ["PASS", "PASS", "BLOCK", "PASS"])
+        self.assertIn("cash", " ".join(verdicts[2]["reasons"]))
+        self.assertEqual(verdicts[3]["reasons"], [])
+
+    def test_every_risk_rule_says_why_it_blocks(self) -> None:
+        cases = [({"symbol": "A", "shares": 5, "entry": 100.0, "stop": 101.0}, "stop has to sit below the entry"),
+                 ({"symbol": "A", "shares": 20, "entry": 100.0, "stop": 95.0}, "over the $50.00 limit"),
+                 ({"symbol": "A", "shares": 40, "entry": 100.0, "stop": 99.0}, "over 75% of the account"),
+                 ({"symbol": "A", "shares": 5, "entry": 100.0, "stop": 95.0, "target": 102.0}, "reward:risk"),
+                 ({"symbol": "A", "shares": 0, "entry": 100.0, "stop": 95.0}, "whole number of shares"),
+                 ({"symbol": "A", "shares": 1001, "entry": 1.0, "stop": 0.99}, "1000-share order cap")]
+        for order, reason in cases:
+            with self.subTest(reason=reason):
+                verdict = trading.check_orders(5000, [order])[0]
+                self.assertEqual(verdict["verdict"], "BLOCK")
+                self.assertIn(reason, " ".join(verdict["reasons"]))
+
+    def test_a_symbol_twice_and_a_fourth_trade_are_blocked(self) -> None:
+        small = {"shares": 1, "entry": 10.0, "stop": 9.5}
+        verdicts = trading.check_orders(5000, [{"symbol": s, **small} for s in ("A", "A", "B", "C", "D")])
+        self.assertEqual([v["verdict"] for v in verdicts], ["PASS", "BLOCK", "PASS", "PASS", "BLOCK"])
+        self.assertIn("already in this batch", verdicts[1]["reasons"][0])
+        self.assertIn("3 trades a day", verdicts[4]["reasons"][0])
+
+    def test_risk_checks_a_batch_of_orders_from_their_own_plans(self) -> None:
+        desk = trading.TradingDesk(any_chart_fetch)
+        answer = desk.act("risk", {"orders": "AAPL 10, MSFT 30", "account": 5000})
+        self.assertTrue(answer["ok"])
+        text = " ".join(answer["lines"])
+        self.assertIn("AAPL 10 shares: PASS", text)
+        self.assertIn("MSFT 30 shares: BLOCK", text)
+        self.assertIn("places nothing", text)
+
     def test_exit_from_numbers_needs_no_network(self) -> None:
         desk = trading.TradingDesk(offline_fetch)
         answer = desk.act("exit", {"entry": 100, "stop": 95, "target": 105})

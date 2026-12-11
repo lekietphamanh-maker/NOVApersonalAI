@@ -10,6 +10,9 @@ filings are PDFs). Plain Python, standard library only, nothing to install.
 Every network call has a short timeout and comes back as a clear error string instead of failing silently, so the
 UI can say what went wrong. Not financial advice: most people who day trade lose money.
 
+The pre-trade risk check follows the skill's trader-risk/check.py rules (orders checked together, as if each PASS
+had filled), written here in our own code and cut to what a paper account needs: no broker fields, no clock window.
+
 Adaptations, stated plainly: the original Time Machine replays 5-minute bars; this one replays daily bars (the
 free chart endpoint's daily history), so its odds are a rough guide, not a prediction. The original scanner reads
 thousands of charts; this one reads a short watchlist the owner gives, or eight liquid names by default.
@@ -32,6 +35,12 @@ DEFAULT_WATCHLIST = ("AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META", "AMZN", "GOO
 DEFAULT_ACCOUNT = 5000.0
 DEFAULT_MAX_LOSS_PCT = 0.01      # risk at most 1% of the account on one trade
 ORDER_CAP_SHARES = 1000
+MAX_TRADES_PER_DAY = 3
+DAILY_LOSS_TRADES = 2            # the day stops after two full losses
+CASH_BUFFER_PCT = 0.10           # never spend the last 10% of the account
+MAX_POSITION_PCT = 0.75          # one stock never holds more than 75% of the account
+MIN_REWARD_RISK = 1.0
+_ORDER_TEXT = re.compile(r"([A-Za-z][A-Za-z0-9.\-^]{0,11})\s+(\d+(?:\.\d+)?)")
 TIMEMACHINE_REPLAYS = 10_000
 TIMEMACHINE_SEED = 19            # same seed, same numbers (the original's rule)
 TIMEMACHINE_DAYS = 5
@@ -170,6 +179,59 @@ def position_size(account: float, max_loss: float, entry: float, stop: float) ->
     shares = max(0, min(math.floor(max_loss / risk), math.floor(account / entry), ORDER_CAP_SHARES))
     return {"shares": shares, "cost": shares * entry, "loss_at_stop": shares * risk, "risk_per_share": risk,
             "by_loss": math.floor(max_loss / risk)}, ""
+
+
+def check_orders(account: float, orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """PASS or BLOCK for each order, with the reasons, checked in order as if each PASS had filled: orders that are
+    fine one by one but break a limit together are caught. Each order has `shares`, `entry` and `stop`, and may have
+    `symbol` and `target`. Paper only: this judges orders, it never places one."""
+    max_loss = account * DEFAULT_MAX_LOSS_PCT
+    daily_loss = DAILY_LOSS_TRADES * max_loss
+    cash = account * (1 - CASH_BUFFER_PCT)
+    spent = lost = 0.0
+    passed = 0
+    seen: set[str] = set()
+    verdicts = []
+    for order in orders:
+        symbol = str(order.get("symbol") or "")
+        shares, entry, stop = _money(order.get("shares"), 0), _money(order.get("entry"), 0), _money(order.get("stop"), 0)
+        target = _money(order.get("target"), 0)
+        cost, loss = shares * entry, shares * (entry - stop)
+        reasons = []
+        if symbol and symbol in seen:
+            reasons.append(f"{symbol} is already in this batch")
+        if passed >= MAX_TRADES_PER_DAY:
+            reasons.append(f"max {MAX_TRADES_PER_DAY} trades a day")
+        if shares < 1 or shares != int(shares):
+            reasons.append("needs a whole number of shares, at least 1")
+        if shares > ORDER_CAP_SHARES:
+            reasons.append(f"is over the {ORDER_CAP_SHARES}-share order cap")
+        if stop <= 0 or stop >= entry:
+            reasons.append("the stop has to sit below the entry")
+        else:
+            if loss > max_loss:
+                reasons.append(f"loses {_dollars(loss)} at the stop, over the {_dollars(max_loss)} limit")
+            if lost + loss > daily_loss:
+                reasons.append(f"would put the day's losses at the stops past the {_dollars(daily_loss)} limit")
+            if target > 0 and (target - entry) / (entry - stop) < MIN_REWARD_RISK:
+                reasons.append(f"reward:risk {(target - entry) / (entry - stop):.1f} is under {MIN_REWARD_RISK:.0f}")
+        if cost > account * MAX_POSITION_PCT:
+            reasons.append(f"costs {_dollars(cost)}, over {MAX_POSITION_PCT:.0%} of the account")
+        if spent + cost > cash:
+            reasons.append(f"needs more cash than is left after the {CASH_BUFFER_PCT:.0%} buffer")
+        if not reasons:
+            spent, lost, passed = spent + cost, lost + loss, passed + 1
+        if symbol:
+            seen.add(symbol)
+        verdicts.append({"symbol": symbol, "shares": shares, "verdict": "BLOCK" if reasons else "PASS",
+                         "reasons": reasons})
+    return verdicts
+
+
+def _verdict_line(verdict: dict[str, Any]) -> str:
+    name = f"{verdict['symbol']} " if verdict["symbol"] else ""
+    return (f"{name}{int(verdict['shares'])} shares: " + ("BLOCK — " + "; ".join(verdict["reasons"]) + "."
+            if verdict["reasons"] else "PASS — inside every limit."))
 
 
 def _first_hit(days: list[dict[str, Any]], stop: float, target: float) -> str:
@@ -435,26 +497,39 @@ class TradingDesk:
             return account, max_loss, None, None, problem
         return account, max_loss, plan, sizing, ""
 
+    def _risk_batch(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Several orders ("AAPL 10, MSFT 5"), each on its own symbol's plan, checked together."""
+        account = _money(arguments.get("account"), DEFAULT_ACCOUNT)
+        orders, lines = [], []
+        for name, shares in _ORDER_TEXT.findall(str(arguments["orders"]))[:MAX_SYMBOLS]:
+            plan, symbol, problem = self._plan({"symbol": name})
+            if plan is None:
+                lines.append(f"{name.upper()}: {problem}")
+                continue
+            orders.append({"symbol": symbol, "shares": float(shares), "entry": plan["entry"], "stop": plan["stop"],
+                           "target": plan["target"]})
+        if not orders and not lines:
+            return {"ok": False, "error": "Give the orders as symbol and shares, e.g. AAPL 10, MSFT 5."}
+        lines += [_verdict_line(verdict) for verdict in check_orders(account, orders)]
+        return {"ok": True, "title": "Risk check",
+                "lines": [f"Account {_dollars(account)} · checked together, as if each PASS had filled."] + lines
+                + ["This checks orders — it places nothing. Paper trading only."]}
+
     def _act_risk(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if arguments.get("orders"):
+            return self._risk_batch(arguments)
         account, max_loss, plan, sizing, problem = self._sized_plan(arguments)
         if plan is None or sizing is None:
             return {"ok": False, "error": problem}
         lines = [f"Account {_dollars(account)} · max loss per trade {_dollars(max_loss)} (1%).",
                  f"One share risks {_dollars(sizing['risk_per_share'])} — at most {sizing['by_loss']} shares "
                  f"on the loss limit.",
-                 f"Daily loss limit: {_dollars(2 * max_loss)} — stop trading for the day past it. Max 3 trades a day."]
+                 f"Daily loss limit: {_dollars(DAILY_LOSS_TRADES * max_loss)} — stop trading for the day past it. "
+                 f"Max {MAX_TRADES_PER_DAY} trades a day."]
         shares = _money(arguments.get("shares"), 0)
         if shares > 0:
-            reasons = []
-            if shares * sizing["risk_per_share"] > max_loss:
-                reasons.append(f"loses {_dollars(shares * sizing['risk_per_share'])} at the stop, over the "
-                               f"{_dollars(max_loss)} limit")
-            if shares * plan["entry"] > account:
-                reasons.append("costs more than the account holds")
-            if shares > ORDER_CAP_SHARES:
-                reasons.append(f"is over the {ORDER_CAP_SHARES}-share order cap")
-            lines.append(f"{int(shares)} shares: " + ("BLOCK — " + "; ".join(reasons) + "."
-                         if reasons else "PASS — inside every limit."))
+            order = {"shares": shares, "entry": plan["entry"], "stop": plan["stop"]}
+            lines.append(_verdict_line(check_orders(account, [order])[0]))
         return {"ok": True, "title": "Risk", "lines": lines}
 
     def _act_budget(self, arguments: dict[str, Any]) -> dict[str, Any]:
