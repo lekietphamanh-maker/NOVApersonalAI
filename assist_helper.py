@@ -302,6 +302,8 @@ def _window_thread(hwnd: int) -> int:
 
 
 def _is_held(hwnd: int) -> bool:
+    if not _held:
+        return False
     thread = _window_thread(hwnd)
     worker = _held.get(thread)
     if worker is not None and not worker.is_alive():
@@ -310,13 +312,66 @@ def _is_held(hwnd: int) -> bool:
     return worker is not None
 
 
+WIN32_ROLES = {"button": "Button", "static": "Text", "edit": "Edit"}
+SENT_TEXT_MS = 500  # a box's thread answers window messages from its own message loop; a hung one is skipped
+
+
+def _sent_text(hwnd: int) -> str:
+    """A control's text through WM_GETTEXT, which Windows carries across processes, with a time limit."""
+    import ctypes.wintypes
+    user32, result = ctypes.windll.user32, ctypes.wintypes.DWORD()
+    buffer = ctypes.create_unicode_buffer(1024)
+    if not user32.SendMessageTimeoutW(hwnd, 0x000D, 1024, buffer, 0x0002, SENT_TEXT_MS, ctypes.byref(result)):
+        return ""  # WM_GETTEXT, SMTO_ABORTIFHUNG
+    return " ".join(buffer.value.split())
+
+
+def _win32_box(dialog: int) -> dict | None:
+    """A plain Windows dialog (a message box, a save prompt) read with window messages instead of UI Automation, which
+    can't reach it while the press that opened it is still running. None when it has no such controls."""
+    import ctypes.wintypes
+    user32 = ctypes.windll.user32
+    controls: list[int] = []
+    gather = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)(
+        lambda child, _param: controls.append(child) or True)
+    user32.EnumChildWindows(dialog, gather, 0)
+    elements, said = [], []
+    for child in controls:
+        if not user32.IsWindowVisible(child):
+            continue
+        kind = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(child, kind, 64)
+        role, name = WIN32_ROLES.get(kind.value.casefold()), _sent_text(child)
+        if role is None or (not name and role != "Edit"):
+            continue
+        if role == "Text":
+            said.append(name)
+            continue
+        rect = ctypes.wintypes.RECT()
+        user32.GetWindowRect(child, ctypes.byref(rect))
+        if user32.IsWindowEnabled(child):
+            elements.append({"role": role, "name": name.replace("&", ""), "rect": [rect.left, rect.top, rect.right, rect.bottom]})
+    if not elements and not said:
+        return None
+    title = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(dialog, title, 256)
+    return {"window_title": title.value + (f' (it says: "{" ".join(said)}")' if said else ""), "elements": elements,
+            "text": "\n".join(said)}
+
+
 def _look_at_held(hwnd: int, read) -> dict:
-    """read(window, automation, uia) on the dialog the held window opened, from a thread of its own, within
-    HELD_LOOK_SECONDS. TimeoutError when even the dialog doesn't answer."""
+    """What the dialog the held window opened shows: through window messages when it is a plain Windows dialog, else
+    read(window, automation, uia) from a thread of its own, within HELD_LOOK_SECONDS. TimeoutError when even the dialog
+    doesn't answer."""
     import comtypes
     from pywinauto.uia_defines import IUIA
-    uia = IUIA()
     dialog = ctypes.windll.user32.GetLastActivePopup(hwnd)  # the box it opened, or the window itself
+    if dialog and dialog != hwnd:
+        box = _win32_box(dialog)
+        if box is not None:
+            return {"window_title": box["window_title"], "elements": box["elements"]} if read is _snapshot else \
+                {"window_title": box["window_title"], "text": box["text"]}
+    uia = IUIA()
     outcome: dict = {}
 
     def work() -> None:
@@ -403,6 +458,9 @@ def _press_by_pattern(control, _uia: object) -> str | None:
 def _quiet_click(hwnd: int, element: dict, x: int, y: int, button: str) -> dict:
     """A left click through UI Automation, so the owner keeps the mouse; the glide-click when that can't be done."""
     import comtypes
+    if _is_held(hwnd):  # UI Automation can't reach it until its box closes: the box's buttons get a real click
+        _glide_and_click(ctypes.windll.user32.GetLastActivePopup(hwnd) or hwnd, x, y, button)
+        return {"how": "mouse"}
     try:
         how = _with_control(hwnd, element, _press_by_pattern) if button == "left" else None
     except comtypes.COMError:
@@ -442,6 +500,8 @@ def _quiet_type(hwnd: int, element: dict, x: int, y: int, text: str) -> dict:
     window_class = ctypes.create_unicode_buffer(64)
     ctypes.windll.user32.GetClassNameW(hwnd, window_class, 64)
     in_browser = window_class.value in BROWSER_WINDOW_CLASSES
+    if _is_held(hwnd):  # a field in the box it opened: UI Automation can't reach it, the mouse and keys can
+        return {**_type(ctypes.windll.user32.GetLastActivePopup(hwnd) or hwnd, x, y, text), "how": "mouse"}
     _focus(hwnd)  # the window first, so the control's own focus (and the keys) land in it
     try:
         prepared = _with_control(hwnd, element, lambda control, uia: _prepare_typing(control, uia, text, in_browser))

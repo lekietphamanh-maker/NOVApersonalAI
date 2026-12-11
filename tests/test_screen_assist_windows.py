@@ -144,6 +144,16 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             self.assertTrue(asked.startswith("Clicked"), asked)
             self.assertLess(time.monotonic() - started, 10)
             self.assertTrue(user32.FindWindowW(None, "Nova Test Question"), "the modal box never opened")
+            # The box itself is read (its question and its button), and answering it frees the window again.
+            self.assertIn('Keep it?', asked)
+            ok = next(item for item in session.context.elements if item.role == "button" and item.name == "OK")
+            print(session.click(ok).split("\n\n")[0])
+            for _attempt in range(30):
+                if not user32.FindWindowW(None, "Nova Test Question"):
+                    break
+                time.sleep(0.2)
+            self.assertFalse(user32.FindWindowW(None, "Nova Test Question"), "OK didn't close the box")
+            self.assertIn('button "Ask"', session.observe())  # the form answers UI Automation again
         finally:
             assist.close()
 

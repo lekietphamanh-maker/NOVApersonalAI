@@ -215,8 +215,6 @@ class CreativePageTests(unittest.TestCase):
                 state = lambda: page.evaluate("window.creative.holoTools.state")  # noqa: E731
                 where = lambda: page.evaluate("""(() => { const o = window.creative.objects[0].position;
                     return [o.x, o.y, o.z]; })()""")  # noqa: E731
-                center = page.evaluate("""(() => { const o = window.creative.objects[0]; const v = o.position.clone();
-                    v.project(window.creative.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()""")
 
                 # A throw at a known speed, released through the page's own tracker on 60 fps timestamps, so it reads
                 # the same however slowly this headless page renders (a few frames a second here).

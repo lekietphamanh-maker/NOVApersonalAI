@@ -5,7 +5,6 @@ Only the interest words leave the PC (as search terms). Results are cached for t
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -18,6 +17,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from atomic_file import atomic_write
 from page_reader import fetch as _get
+from data_folder import data_dir
 
 # Headlines from the owner's own pick of news sites (BRIEF panel), found through Google News: one search per site.
 DEFAULT_OUTLETS = ["nbcnews.com", "cnn.com", "abcnews.com"]
@@ -199,9 +199,7 @@ def build(interests: list[str], region: str = "US", today: date | None = None,
 
 
 def _folder() -> Path:
-    base = os.environ.get("ALFRED_DATA_DIR") or os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
-                                                             "Alfred", "DesktopData")
-    return Path(base)
+    return data_dir()
 
 
 def load_today(interests: list[str], region: str, outlets: list[str] | None = None) -> dict[str, Any] | None:

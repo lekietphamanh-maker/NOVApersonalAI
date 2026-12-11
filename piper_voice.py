@@ -4,7 +4,6 @@ Piper (lighter). Both run locally on the CPU. Windows' built-in voice stays the 
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -15,6 +14,7 @@ from typing import Callable
 import kokoro_voice
 from guards.downloads import check_sha256, safe_unzip
 from whisper_engine import _download
+from data_folder import data_dir
 
 PIPER_ZIP = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
 PIPER_ZIP_SHA256 = "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea"  # checked on every download (guards.downloads)
@@ -55,8 +55,7 @@ def _entry(voice: str) -> tuple[str, int]:
 
 
 def folder() -> Path:
-    base = os.environ.get("ALFRED_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Alfred" / "DesktopData"
-    return Path(base) / "piper"
+    return data_dir() / "piper"
 
 
 def _kokoro_speaker(voice: str) -> str | None:

@@ -107,6 +107,7 @@ class HeldWindowTests(unittest.TestCase):
         for patcher in (mock.patch.dict("sys.modules", stubs), mock.patch.dict(assist_helper._held, {7: self.press}, clear=True),
                         mock.patch.object(assist_helper, "_window_thread", return_value=7),
                         mock.patch.object(assist_helper, "_new_client"),
+                        mock.patch.object(assist_helper, "_win32_box", return_value=None),
                         mock.patch.object(assist_helper.ctypes, "windll", create=True),
                         mock.patch.object(assist_helper, "HELD_LOOK_SECONDS", 0.3)):
             patcher.start()
@@ -118,6 +119,23 @@ class HeldWindowTests(unittest.TestCase):
         with mock.patch.object(assist_helper, "_snapshot", return_value=box) as snapshot:
             self.assertEqual(assist_helper._handle({"cmd": "snapshot", "hwnd": 5}, None), box)
         self.assertEqual(snapshot.call_args.args[0], 99)
+
+    def test_a_plain_windows_box_is_read_with_window_messages_and_clicked_with_the_mouse(self) -> None:
+        box = {"window_title": 'Nova Test Question (it says: "Keep it?")', "text": "Keep it?",
+               "elements": [{"role": "Button", "name": "OK", "rect": [10, 10, 80, 30]}]}
+        with mock.patch.object(assist_helper, "_win32_box", return_value=box) as read_box, \
+                mock.patch.object(assist_helper, "_snapshot") as snapshot:
+            seen = assist_helper._handle({"cmd": "snapshot", "hwnd": 5}, None)
+            said = assist_helper._handle({"cmd": "text", "hwnd": 5}, None)
+        read_box.assert_called_with(99)
+        snapshot.assert_not_called()  # UI Automation is never asked: it would wait for the box
+        self.assertEqual(seen, {"window_title": box["window_title"], "elements": box["elements"]})
+        self.assertEqual(said, {"window_title": box["window_title"], "text": "Keep it?"})
+        with mock.patch.object(assist_helper, "_with_control") as quiet, \
+                mock.patch.object(assist_helper, "_glide_and_click") as glide:
+            self.assertEqual(assist_helper._quiet_click(5, box["elements"][0], 45, 20, "left"), {"how": "mouse"})
+        quiet.assert_not_called()
+        glide.assert_called_once_with(99, 45, 20, "left")  # the box gets the focus, not the window it blocks
 
     def test_a_box_that_doesnt_answer_either_fails_fast(self) -> None:
         import time

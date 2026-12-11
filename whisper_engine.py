@@ -19,6 +19,7 @@ from typing import Callable
 from urllib.request import Request, urlopen
 
 from guards.downloads import check_sha256, safe_unzip
+from data_folder import data_dir
 
 SERVER_ZIP = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip"
 SERVER_ZIP_SHA256 = "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a"  # checked on every download (guards.downloads)
@@ -81,8 +82,7 @@ def selected_model_file(preferred: str | None = None) -> str | None:
 
 
 def folder() -> Path:
-    base = os.environ.get("ALFRED_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Alfred" / "DesktopData"
-    return Path(base) / "whisper"
+    return data_dir() / "whisper"
 
 
 def installed(model: str = DEFAULT_MODEL) -> bool:

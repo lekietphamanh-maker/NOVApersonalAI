@@ -15,6 +15,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from data_folder import data_dir
 
 ALLOWED_NETWORKS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8")
 CA_NAME = "Alfred Local CA (this PC only)"
@@ -23,8 +24,7 @@ RENEW_BEFORE = datetime.timedelta(days=30)  # a certificate this close to its en
 
 
 def folder() -> Path:
-    base = os.environ.get("ALFRED_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Alfred" / "DesktopData"
-    return Path(base) / "tls"
+    return data_dir() / "tls"
 
 
 def _now() -> datetime.datetime:

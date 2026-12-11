@@ -7,6 +7,7 @@ best ones goes to the model as a source to answer from, named, instead of the mo
 from __future__ import annotations
 
 import html
+import re
 import shutil
 import threading
 import xml.etree.ElementTree as ElementTree
@@ -18,6 +19,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 CATALOG = "https://library.kiwix.org/catalog/v2/entries"
+DOWNLOADS = "https://download.kiwix.org/zim/wikipedia/"  # Kiwix's own file folder: the fallback when the catalog lacks a pack
 USER_AGENT = "Nova-Knowledge/1.0"
 ATOM = "{http://www.w3.org/2005/Atom}"
 ACQUIRE = "http://opds-spec.org/acquisition/open-access"
@@ -96,6 +98,19 @@ def parse_catalog(feed: bytes | str, pack: Pack) -> dict[str, Any] | None:
     return next(iter(by_flavour.values()), None)
 
 
+def parse_listing(page: str, pack: Pack) -> dict[str, Any] | None:
+    """The newest file of this pack in Kiwix's download folder (a plain file listing), for when the catalog doesn't
+    list the pack (in December 2026 it returned nothing for wikipedia_en_simple_all). Same flavour order."""
+    newest: dict[str, dict[str, Any]] = {}
+    for name, flavour, month in re.findall(rf'href="({re.escape(pack.name)}(?:_([a-z]+))?_(\d{{4}}-\d{{2}})\.zim)"', page):
+        if month > newest.get(flavour, {}).get("updated", ""):
+            newest[flavour] = {"url": DOWNLOADS + name, "bytes": 0, "updated": month, "flavour": flavour}
+    for flavour in (pack.flavour, *FLAVOUR_FALLBACK):
+        if flavour in newest:
+            return newest[flavour]
+    return next(iter(newest.values()), None)
+
+
 class Wikipedia:
     def __init__(self, folder: Path, opener: Callable[..., Any] = urlopen) -> None:
         self.folder, self._open = Path(folder), opener
@@ -106,9 +121,29 @@ class Wikipedia:
         return sorted(self.folder.glob("*.zim")) if self.folder.is_dir() else []
 
     def find(self, pack: Pack) -> dict[str, Any] | None:
+        """The newest download of the pack: from Kiwix's catalog, else from its download folder (size asked for)."""
         query = urlencode({"name": pack.name, "count": 50})
-        with self._open(Request(f"{CATALOG}?{query}", headers={"User-Agent": USER_AGENT}), timeout=30) as response:
-            return parse_catalog(response.read(), pack)
+        try:
+            with self._open(Request(f"{CATALOG}?{query}", headers={"User-Agent": USER_AGENT}), timeout=30) as response:
+                found = parse_catalog(response.read(), pack)
+        except OSError as exc:
+            found, catalog_error = None, exc
+        else:
+            catalog_error = None
+        if found is not None:
+            return found
+        try:
+            with self._open(Request(DOWNLOADS, headers={"User-Agent": USER_AGENT}), timeout=30) as response:
+                found = parse_listing(response.read().decode("utf-8", "replace"), pack)
+            if found is not None:
+                head = Request(found["url"], headers={"User-Agent": USER_AGENT}, method="HEAD")
+                with self._open(head, timeout=30) as response:
+                    found["bytes"] = int(response.headers.get("Content-Length") or 0)
+        except OSError:
+            if catalog_error is not None:
+                raise catalog_error from None
+            raise
+        return found
 
     def download(self, pack: Pack, progress: Callable[[int, int], None] = lambda done, total: None) -> Path:
         """Downloads the newest file of this pack (picking up where a cut-off download stopped)."""

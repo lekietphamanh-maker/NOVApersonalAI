@@ -136,6 +136,11 @@ class MainContentTests(unittest.TestCase):
         self.assertEqual(page.reader, "Python reader")
         run.assert_not_called()
 
+    def test_the_defuddle_script_ships_in_the_package(self) -> None:
+        spec = (Path(__file__).resolve().parent.parent / "Alfred.spec").read_text()
+        self.assertIn("('scripts/defuddle_page.mjs', 'scripts')", spec)  # beside page_reader in the build, as SCRIPT expects
+        self.assertEqual(page_reader.SCRIPT.parent.name, "scripts")
+
     def test_install_pins_the_versions_and_runs_no_install_scripts(self) -> None:
         folder = Path(tempfile.mkdtemp()) / "page_reader"
         self.addCleanup(shutil.rmtree, folder.parent, ignore_errors=True)

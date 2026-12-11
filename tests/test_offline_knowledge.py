@@ -106,6 +106,28 @@ class WikipediaTests(unittest.TestCase):
         self.assertEqual(target.stat().st_size, 1000)
         self.assertEqual([path.name for path in wiki.Wikipedia(folder).installed()], [target.name])  # the old edition went
 
+    def test_a_pack_the_catalog_stopped_listing_comes_from_kiwixs_download_folder(self) -> None:
+        listing = ('<a href="wikipedia_en_simple_all_maxi_2026-11.zim">x</a> <a href="wikipedia_en_simple_all_nopic_2026-09.zim">'
+                   'x</a> <a href="wikipedia_en_simple_all_nopic_2026-11.zim">x</a> <a href="wikipedia_en_all_nopic_2026-12.zim">x</a>')
+        asked: list = []
+
+        def opener(request, timeout):
+            asked.append((request.get_method(), request.full_url))
+            if "catalog" in request.full_url:
+                return Answer(b'<feed xmlns="http://www.w3.org/2005/Atom"></feed>')
+            if request.get_method() == "HEAD":
+                return Answer(b"", headers={"Content-Length": "123456"})
+            return Answer(listing.encode())
+        found = wiki.Wikipedia(Path(tempfile.mkdtemp()), opener).find(wiki.pack("simple"))
+        self.assertEqual(found["url"], wiki.DOWNLOADS + "wikipedia_en_simple_all_nopic_2026-11.zim")  # newest, own flavour
+        self.assertEqual((found["bytes"], found["updated"]), (123456, "2026-11"))
+        self.assertEqual(asked[-1], ("HEAD", found["url"]))
+
+        def offline(request, timeout):
+            raise OSError("no network")
+        with self.assertRaisesRegex(OSError, "no network"):
+            wiki.Wikipedia(Path(tempfile.mkdtemp()), offline).find(wiki.pack("simple"))
+
     def test_nothing_downloaded_is_said_plainly(self) -> None:
         self.assertIn("isn't downloaded yet", wiki.Wikipedia(Path(tempfile.mkdtemp())).search("anything"))
 
