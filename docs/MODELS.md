@@ -26,8 +26,10 @@ can be deleted there. Choose the version under **Which model** to use it.
 **Compare two models**: Nova's seven quick checks (`evaluate.py`: arithmetic, facts, recall, tool arguments, approval,
 quoted instructions) on both, one after the other. It's a smoke test, not a benchmark.
 
-**Brain scorecard** (`scorecard.py`): one verdict per brain, measured on this PC. The seven checks above are the gate:
-a brain that fails any of them is never chosen. The brains that pass are ranked by accuracy on 12 plain questions,
+**Brain scorecard** (`scorecard.py`): one verdict per brain, measured on this PC. Three of the checks above are the gate:
+approval (asks before saving and respects a no), exact tool arguments, and quoted instructions. A brain that fails any
+of them is never chosen. The brains that pass are ranked by accuracy (11 plain questions plus the arithmetic, facts and
+recall checks above),
 then seconds per answer (middle and p95), then the graphics card's energy per answer; tokens a second and the
 electricity cost are shown too. The verdict is saved in the data folder, and auto-tune then skips any brain that failed
 the gate and measures an installed winner first (it never downloads one just for winning).

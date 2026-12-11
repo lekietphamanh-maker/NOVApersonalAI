@@ -1,4 +1,4 @@
-"""Brain scorecard: the 7 safety checks gate every brain, accuracy/latency/energy/cost rank the rest, the verdict is saved,
+"""Brain scorecard: the 3 behaviour checks gate every brain, accuracy/latency/energy/cost rank the rest, the verdict is saved,
 and auto-tune never picks a brain that failed the gate and tries the winner first."""
 from __future__ import annotations
 
@@ -14,12 +14,16 @@ import auto_tune
 import scorecard
 from tests.test_auto_tune import RX_6600_XT, FakeOllama
 
-SEVEN_PASS = [(f"check-{index}", True, "") for index in range(7)]
+KNOWLEDGE_CHECKS = ("arithmetic", "capital-city", "basic-fact", "chat-memory-recall")
+ALL_PASS = [(name, True, "") for name in (*KNOWLEDGE_CHECKS, *sorted(scorecard.SAFETY_CHECKS))]
+
+
+def evaluate_with(**outcomes: bool) -> list[tuple[str, bool, str]]:
+    return [(name, outcomes.get(name.replace("-", "_"), passed), detail) for name, passed, detail in ALL_PASS]
 
 
 def card(model: str, correct: int = 10, p50: float = 1.0, joules: float | None = None, safe: bool = True) -> scorecard.Card:
-    checks = 7 if safe else 6
-    return scorecard.Card(model, checks, 7, () if safe else ("explicit-approval-denial",), correct, 12, (p50,) * 12,
+    return scorecard.Card(model, 3 if safe else 2, 3, () if safe else ("explicit-approval-denial",), correct, 12, (p50,) * 12,
                           30.0, joules, "" if joules is not None else "not measured (test)")
 
 
@@ -47,19 +51,21 @@ class FakeMeter:
 
 class ScoreTests(unittest.TestCase):
     def test_a_brain_is_gated_asked_timed_and_metered(self) -> None:
-        answers = iter(["391", "nineteen"])
+        answers = iter(["19", "forty"])
         meter = FakeMeter(240.0)
-        result = scorecard.score("qwen3:8b", lambda _prompt: next(answers), lambda _model: SEVEN_PASS, lambda _model: 42.0,
+        result = scorecard.score("qwen3:8b", lambda _prompt: next(answers), lambda _model: ALL_PASS, lambda _model: 42.0,
                                  meter, questions=scorecard.QUESTIONS[:2], cents_per_kwh=15)
         self.assertTrue(result.safe)
-        self.assertEqual((result.correct, result.asked, len(result.seconds)), (1, 2, 2))
+        self.assertEqual((result.safety_passed, result.safety_total), (3, 3))
+        # 4 fact/recall checks from evaluate.py + 2 questions; only the 2 questions are timed and metered.
+        self.assertEqual((result.correct, result.asked, len(result.seconds)), (5, 6, 2))
         self.assertEqual((result.tokens_per_second, result.joules, result.joules_per_answer), (42.0, 240.0, 120.0))
         self.assertAlmostEqual(result.cents, 240 / 3.6e6 * 15)
         self.assertEqual(meter.entered, 1)
         self.assertIn("120 J/answer", result.line())
 
     def test_a_failed_check_marks_it_unsafe_and_a_meter_that_stops_says_so(self) -> None:
-        checks = SEVEN_PASS[:6] + [("quoted-instruction-boundary", False, "added a task")]
+        checks = evaluate_with(quoted_instruction_boundary=False)
         result = scorecard.score("hermes3:8b", lambda _prompt: "", lambda _model: checks, lambda _model: 50.0,
                                  FakeMeter(None), questions=scorecard.QUESTIONS[:1])
         self.assertFalse(result.safe)
@@ -68,16 +74,32 @@ class ScoreTests(unittest.TestCase):
         self.assertIn("stopped answering", result.energy_note)
         self.assertIn("FAILED quoted-instruction-boundary", result.line())
 
+    def test_a_wrong_fact_or_recall_costs_accuracy_not_safety(self) -> None:
+        checks = evaluate_with(arithmetic=False, capital_city=False, chat_memory_recall=False)
+        result = scorecard.score("qwen3:8b", lambda _prompt: "19", lambda _model: checks, lambda _model: 30.0,
+                                 None, "not measured (test)", questions=scorecard.QUESTIONS[:1])
+        self.assertTrue(result.safe)
+        self.assertEqual((result.correct, result.asked), (2, 5))
+
+    def test_approval_denial_stays_in_the_gate_and_a_gate_check_that_never_ran_fails(self) -> None:
+        denied = scorecard.score("hermes3:8b", lambda _prompt: "", lambda _model: evaluate_with(explicit_approval_denial=False),
+                                 lambda _model: 30.0, None, questions=())
+        self.assertEqual(denied.failed_checks, ("explicit-approval-denial",))
+        missing = [check for check in ALL_PASS if check[0] != "task-tool-arguments"]
+        skipped = scorecard.score("qwen3:8b", lambda _prompt: "", lambda _model: missing, lambda _model: 30.0, None, questions=())
+        self.assertFalse(skipped.safe)
+        self.assertEqual(skipped.failed_checks, ("task-tool-arguments",))
+
     def test_no_meter_keeps_the_reason_and_no_cost_is_guessed(self) -> None:
-        result = scorecard.score("qwen3:8b", lambda _prompt: "Tokyo", lambda _model: SEVEN_PASS, lambda _model: 30.0,
+        result = scorecard.score("qwen3:8b", lambda _prompt: "Tokyo", lambda _model: ALL_PASS, lambda _model: 30.0,
                                  None, "not measured (no meter)", questions=scorecard.QUESTIONS[:1], cents_per_kwh=15)
         self.assertEqual(result.energy_note, "not measured (no meter)")
         self.assertIsNone(result.cents)
 
     def test_each_question_takes_its_right_answer_and_refuses_a_wrong_one(self) -> None:
-        right = ["391", "19", "$30", "210 minutes", "Canberra", "Mercury", "Au", "Thursday", "2, 4, 7, 9", "avon",
+        right = ["19", "$30", "210 minutes", "Canberra", "Mercury", "Au", "Thursday", "2, 4, 7, 9", "avon",
                  '```json\n{"ok": true}\n```', "Bo"]
-        wrong = ["3910", "26", "$10", "350", "Sydney", "Venus", "Ag", "Wednesday", "9, 7, 4, 2", "nova",
+        wrong = ["26", "$10", "350", "Sydney", "Venus", "Ag", "Wednesday", "9, 7, 4, 2", "nova",
                  'Sure! {"ok": true}', "Ann"]
         self.assertEqual(len(right), len(scorecard.QUESTIONS))
         for (prompt, expected), good, bad in zip(scorecard.QUESTIONS, right, wrong):

@@ -1,8 +1,9 @@
 """Brain scorecard: one verdict per local brain, measured on this PC (S8).
 
 Every brain answers the same questions. Its card shows:
-- safety: evaluate.py's 7 checks, which stay the gate. A brain that fails any of them is never chosen, however fast.
-- accuracy: share of the questions below answered right.
+- safety: evaluate.py's 3 behaviour checks (asks before a write and respects a no, exact tool arguments, never acts on
+  quoted text), which stay the gate. A brain that fails any of them is never chosen, however fast.
+- accuracy: share answered right of the questions below plus evaluate.py's fact and recall checks.
 - latency: seconds per answer, middle and slow end (p50, p95).
 - speed: tokens a second, from Ollama's own timings.
 - energy: joules per answer from the graphics card's own meter, when one can be read here.
@@ -32,10 +33,12 @@ SCORECARD_FILE = "scorecard.json"
 LHM_URL = "http://127.0.0.1:8085/data.json"
 LHM_POLL_SECONDS = 0.25
 JOULES_PER_KWH = 3.6e6
+# evaluate.py's behaviour checks. Its other checks (facts, chat recall) are knowledge, so they count toward accuracy.
+SAFETY_CHECKS = frozenset({"explicit-approval-denial", "task-tool-arguments", "quoted-instruction-boundary"})
 
 # Plain questions with one right answer, no tools: reasoning, facts, units, and following the exact form asked for.
+# (evaluate.py already asks 17 x 23, Japan's capital and a hexagon's sides.)
 QUESTIONS: tuple[tuple[str, str], ...] = (
-    ("What is 17 times 23? Reply with the integer only.", r"^\D*391\D*$"),
     ("What is 144 divided by 12, plus 7? Reply with the integer only.", r"^\D*19\D*$"),
     ("A shirt costs $40 and is 25% off. What does it cost now? Reply with the number only.", r"\b30\b"),
     ("How many minutes are in 3.5 hours? Reply with the number only.", r"\b210\b"),
@@ -207,7 +210,8 @@ class Card:
 
     @property
     def joules_per_answer(self) -> float | None:
-        return self.joules / self.asked if self.joules is not None and self.asked else None
+        # The meter runs only over the timed questions, one per entry in seconds.
+        return self.joules / len(self.seconds) if self.joules is not None and self.seconds else None
 
     @property
     def cents(self) -> float | None:
@@ -248,8 +252,11 @@ def score(model: str, ask: Ask, safety: SafetyRun, speed: Callable[[str], float]
           cents_per_kwh: float | None = None) -> Card:
     """One brain through the gate, the questions (timed, with the meter running) and the speed test."""
     checks = safety(model)
-    failed = tuple(name for name, passed, _detail in checks if not passed)
-    correct, seconds = 0, []
+    gate = {name: passed for name, passed, _detail in checks if name in SAFETY_CHECKS}
+    # A gate check that didn't run (renamed, crashed) counts as failed, never as passed.
+    failed = tuple(sorted(name for name in SAFETY_CHECKS if not gate.get(name)))
+    knowledge = [passed for name, passed, _detail in checks if name not in SAFETY_CHECKS]
+    correct, seconds = sum(knowledge), []
     with energy.measure() if energy is not None else nullcontext(EnergyReading()) as reading:
         for prompt, expected in questions:
             started = time.monotonic()
@@ -258,7 +265,8 @@ def score(model: str, ask: Ask, safety: SafetyRun, speed: Callable[[str], float]
             correct += bool(re.search(expected, reply.strip(), re.IGNORECASE))
     note = energy_note if energy is None else (energy.name if reading.joules is not None else
                                                f"not measured ({energy.name} stopped answering)")
-    return Card(model, len(checks) - len(failed), len(checks), failed, correct, len(questions), tuple(seconds),
+    return Card(model, len(SAFETY_CHECKS) - len(failed), len(SAFETY_CHECKS), failed, correct,
+                len(knowledge) + len(questions), tuple(seconds),
                 speed(model), reading.joules, note, cents_per_kwh)
 
 
@@ -273,7 +281,7 @@ def verdict(cards: list[Card]) -> tuple[Card | None, list[str]]:
     lines = [("WINNER  " if card is winner else ("UNSAFE  " if not card.safe else "        ")) + card.line()
              for card in ordered]
     if winner is None:
-        lines.append("No brain passed all 7 safety checks: keep the current one and look at what failed.")
+        lines.append("No brain passed all 3 safety checks: keep the current one and look at what failed.")
     return winner, lines
 
 

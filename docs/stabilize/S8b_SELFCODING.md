@@ -13,7 +13,7 @@ promoted or pushed: you decide. Auto mode (a 1-day canary on your PC, then kept 
    edits files there; it can't run commands or use the web.
 4. Nova commits the change with git hooks off and runs the judges, which self-coding can't edit:
    off-limits files and ask rules, the test lock, the Python and Node tests, record --check + Unslop for UI changes,
-   and the brain (7 safety checks + golden conversations, no worse than before) for Python changes.
+   and the brain (evaluate.py's 7 checks + golden conversations, no worse than before) for Python changes.
 5. The proposal lands in `selfcoding\proposals\`, one line in `selfcoding\changelog.md`. A branch that passed is kept;
    one that failed is deleted.
 
