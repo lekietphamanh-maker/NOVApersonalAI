@@ -20,7 +20,8 @@ import claude_code
 import dashboard  # noqa: E402
 from agent import Agent
 from memory import Memory
-from skills import Skills, check_schedule, parse, render, slot_today
+from scheduler import Job, Scheduler, next_time
+from skills import Skills, check_schedule, cron, parse, render
 from tools import execute_tool
 
 FRIDAY_8AM = datetime(2026, 11, 20, 8, 0)
@@ -44,19 +45,19 @@ class SkillNoteTests(unittest.TestCase):
         for bad in ("daily", "weekly funday 10:00", "monthly 31 09:00", "daily 25:00", "every morning"):
             with self.assertRaises(ValueError, msg=bad):
                 check_schedule(bad)
-        saturday = datetime(2026, 11, 21, 9, 0)
-        self.assertIsNone(slot_today("weekdays 07:30", saturday))
-        self.assertEqual(slot_today("weekly saturday 08:00", saturday), saturday.replace(hour=8))
-        self.assertIsNone(slot_today("monthly 1 09:00", saturday))
 
-    def test_due_today_once_and_catching_up_the_same_day_only(self) -> None:
-        self.assertEqual([skill.name for skill in self.skills.due(FRIDAY_8AM, {})], ["plan-today"])
-        ran = {"plan-today": FRIDAY_8AM.replace(hour=7, minute=31).isoformat()}
-        self.assertEqual(self.skills.due(FRIDAY_8AM, ran), [])
-        yesterday = {"plan-today": datetime(2026, 11, 19, 7, 30).isoformat()}
-        self.assertEqual(len(self.skills.due(FRIDAY_8AM.replace(hour=7, minute=0), yesterday)), 0)  # not time yet today
-        friday_evening = FRIDAY_8AM.replace(hour=17, minute=5)
-        self.assertIn("weekly-review", [skill.name for skill in self.skills.due(friday_evening, ran)])
+    def test_a_schedule_as_a_cron_line_for_the_scheduler(self) -> None:
+        self.assertIsNone(cron("manual"))
+        self.assertEqual(cron("daily 07:30"), "30 7 * * *")
+        self.assertEqual(cron("weekdays 7:05"), "5 7 * * 1-5")
+        self.assertEqual(cron("weekly sunday 18:00"), "0 18 * * 0")
+        self.assertEqual(cron("weekly saturday 08:00"), "0 8 * * 6")
+        self.assertEqual(cron("monthly 1 09:00"), "0 9 1 * *")
+        saturday = datetime(2026, 11, 21, 9, 0)
+        self.assertEqual(next_time(cron("weekdays 07:30"), saturday), datetime(2026, 11, 23, 7, 30))
+        for skill in self.skills.all():  # every starting skill gets a line the scheduler reads
+            if skill.schedule != "manual":
+                next_time(cron(skill.schedule), saturday)
 
     def test_the_phrase_runs_it_a_long_sentence_does_not(self) -> None:
         self.assertEqual(self.skills.match("Plan my day please, Nova").name, "plan-today")
@@ -173,13 +174,35 @@ class SkillTurnTests(unittest.TestCase):
             deep_work=types.SimpleNamespace(available=False, running=[], start=lambda title, task: "Claude Code is working. Tell them."),
             voice=types.SimpleNamespace(stop_speaking=lambda: None), _save_setting=self.settings.__setitem__,
             _append_chat=lambda who, text, role: self.chat.append((who, text)), _set_busy=lambda busy: None,
-            _update=lambda **_changes: None, _toast=lambda *_args: None, _chat_worker=lambda prompt: None)
-        for method in ("_start_skill", "_finish_skill", "_skills_state"):
+            _update=lambda **_changes: None, _toast=lambda *_args: None, _chat_worker=lambda prompt: None,
+            schedule=Scheduler(Path(tempfile.mkdtemp()) / "scheduler.json", lambda: FRIDAY_8AM), last_answer_cost=0.012)
+        for method in ("_start_skill", "_finish_skill", "_skills_state", "_run_job"):
             setattr(self.app, method, types.MethodType(getattr(dashboard.AlfredApp, method), self.app))
         original = dashboard.threading.Thread
         dashboard.threading.Thread = lambda target, args=(), daemon=None, **_kw: types.SimpleNamespace(
             start=lambda: self.started.append(args[0]))
         self.addCleanup(setattr, dashboard.threading, "Thread", original)
+
+    def test_a_scheduled_skill_is_logged_with_what_it_cost_and_a_manual_one_is_not(self) -> None:
+        self.app.schedule.sync([Job("skill:plan-today", "30 7 * * *", same_day=True)])
+        self.assertEqual(self.app.schedule.claim(), ["skill:plan-today"])
+        self.app._run_job("skill:plan-today")
+        self.assertTrue(self.started[0].startswith('Run my skill "Plan my day" now'))
+        self.app._finish_skill("1. Ship Nova")
+        run = self.app.schedule.runs()[0]
+        self.assertEqual((run["job"], run["outcome"], run["cost_usd"]), ("skill:plan-today", "done", 0.012))
+        self.app._start_skill(self.skills.get("plan-today"), said="plan my day")
+        self.app._finish_skill("again")
+        self.assertEqual(len(self.app.schedule.runs()), 1)
+
+    def test_a_scheduled_skill_that_cant_start_is_logged_as_failed(self) -> None:
+        self.app.state["busy"] = True
+        self.app.schedule.sync([Job("skill:plan-today", "30 7 * * *", same_day=True)])
+        self.app.schedule.claim()
+        self.app._run_job("skill:plan-today")
+        run = self.app.schedule.runs()[0]
+        self.assertEqual(run["outcome"], "failed")
+        self.assertIn("still working", run["note"])
 
     def test_a_skill_turn_uses_its_tools_and_saves_its_result(self) -> None:
         self.app._start_skill(self.skills.get("plan-today"), said="plan my day")

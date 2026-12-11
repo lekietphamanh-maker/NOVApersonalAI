@@ -35,24 +35,33 @@ def wait_for_file(path: Path) -> None:
 
 @unittest.skipUnless(sys.platform == "win32", "needs a Windows desktop")
 class ScreenAssistOnWindowsTests(unittest.TestCase):
+    def open_fixture(self, saved: Path) -> int:
+        """The test form's window handle, closed when the test ends; if it never shows, why PowerShell didn't open it."""
+        import ctypes
+        fixture = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                    str(Path(__file__).with_name("fixture_form.ps1")), "-OutFile", str(saved)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(fixture.kill)
+        for _attempt in range(100):
+            hwnd = ctypes.windll.user32.FindWindowW(None, "Nova Test Fixture")
+            if hwnd:
+                time.sleep(0.5)
+                return hwnd
+            if fixture.poll() is not None:
+                break
+            time.sleep(0.2)
+        ended = fixture.poll()
+        printed = fixture.communicate(timeout=5)[0] if ended is not None else "(still running, no window after 20 s)"
+        self.fail(f"fixture window never appeared; PowerShell exit code {ended}: {printed}")
+
     def test_observe_point_type_and_click(self) -> None:
         import ctypes
         user32 = ctypes.windll.user32
         saved = Path(tempfile.mkdtemp()) / "saved.txt"
-        fixture = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                    str(Path(__file__).with_name("fixture_form.ps1")), "-OutFile", str(saved)])
+        hwnd = self.open_fixture(saved)
         command = json.loads(os.environ["ALFRED_ASSIST_COMMAND"]) if os.environ.get("ALFRED_ASSIST_COMMAND") else None
         assist = ScreenAssist(command)
         try:
-            hwnd = 0
-            for _attempt in range(100):
-                hwnd = user32.FindWindowW(None, "Nova Test Fixture")
-                if hwnd:
-                    break
-                time.sleep(0.2)
-            self.assertTrue(hwnd, "fixture window never appeared")
-            time.sleep(0.5)
-
             session = ScreenSession(assist, lambda: hwnd, threading.Event())
             listing = session.observe()
             print(listing)
@@ -124,15 +133,12 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             self.assertTrue(user32.FindWindowW(None, "Nova Test Question"), "the modal box never opened")
         finally:
             assist.close()
-            fixture.kill()
 
     def test_walkthrough_follows_the_user(self) -> None:
         import base64
-        import ctypes
         from walkthrough import Walkthrough
         saved = Path(tempfile.mkdtemp()) / "saved.txt"
-        fixture = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                    str(Path(__file__).with_name("fixture_form.ps1")), "-OutFile", str(saved)])
+        hwnd = self.open_fixture(saved)
         command = json.loads(os.environ["ALFRED_ASSIST_COMMAND"]) if os.environ.get("ALFRED_ASSIST_COMMAND") else None
         assist = ScreenAssist(command)
         updates: list[tuple] = []
@@ -147,14 +153,6 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             with changed:
                 self.assertTrue(changed.wait_for(lambda: len(updates) >= count, timeout=30), updates)
         try:
-            hwnd = 0
-            for _attempt in range(100):
-                hwnd = ctypes.windll.user32.FindWindowW(None, "Nova Test Fixture")
-                if hwnd:
-                    break
-                time.sleep(0.2)
-            self.assertTrue(hwnd, "fixture window never appeared")
-            time.sleep(0.5)
             glance = assist.request({"cmd": "glance", "hwnd": hwnd})
             self.assertEqual(len(base64.b64decode(glance["glance"])), 160 * 100)
 
@@ -175,7 +173,6 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             self.assertEqual(updates[2], (2, "done", ""))
         finally:
             assist.close()
-            fixture.kill()
 
 
 if __name__ == "__main__":

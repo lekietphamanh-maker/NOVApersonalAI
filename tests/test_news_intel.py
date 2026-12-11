@@ -8,12 +8,12 @@ import os
 import tempfile
 import time
 import unittest
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
 from daily_brief import DEFAULT_OUTLETS
-from news_intel import analysis, assistant, normalize, pipeline, scheduler
+from news_intel import analysis, assistant, normalize, pipeline
 from news_intel.collectors import gdelt, gnews, rss
 from news_intel.collectors.http import Fetcher, FetchError, httpx, redact
 from news_intel.config import DEFAULT_FEEDS, NewsConfig
@@ -322,16 +322,6 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("Not confirmed (allegation or speculation): Acme hid losses", text)
         self.assertIn("cite each one you use by title, publisher, date and link", text)
         self.assertIn("No articles", assistant.lookup(store, "zebra", now=NOW))
-
-
-class ScheduleTests(unittest.TestCase):
-    def test_once_a_day_from_six(self) -> None:
-        morning = datetime(2026, 11, 19, 5, 59)
-        self.assertFalse(scheduler.due(morning, "06:00", None))
-        self.assertTrue(scheduler.due(morning.replace(hour=6, minute=0), "06:00", date(2026, 11, 18)))
-        self.assertTrue(scheduler.due(morning.replace(hour=14), "06:00", date(2026, 11, 18)))  # caught up after a late start
-        self.assertFalse(scheduler.due(morning.replace(hour=14), "06:00", date(2026, 11, 19)))
-        self.assertEqual(scheduler.run_time("nonsense").hour, 6)
 
 
 @unittest.skipUnless(os.environ.get("ALFRED_TEST_DOWNLOADS") == "1", "live providers only when ALFRED_TEST_DOWNLOADS=1")

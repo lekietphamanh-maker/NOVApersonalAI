@@ -25,7 +25,7 @@ import time
 import tkinter as tk
 import uuid
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -81,6 +81,7 @@ import plan_brain
 from nova_mcp import ToolServer
 from web_tasks import WebBrowser
 import reminders as reminder_list
+import scheduler as job_schedule
 import vision
 from build_info import BUILD, VERSION
 import updater as self_update
@@ -89,7 +90,7 @@ import library as library_store
 import pc_monitor
 import model_versions
 from collections import deque
-from news_intel import assistant as news_assistant, pipeline as news_pipeline, scheduler as news_schedule
+from news_intel import assistant as news_assistant, pipeline as news_pipeline
 from news_intel.config import NewsConfig, data_dir as news_data_dir
 from news_intel.store import Store as NewsStore
 from brain_router import spoken_answer, spoken_place
@@ -171,6 +172,9 @@ ASK_REMIND_SECONDS, ASK_GIVE_UP_SECONDS = 25, 90  # a question nobody answers is
 POPUP_GIVE_UP_SECONDS = 300  # a pop-up nobody answers counts as no too, later: the owner may be reading it
 VAULT_CHECK_MS = 10 * 60 * 1000  # the Vault looks every 10 minutes whether a day has passed since the last backup
 VAULT_BACKUP_EVERY = timedelta(days=1)
+SCHEDULE_RUNS_SHOWN = 8  # the newest runs listed under Skills
+SCHEDULE_TICK_MS = 20_000  # reminders are said within 20 s of their minute
+BRIEF_CRON = "0 5 * * *"  # a fresh brief (and its daily watch) every morning, caught up when Nova starts later
 DOCTOR_AT_START_MS = 20_000  # the quiet doctor run at start: Ollama, the HUD and the phone server are up by then
 MODIFIER_KEYS = (0x10, 0x11, 0x12)  # Shift, Ctrl, Alt
 # What the owner's own gestures can do (SETTINGS → Gestures).
@@ -350,6 +354,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.agent.build = self.deep_work.build if self.deep_work.available else None
         self.reminders = reminder_list.Reminders(_data_dir() / "reminders.json")
         self.agent.reminders = self.reminders
+        self.schedule = job_schedule.Scheduler(_data_dir() / "scheduler.json")
+        self.last_answer_cost: float | None = None  # the newest answer's cost (requests.jsonl), for a skill's run log
         self.running_skill: skill_notes.Skill | None = None  # its result is saved in outputs/ when the turn ends
         self.web = WebBrowser() if app_window.find_edge() is not None or os.environ.get("NOVA_BROWSER") else None
         self.tool_server: ToolServer | None = None  # Nova's tools for Claude Code (the Claude plan brain), started on first use
@@ -619,11 +625,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self._update_state()
         self._update(discover=self._discover_state())
         self.root.after(45_000, lambda: self._act_discover_refresh({}))  # cached for 12 hours: cheap after the first
-        self.root.after(20_000, self._news_tick)  # the news desk's daily run (06:00, or the first minute after)
-        self.root.after(30_000, self._skills_tick)  # skills on a schedule (a PC that was off catches up the same day)
         self.root.after(VAULT_CHECK_MS, self._backups_tick)  # a nightly-style backup, caught up after the PC was off
         self.root.after(DOCTOR_AT_START_MS, self._doctor_at_start)  # after Ollama and the servers had time to come up
-        self.root.after(5_000, self._reminders_tick)  # reminders, also the ones missed while the PC was off
+        self.root.after(5_000, self._schedule_tick)  # the brief, reminders, the news desk and skills (scheduler.py)
         if open_window and not USB:
             self.root.after(setup_actions.FIRST_RUN_DELAY_MS, self._setup_first_run)
         try:
@@ -1198,7 +1202,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         return {"claude_code": self.deep_work.available, "working": list(self.deep_work.running),
                 "list": [{"name": skill.name, "title": skill.title, "says": skill.says[:2], "schedule": skill.schedule,
                           "brain": skill.brain, "last": str(runs.get(skill.name, ""))[:16].replace("T", " ")}
-                         for skill in self.skills.all()]}
+                         for skill in self.skills.all()], "runs": self.schedule.runs(SCHEDULE_RUNS_SHOWN)}
 
     def _start_skill(self, skill: skill_notes.Skill, said: str | None = None) -> dict[str, Any] | None:
         """Run a skill now: long work goes to Claude Code in the background; the rest is a normal turn whose answer is
@@ -1222,8 +1226,14 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         return None
 
     def _finish_skill(self, reply: str | None) -> None:
-        """After a skill's turn: its result in outputs/ (not a stopped or failed one), and the tools back to normal."""
+        """After a skill's turn: its result in outputs/ (not a stopped or failed one), the tools back to normal, and
+        the run logged when it was the scheduler's."""
         skill, self.running_skill, self.agent.only_tools = self.running_skill, None, None
+        if skill is not None:
+            stopped = self.turn_cancel.is_set()
+            self.schedule.finished(f"skill:{skill.name}", ok=bool(reply) and not stopped,
+                                   note="stopped" if stopped else "" if reply else "it failed",
+                                   cost_usd=self.last_answer_cost if reply else None)
         if skill is None or not reply or not skill.output or self.turn_cancel.is_set():
             return
         try:
@@ -1233,31 +1243,92 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._toast(f"Couldn't save the result in outputs/: {exc}", "warn")
         self._update(skills=self._skills_state())
 
-    def _skills_tick(self) -> None:
-        if self.closing:
-            return
-        if not self.state["busy"]:
-            due = self.skills.due(datetime.now(), self.settings.get("skill_runs") or {})
-            if due:
-                self._start_skill(due[0])  # one at a time; the next waits for the next minute
-        self.root.after(60_000, self._skills_tick)
-
     def _reminders_state(self) -> list[dict[str, Any]]:
         return [{"id": item.id, "text": reminder_list.describe(item)} for item in self.reminders.items()]
 
-    def _reminders_tick(self) -> None:
-        if self.closing:
-            return
+    def _say_due_reminders(self) -> list[str]:
+        """Says each reminder whose time has come, including the ones missed while the PC was off."""
+        said: list[str] = []
         for item, late in self.reminders.due():
             if f"{item.id}@{item.at}" in self.relay_delivered:
                 continue  # already sent to Telegram while the PC was off
-            said = reminder_list.spoken(item, late)
-            self._append_chat("REMINDER", said, "system")
-            self._toast(said, "info")
-            self.voice.say(said)
+            line = reminder_list.spoken(item, late)
+            self._append_chat("REMINDER", line, "system")
+            self._toast(line, "info")
+            self.voice.say(line)
+            said.append(line)
+        return said
+
+    # ---------- one scheduler (scheduler.py): the brief with its daily watch, reminders, the news desk, skills ----------
+
+    def _scheduled_jobs(self) -> list[job_schedule.Job]:
+        jobs = [job_schedule.Job("reminders", "* * * * *", quiet=True)]
+        if self.state["switches"]["brief"]:
+            jobs.append(job_schedule.Job("brief", BRIEF_CRON))
+        if self.settings.get("news_on"):
+            jobs.append(job_schedule.Job("news", job_schedule.daily_cron(self.settings.get("news_run_at"), "06:00"),
+                                         same_day=True))
+        return jobs + [job_schedule.Job(f"skill:{skill.name}", cron, same_day=True)
+                       for skill in self.skills.all() if (cron := skill_notes.cron(skill.schedule))]
+
+    def _last_known_run(self, job: str) -> datetime | None:
+        """When a job last ran before the scheduler knew it: the news desk's own records, a skill's last run."""
+        try:
+            if job == "news":
+                runs = self._news().runs(1)
+                return (datetime.fromisoformat(runs[0]["started_at"].replace("Z", "+00:00")).astimezone()
+                        .replace(tzinfo=None) if runs else None)
+            if job.startswith("skill:"):
+                text = (self.settings.get("skill_runs") or {}).get(job.split(":", 1)[1])
+                return datetime.fromisoformat(text) if text else None
+        except Exception:  # a locked database or an odd date: treated as never run
+            LOG.info("last run of %s unknown", job, exc_info=True)
+        return None
+
+    def _schedule_tick(self) -> None:
+        if self.closing:
+            return
+        skill_started: list[str] = []
+
+        def ready(job: str) -> bool:
+            if job == "news":
+                return not self.news_running
+            if job == "brief":
+                return not self.state["brief_loading"]
+            if job.startswith("skill:"):  # one at a time, never over something Nova is doing
+                if self.state["busy"] or self.running_skill or skill_started:
+                    return False
+                skill_started.append(job)
+            return True
+        try:
+            self.schedule.sync(self._scheduled_jobs(), self._last_known_run)
+            claimed = self.schedule.claim(ready)
+        except (OSError, ValueError):
+            LOG.warning("the scheduler couldn't run", exc_info=True)
+            claimed = []
+        for job in claimed:
+            self._run_job(job)
+        if (self.state.get("skills") or {}).get("runs") != self.schedule.runs(SCHEDULE_RUNS_SHOWN):
+            self._update(skills=self._skills_state())  # a run finished since the last tick
         if self.state.get("reminders") != self._reminders_state():
             self._update(reminders=self._reminders_state())
-        self.root.after(20_000, self._reminders_tick)
+        self.root.after(SCHEDULE_TICK_MS, self._schedule_tick)
+
+    def _run_job(self, job: str) -> None:
+        """Starts a claimed job; it is marked finished here, or when its work ends (brief, news_done, chat_done)."""
+        if job == "reminders":
+            self.schedule.finished(job, note=" ".join(self._say_due_reminders()))
+        elif job == "brief":
+            if not self._load_brief(force=False):
+                self.schedule.finished(job, note="today's brief was already saved")
+        elif job == "news":
+            self._start_news_run()
+        elif (skill := self.skills.get(job.split(":", 1)[1])) is None:
+            self.schedule.finished(job, ok=False, note="the skill note is gone")
+        elif refused := self._start_skill(skill):
+            self.schedule.finished(job, ok=False, note=str(refused.get("error", "")))
+        elif skill.brain == "claude-code":
+            self.schedule.finished(job, note="handed to Claude Code")
 
     def _act_reminder_cancel(self, args: dict[str, Any]) -> None:
         self.reminders.cancel(reminder_id=int(args.get("id") or 0))
@@ -2752,6 +2823,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self._answering = None
         record = telemetry.request_record(time=datetime.now().isoformat(timespec="seconds"), brain=brain, why=why,
                                           billing=str(stats.pop("billing", "local")), latency_ms=latency_ms, stats=stats)
+        self.last_answer_cost = record["cost_usd"]
         self.analytics.capture("answer_finished", {name: record[name] for name in (
             "billing", "latency_ms", "tokens_in", "tokens_out", "cost_usd")} | {"tools": stats.get("tools")})
         try:
@@ -3111,9 +3183,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._save_setting("news_consented", True)
         self._save_setting("news_on", on)
         self.agent.news = self._news_lookup if on else None
-        self._update(news=self._news_state())
-        if on:
-            self._news_check()
+        self._update(news=self._news_state())  # when on, the scheduler runs it within a minute if today's run is due
         return None
 
     def _act_news_run(self, _args: dict[str, Any]) -> dict[str, Any] | None:
@@ -3134,26 +3204,6 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             except Exception as exc:  # reported, never crashes Nova
                 self.events.put(("news_done", f"The run stopped: {exc}"))
         threading.Thread(target=work, name="NovaNewsDesk", daemon=True).start()
-
-    def _news_check(self) -> None:
-        """The daily run when it is due: at the set time, or later the same day when the PC was off then."""
-        if not self.settings.get("news_on") or self.news_running:
-            return
-        try:
-            runs = self._news().runs(1)
-        except Exception:
-            LOG.info("news schedule failed", exc_info=True)
-            return
-        last_day = (datetime.fromisoformat(runs[0]["started_at"].replace("Z", "+00:00")).astimezone().date()
-                    if runs else None)
-        if news_schedule.due(datetime.now(), str(self.settings.get("news_run_at") or "06:00"), last_day):
-            self._start_news_run()
-
-    def _news_tick(self) -> None:
-        if self.closing:
-            return
-        self._news_check()
-        self.root.after(60_000, self._news_tick)
 
     def _act_news_key(self, args: dict[str, Any]) -> dict[str, Any] | None:
         key = str(args.get("key", "")).strip()
@@ -3317,21 +3367,28 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         if repeat:
             self.root.after(30 * 60 * 1000, self._refresh_weather)
 
-    def _load_brief(self, force: bool) -> None:
+    def _load_brief(self, force: bool) -> bool:
+        """Shows today's saved brief, or fetches a new one (True when a fetch started)."""
         interests, region = self.state["settings"]["interests"], self.state["settings"]["brief_region"]
         outlets = self.state["settings"]["news_outlets"]
         self.agent.brief = lambda: daily_brief.as_text(self.state["brief"])
         cached = None if force else daily_brief.load_today(interests, region, outlets)
         if cached is not None:
             self._update(brief=cached)
-            return
+            return False
         if self.state["brief_loading"]:
-            return
+            return True
         self._update(brief_loading=True)
 
         def fetch() -> None:
-            self.events.put(("brief", daily_brief.refresh(interests, region, outlets)))
+            try:
+                brief = daily_brief.refresh(interests, region, outlets)
+            except Exception as exc:  # always answered, so the brief never stays "loading" (nor its scheduled run)
+                LOG.warning("brief failed", exc_info=True)
+                brief = daily_brief.empty(date.today(), region, interests, outlets, [f"the brief: {exc}"])
+            self.events.put(("brief", brief))
         threading.Thread(target=fetch, name="AlfredBrief", daemon=True).start()
+        return True
 
     def _act_open_url(self, args: dict[str, Any]) -> dict[str, Any] | None:
         url = str(args.get("url", ""))
@@ -4664,9 +4721,9 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             reply, streamed, latency = payload
             self.live_reply = ""
             self._append_chat("NOVA", reply, "assistant")
+            self._log_request(latency)
             self._finish_skill(reply)
             self._update(busy=False, latency_ms=latency, reminders=self._reminders_state())
-            self._log_request(latency)
             self._refresh_tasks()
             if self.settings.get("fact_suggestions"):
                 threading.Thread(target=self._suggest_facts, args=(self.last_said,), name="NovaFactSuggestions",
@@ -4830,6 +4887,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._update(news={"status": payload})
         elif event_type == "news_done":
             self.news_running = False
+            self.schedule.finished("news", ok=payload.startswith("Done"), note=payload)
             self._update(news=self._news_state(payload))
         elif event_type == "downloads":
             self._update(downloads=self._downloads_state())
@@ -4898,6 +4956,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             self._update(fact_suggestions=self.memory.suggested_facts())
         elif event_type == "brief":
             self._update(brief=payload, brief_loading=False)
+            self.schedule.finished("brief", ok=bool(payload["headlines"]),
+                                   note=f"{len(payload['headlines'])} headlines, {len(payload['errors'])} sources failed")
             if payload["errors"]:
                 self._toast("Some brief sources didn't load: " + "; ".join(payload["errors"])[:300], "warn")
         elif event_type == "tune_progress":

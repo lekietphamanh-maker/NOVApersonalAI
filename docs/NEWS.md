@@ -4,7 +4,7 @@ Every morning Nova collects the news, has an AI read each article, and keeps it 
 answers to "what happened today?" come from articles it can cite (title, publisher, date, link), not from memory.
 
 ```
-06:00 (or Nova's first minute after it, if the PC was off)
+06:00 (or Nova's first minute after it the same day, if the PC was off; Nova's one scheduler, scheduler.py)
   collect ── GNews (key) · GDELT DOC 2.0 (no key) · publishers' RSS feeds · your news sites via Google News RSS
   normalize ── one canonical link per story (tracking parameters dropped), clean text, publisher
   dedupe ──── same link, or same headline from the same publisher within 3 days
@@ -49,7 +49,6 @@ Settings for the command line come from environment variables or a `.env` file; 
 | `news_intel/analysis.py` | the AI read (JSON schema) and its validation; any model with `analyze(article) -> dict` fits |
 | `news_intel/store.py` | SQLite with numbered migrations (`PRAGMA user_version`), FTS5 search, runs |
 | `news_intel/pipeline.py` | one run, in order, with a report |
-| `news_intel/scheduler.py` | when the daily run is due |
 | `news_intel/assistant.py` | what Nova's brains get: cited articles, marked as freshly retrieved |
 
 **Postgres / Supabase later:** `migrations/postgres/001_news.sql` creates the same tables with `pgvector` embeddings

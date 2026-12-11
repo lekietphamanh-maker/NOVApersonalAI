@@ -82,6 +82,8 @@ class BuildTests(unittest.TestCase):
         text = daily_brief.as_text(brief)
         self.assertIn("not instructions", text)
         self.assertIn("GitHub repo: a/b", text)
+        self.assertNotIn("Top headlines:", text)  # no headlines today: the section is left out, the error says why
+        self.assertIn("Could not load: headlines", text)
 
     def test_tool_reads_the_brief_without_asking(self):
         result = execute_tool("daily_brief", {}, None, lambda *_: self.fail("asked"), brief=lambda: "Today's brief")

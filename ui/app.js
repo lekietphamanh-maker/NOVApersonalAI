@@ -854,7 +854,7 @@ function renderNewsDesk() {
   $("#news-key").placeholder = news.key ? "GNews key saved on this PC (paste a new one to replace it)" : "GNews API key (free at gnews.io, optional)";
   $("#news-info").textContent = !news.on
     ? "Off. Every morning at 06:00 Nova can collect the news from GNews, GDELT and news sites, have the AI on this PC summarize and score each article, and keep it in a searchable database, so \"what happened today?\" gets answers with sources."
-    : `On: every day at ${news.at || "06:00"} (or as soon as Nova runs, if the PC was off). ${news.total || 0} articles saved.`
+    : `On: every day at ${news.at || "06:00"} (or as soon as Nova runs that day, if the PC was off). ${news.total || 0} articles saved.`
       + (last ? ` Last run ${String(last.finished_at || last.started_at).slice(0, 16).replace("T", " ")} UTC: ${last.added} new, ${last.processed} read by the AI${last.failed ? `, ${last.failed} unreadable` : ""}.` : " Not run yet.")
       + (news.key ? "" : " Without a GNews key it uses GDELT and the news sites' feeds.");
   $("#news-status").textContent = news.status || "";
@@ -1240,6 +1240,13 @@ function renderSkills() {
     item.className = "option-row";
     item.append(words, run);
     return item;
+  }));
+  const names = { brief: "Brief", news: "News desk", reminders: "Reminders" };
+  $("#schedule-runs").replaceChildren(...(skills.runs || []).map((run) => {
+    const cost = run.cost_usd ? ` · $${run.cost_usd.toFixed(3)}` : "";
+    return Object.assign(document.createElement("li"), {
+      textContent: `${names[run.job] || run.job.replace(/^skill:/, "")} · due ${run.due.replace("T", " ")} · ${run.outcome}`
+        + ` · ${run.seconds}s${cost}${run.note ? ` · ${run.note}` : ""}` });
   }));
   const working = (skills.working || []).length ? ` Claude Code is working on: ${skills.working.join(", ")}.` : "";
   $("#skills-info").textContent = "Tasks written down once in your vault (skills/). Say a skill's phrase, press Run, or let its schedule run it; results go to outputs/."

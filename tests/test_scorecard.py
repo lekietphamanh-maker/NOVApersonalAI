@@ -9,6 +9,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import auto_tune
@@ -192,14 +193,23 @@ class EnergyTests(unittest.TestCase):
         self.assertEqual(scorecard.lhm_gpu_watts(LHM_FEED), 121.5)
         self.assertIsNone(scorecard.lhm_gpu_watts({"Text": "Sensor", "Children": []}))
 
+    def assert_whole_window_counted(self, meter: scorecard.LibreHardwareMonitorEnergy, seconds: float) -> None:
+        # The meter's own first and last clock reads bound its window, so a busy test run can't skew the comparison.
+        clock_reads: list[float] = []
+
+        def recorded_clock() -> float:
+            clock_reads.append(real_clock())
+            return clock_reads[-1]
+        real_clock = time.monotonic
+        with mock.patch.object(scorecard.time, "monotonic", recorded_clock):
+            with meter.measure() as reading:
+                time.sleep(seconds)
+        self.assertIsNotNone(reading.joules)
+        self.assertAlmostEqual(reading.joules, 121.5 * (clock_reads[-1] - clock_reads[0]), places=6)
+
     def test_power_samples_add_up_to_joules(self) -> None:
-        meter = scorecard.LibreHardwareMonitorEnergy(fetch=lambda _url: LHM_FEED, poll_seconds=0.02)
-        started = time.monotonic()
-        with meter.measure() as reading:
-            time.sleep(0.3)
-        elapsed = time.monotonic() - started
-        self.assertGreater(reading.joules, 121.5 * elapsed * 0.95)
-        self.assertLessEqual(reading.joules, 121.5 * elapsed + 1e-6)
+        self.assert_whole_window_counted(
+            scorecard.LibreHardwareMonitorEnergy(fetch=lambda _url: LHM_FEED, poll_seconds=0.02), 0.3)
 
     def test_a_sampler_that_starts_late_still_counts_the_whole_time(self) -> None:
         first = threading.Event()
@@ -209,13 +219,8 @@ class EnergyTests(unittest.TestCase):
                 first.set()
                 time.sleep(0.2)
             return LHM_FEED
-        meter = scorecard.LibreHardwareMonitorEnergy(fetch=slow_first_fetch, poll_seconds=0.02)
-        started = time.monotonic()
-        with meter.measure() as reading:
-            time.sleep(0.3)
-        elapsed = time.monotonic() - started
-        self.assertGreater(reading.joules, 121.5 * elapsed * 0.95)
-        self.assertLessEqual(reading.joules, 121.5 * elapsed + 1e-6)
+        self.assert_whole_window_counted(
+            scorecard.LibreHardwareMonitorEnergy(fetch=slow_first_fetch, poll_seconds=0.02), 0.3)
 
     def test_one_sample_still_counts_the_whole_time(self) -> None:
         # The next sample is due long after the measurement ends, so only the first one is taken.

@@ -53,16 +53,20 @@ def check_schedule(text: str) -> str:
     return schedule
 
 
-def slot_today(schedule: str, now: datetime) -> datetime | None:
-    """When the skill is due today (None: not today, or manual)."""
+def cron(schedule: str) -> str | None:
+    """The schedule as a cron line for the scheduler (None for manual)."""
     match = _SCHEDULE.match(schedule)
     if not match or schedule == "manual":
         return None
+    at = f"{int(match.group('minute'))} {int(match.group('hour'))}"
     kind = schedule.split()[0]
-    if (kind == "weekdays" and now.weekday() > 4) or (kind == "weekly" and DAYS[now.weekday()] != match.group("day")) \
-            or (kind == "monthly" and now.day != int(match.group("date"))):
-        return None
-    return now.replace(hour=int(match.group("hour")), minute=int(match.group("minute")), second=0, microsecond=0)
+    if kind == "weekdays":
+        return f"{at} * * 1-5"
+    if kind == "weekly":
+        return f"{at} * * {(DAYS.index(match.group('day')) + 1) % 7}"
+    if kind == "monthly":
+        return f"{at} {int(match.group('date'))} * *"
+    return f"{at} * * *"
 
 
 def parse(name: str, text: str) -> Skill | None:
@@ -180,27 +184,9 @@ class Skills:
         path.write_text(f"# {title}\n\nMade by Nova {now:%Y-%m-%d %H:%M}\n\n{text.strip()}\n", encoding="utf-8")
         return path
 
-    def due(self, now: datetime, last_runs: dict[str, str]) -> list[Skill]:
-        """Scheduled skills whose time today has come and that haven't run since (a PC that was off catches up the same
-        day, never days later)."""
-        due = []
-        for skill in self.all():
-            slot = slot_today(skill.schedule, now)
-            last = _when(last_runs.get(skill.name))
-            if slot is not None and now >= slot and (last is None or last < slot):
-                due.append(skill)
-        return due
-
 
 def _contains(words: list[str], wanted: list[str]) -> bool:
     return any(words[start:start + len(wanted)] == wanted for start in range(len(words) - len(wanted) + 1))
-
-
-def _when(text: str | None) -> datetime | None:
-    try:
-        return datetime.fromisoformat(text) if text else None
-    except ValueError:
-        return None
 
 
 def prompt(skill: Skill) -> str:
