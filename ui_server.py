@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
-from guards.body import body_length
+from guards.body import read_body
 
 PREFERRED_PORT = 8770
 PING_SECONDS = 2.0
@@ -158,23 +158,8 @@ class _Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _drain_body(self) -> bytes:
-        """Read the request body (kept up to MAX_ACTION_BYTES) before answering: a connection
-        closed with bytes still unread is reset by the OS, and on Windows the client then loses
-        the answer (ConnectionAbortedError WinError 10053) instead of reading the 401/403."""
-        remaining = body_length(self.headers)
-        body = b""
-        while remaining > 0:
-            chunk = self.rfile.read(min(remaining, 65536))
-            if not chunk:
-                break
-            if len(body) < MAX_ACTION_BYTES:
-                body += chunk[:MAX_ACTION_BYTES - len(body)]
-            remaining -= len(chunk)
-        return body
-
     def do_POST(self) -> None:  # noqa: N802
-        body = self._drain_body()
+        body = read_body(self.rfile, self.headers, MAX_ACTION_BYTES)
         if urlsplit(self.path).path == "/api/replace" and self._loopback_host():
             # A newer Nova is starting: this one quits so the new one takes over. Only with the handoff key.
             if not _same_key(self.headers.get("X-Nova-Handoff", ""), self.server_state.handoff):
@@ -191,7 +176,7 @@ class _Handler(SimpleHTTPRequestHandler):
             self._json(401, {"error": "not paired"})
             return
         try:
-            parsed = json.loads(body)
+            parsed = json.loads(body or b"")
             name, args = str(parsed["name"]), parsed.get("args") or {}
             if not isinstance(args, dict):
                 raise ValueError("args must be an object")

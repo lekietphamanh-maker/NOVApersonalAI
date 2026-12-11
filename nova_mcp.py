@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
-from guards.body import body_length
+from guards.body import body_length, read_body
 
 SERVER_NAME = "nova"
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -101,16 +101,16 @@ class ToolServer:
                 self._send(405)
 
             def do_POST(self) -> None:
+                raw = read_body(self.rfile, self.headers, MAX_REQUEST_BYTES)
                 turn = server.current(self.headers.get("Authorization", ""))
                 if turn is None:
                     self._send(401, {"error": "Nova isn't expecting Claude right now."})
                     return
-                length = body_length(self.headers)
-                if length <= 0 or length > MAX_REQUEST_BYTES:
-                    self._send(413 if length > 0 else 400)
+                if raw is None:
+                    self._send(413 if body_length(self.headers) > MAX_REQUEST_BYTES else 400)
                     return
                 try:
-                    message = json.loads(self.rfile.read(length))
+                    message = json.loads(raw)
                 except ValueError:
                     self._send(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
                     return

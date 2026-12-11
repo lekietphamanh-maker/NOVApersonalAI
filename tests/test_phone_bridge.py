@@ -165,6 +165,16 @@ class PhoneBridgeTests(unittest.TestCase):
         with self.assertRaises(HTTPError):
             urlopen(wrong, timeout=10, context=self.tls)
 
+    def test_a_refused_long_recording_still_gets_its_answer(self) -> None:
+        # Bigger than the socket buffers: unread, the OS resets the connection instead of sending the 401/400.
+        recording = b"\0" * 1_500_000
+        for token, expected in (("nope", 401), (self.bridge.token, 400)):
+            request = Request(self.base + "/api/voice", data=recording, method="POST",
+                              headers={"Authorization": f"Bearer {token}", "Content-Type": "audio/wav"})
+            with self.assertRaises(HTTPError) as refused:
+                urlopen(request, timeout=10, context=self.tls)
+            self.assertEqual(refused.exception.code, expected)
+
 
 if __name__ == "__main__":
     unittest.main()

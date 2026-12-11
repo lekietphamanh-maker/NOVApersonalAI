@@ -26,7 +26,10 @@ for (const file of ["phone/index.html", "phone/tv.html", "phone/deck.html", "pho
 }
 
 // The circuit bench (ui/circuit/, the owner's Robotics Lab workbench) in the Workplace. The HUD's CSP has no inline scripts,
-// so no import map: every import is a relative path to a file that exists, three.js included.
+// so no import map: every import is a relative path to a file that exists, or one of the files ui_server lends the HUD
+// from creative/ (the shared three.js), which must exist there.
+const LENT = Object.fromEntries([...readFileSync("ui_server.py", "utf8").match(/FROM_CREATIVE = \{([^}]+)\}/)[1]
+  .matchAll(/"([^"]+)": "([^"]+)"/g)].map(([, route, file]) => [route, join("creative", file)]));
 function sourceFiles(folder) {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? sourceFiles(join(folder, entry.name)) : entry.name.endsWith(".js") ? [join(folder, entry.name)] : []);
@@ -38,7 +41,12 @@ for (const file of sourceFiles("ui/circuit")) {
     const source = readFileSync(file, "utf8");
     const result = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: source });
     assert.equal(result.status, 0, String(result.stderr));
-    for (const [, , specifier] of source.matchAll(IMPORT)) {
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "");  // three.js's own doc comments show `import ... from 'three/addons/...'`
+    for (const [, , specifier] of code.matchAll(IMPORT)) {
+      if (specifier in LENT) {
+        assert.ok(existsSync(LENT[specifier]), `${name} imports ${specifier}, but ${LENT[specifier]} isn't there`);
+        continue;
+      }
       assert.ok(specifier.startsWith("."), `${name} imports "${specifier}": a bare name needs an import map, which the HUD's CSP forbids`);
       assert.ok(existsSync(join(dirname(file), specifier)), `${name} imports ${specifier}, which isn't there`);
     }

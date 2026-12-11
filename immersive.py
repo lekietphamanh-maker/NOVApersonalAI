@@ -389,15 +389,15 @@ class ImmersiveView:
         else:
             handler.send_error(404)
 
-    def handle_post(self, handler: Any, route: str) -> None:
+    def handle_post(self, handler: Any, route: str, raw: bytes | None) -> None:
         """JSON only and from loopback: a web page elsewhere can't send it without a CORS preflight, which is never
-        answered, nor reach it through a rebound hostname."""
-        length = int(handler.headers.get("Content-Length") or 0)
-        if not _loopback(handler) or handler.headers.get("Content-Type") != "application/json" or not 0 < length <= POST_LIMIT:
+        answered, nor reach it through a rebound hostname. The server has already read the body (raw)."""
+        if (not _loopback(handler) or handler.headers.get("Content-Type") != "application/json"
+                or raw is None or len(raw) > POST_LIMIT):
             handler.send_error(400)
             return
         try:
-            data = json.loads(handler.rfile.read(length))
+            data = json.loads(raw)
         except ValueError:
             handler.send_error(400)
             return

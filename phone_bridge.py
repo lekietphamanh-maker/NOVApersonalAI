@@ -24,7 +24,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
 from guards.approvals import ApprovalQueue
-from guards.body import body_length
+from guards.body import read_body
 
 PORT = 8766       # the app, HTTPS
 SETUP_PORT = 8767  # the one-time setup page and the certificate download, plain HTTP
@@ -138,13 +138,14 @@ class _Handler(SimpleHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:  # noqa: N802
+        voice = self.path == "/api/voice"
+        raw = read_body(self.rfile, self.headers, MAX_VOICE_BYTES if voice else 64_000)  # text is cut to 2,000 below
         if not self.path.startswith("/api/") or not self._authorized():
             return self._json(401, {"error": "not paired"})
-        if self.path == "/api/voice":
-            return self._voice()
-        length = body_length(self.headers)
+        if voice:
+            return self._voice(raw)
         try:
-            data = json.loads(self.rfile.read(length)) if 0 < length <= 64_000 else {}  # text is cut to 2,000 below
+            data = json.loads(raw) if raw else {}
         except ValueError:
             data = {}
         if not isinstance(data, dict):
@@ -167,13 +168,12 @@ class _Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"message": self.bridge.holokeys(data.get("events"))})
         return self._json(404, {"error": "unknown"})
 
-    def _voice(self) -> None:
+    def _voice(self, raw: bytes | None) -> None:
         """A recording from the phone (16 kHz mono WAV) becomes text on this PC; the audio is not kept."""
-        length = body_length(self.headers)
-        if not 44 < length <= MAX_VOICE_BYTES:
+        if raw is None or len(raw) <= 44:
             return self._json(400, {"error": "recording too long or empty"})
         try:
-            with wave.open(io.BytesIO(self.rfile.read(length))) as recording:
+            with wave.open(io.BytesIO(raw)) as recording:
                 if (recording.getnchannels(), recording.getsampwidth(), recording.getframerate()) != (1, 2, 16_000):
                     raise ValueError("expected 16 kHz mono 16-bit audio")
                 pcm = recording.readframes(recording.getnframes())
@@ -231,6 +231,7 @@ class _SetupHandler(SimpleHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:  # noqa: N802
+        read_body(self.rfile, self.headers, 0)  # nothing to keep, but unread bytes would reset the reply
         if self.path == "/api/tv/hello" and self.bridge.screens is not None:
             return self._json(200, self.bridge.screens.hello())
         self.send_error(404)

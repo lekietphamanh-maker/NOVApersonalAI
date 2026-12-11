@@ -18,7 +18,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from guards.body import body_length
+from guards.body import read_body
 
 import app_window
 from atomic_file import atomic_write
@@ -176,19 +176,19 @@ class _Handler(SimpleHTTPRequestHandler):
         (/snapshot). JSON only: a web page from elsewhere can't send that without a CORS preflight, which this
         server never answers."""
         route = self.path.split("?")[0]
+        limit = {"/snapshot": SNAPSHOT_BYTES, "/photo": PHOTO_BYTES}.get(route, 4096)
+        raw = read_body(self.rfile, self.headers, limit)
         if self._refused():
             return
         if route.startswith("/immersive/") and self.server_state.immersive is not None:
-            self.server_state.immersive.handle_post(self, route)
+            self.server_state.immersive.handle_post(self, route, raw)
             return
-        length = body_length(self.headers)
-        limit = {"/snapshot": SNAPSHOT_BYTES, "/photo": PHOTO_BYTES}.get(route, 4096)
         if (route not in ("/control", "/seen", "/snapshot", "/photo") or self.headers.get("Content-Type") != "application/json"
-                or not 0 < length <= limit):
+                or raw is None):
             self.send_error(400)
             return
         try:
-            data = json.loads(self.rfile.read(length))
+            data = json.loads(raw)
         except ValueError:
             self.send_error(400)
             return

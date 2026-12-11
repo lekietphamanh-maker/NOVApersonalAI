@@ -51,6 +51,12 @@ class ToolServerTests(unittest.TestCase):
         self.assertNotEqual(self.server.open([TIMER], lambda *_: ""), token)
         self.assertTrue(self.server.url.startswith("http://127.0.0.1:"))
 
+    def test_a_refused_big_request_still_gets_its_401(self) -> None:
+        # Bigger than the socket buffers (and the size limit): unread, the OS resets the connection (WinError 10053).
+        self.server.open([TIMER], lambda *_: "")
+        big = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "pad": "x" * 4_000_000}
+        self.assertEqual(post(self.server.url, big, "wrong")[0], 401)
+
     def test_lists_and_runs_only_the_offered_tools(self) -> None:
         ran: list[tuple[str, dict]] = []
         token = self.server.open([TIMER], lambda name, arguments: ran.append((name, arguments)) or "Timer set.")

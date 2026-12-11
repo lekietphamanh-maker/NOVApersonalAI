@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import http.client
+import io
 import logging
 import logging.handlers
 import tempfile
@@ -11,7 +12,7 @@ import nova_log
 from atomic_file import atomic_write
 import tool_registry
 import tools
-from guards.body import body_length
+from guards.body import body_length, read_body
 from memory import Memory
 
 
@@ -78,6 +79,15 @@ class BodyLengthTests(unittest.TestCase):
             if given is not None:
                 headers["Content-Length"] = given
             self.assertEqual(body_length(headers), expected, given)
+
+    def test_the_whole_body_is_read_even_when_it_is_refused(self) -> None:
+        # A reply sent with bytes still unread makes the OS reset the connection: the client loses the 401.
+        for size, keep, kept in ((10, 64, b"x" * 10), (100, 64, None), (0, 64, None)):
+            headers = http.client.HTTPMessage()
+            headers["Content-Length"] = str(size)
+            stream = io.BytesIO(b"x" * size + b"NEXT")
+            self.assertEqual(read_body(stream, headers, keep), kept, size)
+            self.assertEqual(stream.read(), b"NEXT", size)
 
 
 if __name__ == "__main__":
