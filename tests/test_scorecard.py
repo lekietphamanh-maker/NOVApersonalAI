@@ -217,6 +217,17 @@ class EnergyTests(unittest.TestCase):
         self.assertGreater(reading.joules, 121.5 * elapsed * 0.95)
         self.assertLessEqual(reading.joules, 121.5 * elapsed + 1e-6)
 
+    def test_one_sample_still_counts_the_whole_time(self) -> None:
+        # The next sample is due long after the measurement ends, so only the first one is taken.
+        meter = scorecard.LibreHardwareMonitorEnergy(fetch=lambda _url: LHM_FEED, poll_seconds=5)
+        started = time.monotonic()
+        with meter.measure() as reading:
+            time.sleep(0.1)
+        elapsed = time.monotonic() - started
+        self.assertIsNotNone(reading.joules)
+        self.assertGreater(reading.joules, 121.5 * 0.1 * 0.95)
+        self.assertLessEqual(reading.joules, 121.5 * elapsed + 1e-6)
+
     def test_a_feed_that_goes_quiet_gives_no_reading_rather_than_a_low_one(self) -> None:
         calls = iter([LHM_FEED, LHM_FEED, {"Text": "Sensor", "Children": []}])
         meter = scorecard.LibreHardwareMonitorEnergy(fetch=lambda _url: next(calls, {"Text": "x"}), poll_seconds=0.02)

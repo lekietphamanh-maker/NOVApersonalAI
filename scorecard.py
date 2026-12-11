@@ -161,9 +161,9 @@ class LibreHardwareMonitorEnergy:
             stop.set()
             thread.join()
             left = time.monotonic()
-        if len(samples) >= 2 and not failed.is_set():
+        if samples and not failed.is_set():
             # Between samples: the trapezoid. Before the first and after the last: that sample's power, so the whole
-            # measured time counts, however late the sampler started on a busy PC.
+            # measured time counts, however late the sampler started on a busy PC (one sample is enough for that).
             (first_time, first_watts), (last_time, last_watts) = samples[0], samples[-1]
             reading.joules = (first_watts * (first_time - entered) + last_watts * (left - last_time)
                               + sum((t2 - t1) * (w1 + w2) / 2 for (t1, w1), (t2, w2) in zip(samples, samples[1:])))
