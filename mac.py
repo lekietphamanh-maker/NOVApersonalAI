@@ -260,3 +260,17 @@ def applescript_string(text: str) -> str:
 def type_text(text: str, run: Runner = subprocess.run) -> None:
     """Types into the app in front (System Events; needs Accessibility for Nova in Privacy & Security)."""
     osascript(f'tell application "System Events" to keystroke {applescript_string(text)}', run)
+
+
+def paste_text(text: str, run: Runner = subprocess.run) -> bool:
+    """Dictation, fast: through the clipboard and Cmd+V, then the owner's clipboard text goes back (selection.paste_text).
+    False when the clipboard holds no text, so the caller types instead."""
+    import selection
+
+    utf8 = {**os.environ, "LANG": "en_US.UTF-8"}  # pbcopy/pbpaste read and write the locale's encoding
+    return selection.paste_text(
+        text,
+        read=lambda: run(["pbpaste"], capture_output=True, text=True, timeout=5, env=utf8).stdout,
+        write=lambda value: run(["pbcopy"], input=value, text=True, timeout=5, env=utf8, check=True),
+        sequence=lambda: 0,  # no change counter without AppKit: the owner's text always goes back
+        paste=lambda: osascript('tell application "System Events" to keystroke "v" using command down', run))

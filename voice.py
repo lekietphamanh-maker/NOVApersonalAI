@@ -23,6 +23,7 @@ import echo_filter
 import neural_voice
 import piper_voice
 import speaker_tap
+import speech_activity
 import whisper_engine
 
 SAMPLE_RATE = 16_000
@@ -823,12 +824,20 @@ class VoiceController:
     def _better_transcript(self, vosk_text: str, audio: list[bytes]) -> str:
         """Whisper hears accented, broken English far better than Vosk; Vosk stays the fallback.
 
-        Whisper runs only when Vosk heard speech: on silence Whisper tends to invent words like "Thank you."
+        Whisper runs only on speech: on silence it tends to invent words like "Thank you." Silero VAD decides that and
+        trims the recording to the speech (speech_activity); without it, Vosk having heard a word is the gate.
         """
-        if self.whisper is None or not audio or not vosk_text:
+        if self.whisper is None or not audio:
+            return vosk_text
+        recording = b"".join(audio)
+        if speech_activity.available():
+            recording = speech_activity.trim_to_speech(recording)
+            if not recording:
+                return vosk_text
+        elif not vosk_text:
             return vosk_text
         try:
-            return self.whisper.transcribe(b"".join(audio)) or vosk_text
+            return self.whisper.transcribe(recording) or vosk_text
         except Exception as exc:
             self._notify(f"Whisper failed, so the basic recognizer was used: {exc}")
             return vosk_text
@@ -1005,6 +1014,8 @@ class VoiceController:
         says how long a quiet moment may last mid-request. Keeps listening on the same stream until that much quiet (or
         12 s more at most), adds the audio to `utterance` for Whisper, and returns the words said after the pause."""
         quiet_needed = max(0.0, float(self.whisper_settings["pause_seconds"]) - VOSK_ENDPOINT_SECONDS)
+        # Silero says when someone is really talking; without it, a Vosk partial guess restarts the pause timer.
+        speech = speech_activity.SpeechWatch() if speech_activity.available() else None
         more: list[str] = []
         quiet_since = time.monotonic()
         deadline = quiet_since + 12
@@ -1018,12 +1029,14 @@ class VoiceController:
                 if not chunk:
                     continue
             utterance.append(chunk)
+            if speech is not None and speech.hears_speech(chunk):
+                quiet_since = time.monotonic()
             if recognizer.AcceptWaveform(chunk):
                 text = str(json.loads(recognizer.Result()).get("text", "")).strip()
                 if text:
                     more.append(text)
                     quiet_since = time.monotonic()
-            elif json.loads(recognizer.PartialResult()).get("partial", "").strip():
+            elif speech is None and json.loads(recognizer.PartialResult()).get("partial", "").strip():
                 quiet_since = time.monotonic()
         del utterance[:-64]  # about 16 seconds: what Whisper re-hears
         return " ".join(more)

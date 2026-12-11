@@ -199,3 +199,22 @@ class LiveMacTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PasteTests(unittest.TestCase):
+    def test_dictation_pastes_with_cmd_v_and_gives_the_clipboard_back(self) -> None:
+        runs = Runs({"pbpaste": "the owner's text"})
+        with patch("selection.time.sleep"):
+            self.assertTrue(mac.paste_text("hello ", runs))
+        commands = [(arguments[0], options.get("input")) for arguments, options in runs.calls]
+        self.assertEqual(commands[0], ("pbpaste", None))
+        self.assertEqual(commands[1], ("pbcopy", "hello "))
+        self.assertEqual(commands[2][0], "osascript")
+        self.assertIn('keystroke "v" using command down', runs.calls[2][0][-1])
+        self.assertEqual(commands[3], ("pbcopy", "the owner's text"))
+        self.assertEqual(runs.calls[1][1]["env"]["LANG"], "en_US.UTF-8")
+
+    def test_an_empty_or_picture_clipboard_means_typing_instead(self) -> None:
+        runs = Runs()
+        self.assertFalse(mac.paste_text("hello ", runs))
+        self.assertEqual([arguments[0] for arguments, _options in runs.calls], ["pbpaste"])

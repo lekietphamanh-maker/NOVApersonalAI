@@ -4510,7 +4510,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.root.after(40, self._poll_keys)
 
     def _type_dictation(self, text: str) -> None:
-        """What was said while the dictate key was held, typed into the app in front (after the keys are let go)."""
+        """What was said while the dictate key was held, put into the app in front once the keys are let go: pasted
+        when the owner's clipboard text can be put back afterwards (instant, any length), typed otherwise."""
         text = " ".join(text.split())
         self._set_voice_state("READY", "idle")
         if not text:
@@ -4522,10 +4523,12 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             try:
                 if sys.platform == "darwin":
                     import mac
-                    mac.type_text(text + " ")
+                    if not mac.paste_text(text + " "):
+                        mac.type_text(text + " ")
                 else:
                     import deck_keyboard
-                    deck_keyboard.type_text(text + " ")
+                    if not selection.paste_into_windows(text + " "):
+                        deck_keyboard.type_text(text + " ")
             except Exception as exc:
                 self.events.put(("toast", (f"Couldn't type it: {exc}", "warn")))
         threading.Thread(target=work, name="NovaDictate", daemon=True).start()

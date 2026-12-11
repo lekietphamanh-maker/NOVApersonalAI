@@ -66,3 +66,47 @@ class WindowsClipboardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PasteTests(unittest.TestCase):
+    """Dictation goes in through the clipboard and the owner's clipboard text comes back."""
+
+    def setUp(self) -> None:
+        self.events: list[str] = []
+        self.text, self.counter = "the owner's text", 1
+
+    def read(self) -> str | None:
+        return self.text
+
+    def write(self, text: str) -> None:
+        self.events.append(f"write {text}")
+        self.text, self.counter = text, self.counter + 1
+
+    def paste(self, app_copies: str | None = None):
+        def press() -> None:
+            self.events.append(f"paste {self.text}")
+            if app_copies is not None:  # something else copies while the paste settles
+                self.text, self.counter = app_copies, self.counter + 1
+        return press
+
+    def run_paste(self, press=None) -> bool:
+        from selection import paste_text
+        return paste_text("hello there ", self.read, self.write, lambda: self.counter, press or self.paste(),
+                          sleep=lambda seconds: self.events.append(f"wait {seconds}"))
+
+    def test_pasted_then_the_owners_text_goes_back(self) -> None:
+        self.assertTrue(self.run_paste())
+        self.assertEqual(self.events, ["write hello there ", "paste hello there ", "wait 0.3",
+                                       "write the owner's text"])
+
+    def test_nothing_is_touched_when_the_clipboard_holds_no_text(self) -> None:
+        for held in (None, ""):  # a picture or files, or empty: can't be put back, so the caller types
+            with self.subTest(held=held):
+                self.text, self.events = held, []
+                self.assertFalse(self.run_paste())
+                self.assertEqual(self.events, [])
+
+    def test_a_newer_copy_is_not_overwritten(self) -> None:
+        self.assertTrue(self.run_paste(self.paste(app_copies="copied meanwhile")))
+        self.assertEqual(self.text, "copied meanwhile")
+        self.assertNotIn("write the owner's text", self.events)

@@ -30,10 +30,31 @@ def grab_selection(copy: Callable[[], None], sequence: Callable[[], int], read: 
     return copied.strip()[:MAX_SELECTION]
 
 
+PASTE_SETTLE_SECONDS = 0.3  # the app reads the clipboard after Ctrl+V arrives: putting the owner's text back sooner
+#                             would paste theirs instead of the dictation
+
+
+def paste_text(text: str, read: Callable[[], str | None], write: Callable[[str], None], sequence: Callable[[], int],
+               paste: Callable[[], None], sleep: Callable[[float], None] = time.sleep) -> bool:
+    """Dictation, fast (Handy's and OpenWhispr's way): put the text on the clipboard, press paste, put the owner's
+    clipboard text back. Returns False, having touched nothing, when the clipboard holds no text (a picture, files, or
+    empty): only text can be put back, so the caller types instead. Rich text comes back as plain text."""
+    before = read()
+    if not before:
+        return False
+    write(text)
+    ours = sequence()
+    paste()
+    sleep(PASTE_SETTLE_SECONDS)
+    if sequence() == ours:  # something else copied in the meantime: that is newer than the owner's old text, keep it
+        write(before)
+    return True
+
+
 # ---------- Windows ----------
 
 CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x0002
-VK_CONTROL, VK_C, KEYEVENTF_KEYUP = 0x11, 0x43, 0x0002
+VK_CONTROL, VK_C, VK_V, KEYEVENTF_KEYUP = 0x11, 0x43, 0x56, 0x0002
 
 
 def _user32():
@@ -98,13 +119,18 @@ def write_clipboard_text(text: str) -> None:
         user32.CloseClipboard()
 
 
-def press_ctrl_c() -> None:
+def _press_with_ctrl(virtual_key: int) -> None:
     user32 = ctypes.windll.user32
     user32.keybd_event(VK_CONTROL, 0, 0, 0)
-    user32.keybd_event(VK_C, 0, 0, 0)
-    user32.keybd_event(VK_C, 0, KEYEVENTF_KEYUP, 0)
+    user32.keybd_event(virtual_key, 0, 0, 0)
+    user32.keybd_event(virtual_key, 0, KEYEVENTF_KEYUP, 0)
     user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
 
 
 def grab_windows_selection() -> str:
-    return grab_selection(press_ctrl_c, clipboard_sequence, read_clipboard_text, write_clipboard_text)
+    return grab_selection(lambda: _press_with_ctrl(VK_C), clipboard_sequence, read_clipboard_text, write_clipboard_text)
+
+
+def paste_into_windows(text: str) -> bool:
+    return paste_text(text, read_clipboard_text, write_clipboard_text, clipboard_sequence,
+                      lambda: _press_with_ctrl(VK_V))
