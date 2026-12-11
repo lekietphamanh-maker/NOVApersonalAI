@@ -3433,11 +3433,12 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                 self.events.put(("tune_progress", text))
                 if report is not None:
                     report(text)
+            unsafe, preferred = scorecard.tuning_advice(_data_dir())
             result = auto_tune.tune(
                 auto_tune.Ollama(base), self.hardware or detect_hardware(), VERSION,
                 pull=lambda name: pull_model(base, name, progress), disk_free_gb=free_gb,
                 restart=lambda settings: (auto_tune.apply_settings(settings), auto_tune.restart_ollama(base))[1],
-                progress=progress, unsafe=scorecard.unsafe_models(_data_dir()), preferred=scorecard.winner(_data_dir()))
+                progress=progress, unsafe=unsafe, preferred=preferred)
             self.events.put(("tuned", result.as_dict()))
             return ""
         except Exception as exc:

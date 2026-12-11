@@ -306,6 +306,14 @@ def unsafe_models(folder: Path) -> set[str]:
     return {card["model"] for card in load(folder) if not Card.from_dict(card).safe}
 
 
+def tuning_advice(folder: Path) -> tuple[set[str], str | None]:
+    """What auto-tune takes from the saved verdict: (brains to skip, the winner to try first). With no winner it takes
+    nothing: skipping every failed brain would push it to a smaller one nobody scored, and the verdict says to keep
+    the current brain."""
+    best = winner(folder)
+    return (unsafe_models(folder), best) if best else (set(), None)
+
+
 def winner(folder: Path) -> str | None:
     try:
         name = json.loads((folder / SCORECARD_FILE).read_text(encoding="utf-8")).get("winner")

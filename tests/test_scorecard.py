@@ -122,6 +122,13 @@ class SavedVerdictTests(unittest.TestCase):
         self.assertEqual(scorecard.unsafe_models(self.folder), set())
         self.assertEqual(sorted(item["model"] for item in scorecard.load(self.folder)), ["hermes3:8b", "qwen3:8b"])
 
+    def test_auto_tune_takes_nothing_from_a_verdict_without_a_winner(self) -> None:
+        scorecard.save(self.folder, [card("qwen3:8b", safe=False), card("hermes3:8b", safe=False)])
+        self.assertEqual(scorecard.unsafe_models(self.folder), {"qwen3:8b", "hermes3:8b"})
+        self.assertEqual(scorecard.tuning_advice(self.folder), (set(), None))
+        scorecard.save(self.folder, [card("qwen3:4b")])
+        self.assertEqual(scorecard.tuning_advice(self.folder), ({"qwen3:8b", "hermes3:8b"}, "qwen3:4b"))
+
     def test_a_card_survives_the_round_trip(self) -> None:
         original = card("qwen3:8b", joules=300.0)
         self.assertEqual(scorecard.Card.from_dict(json.loads(json.dumps(original.as_dict()))), original)
