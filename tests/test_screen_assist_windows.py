@@ -126,7 +126,19 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             session.observe()
             ask = next(item for item in session.context.elements if item.role == "button" and item.name == "Ask")
             started = time.monotonic()
-            asked = session.click(ask)
+            plain_request = assist.request
+
+            def timed_request(message: dict, *args, **kwargs) -> dict:  # where the time goes, in the CI log
+                began = time.monotonic()
+                try:
+                    return plain_request(message, *args, **kwargs)
+                finally:
+                    print(f"  helper {message.get('cmd')}: {time.monotonic() - began:.1f} s")
+            assist.request = timed_request
+            try:
+                asked = session.click(ask)
+            finally:
+                assist.request = plain_request
             print(asked.split("\n\n")[0], f"({time.monotonic() - started:.1f} s)")
             self.assertTrue(asked.startswith("Clicked"), asked)
             self.assertLess(time.monotonic() - started, 10)
