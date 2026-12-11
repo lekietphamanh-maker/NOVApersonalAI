@@ -118,5 +118,18 @@ class UiServerTests(unittest.TestCase):
         self.assertEqual(handoff_key(folder), first)
 
 
+class PageServerBacklogTests(unittest.TestCase):
+    def test_every_server_that_serves_a_page_queues_its_burst_of_requests(self) -> None:
+        # Past the listen backlog Windows refuses a connection outright (Linux retries), so a page's
+        # scripts fail to load at random: the creative page lost particles.js this way on CI.
+        import creative_mode
+        import phone_bridge
+        import ui_server
+
+        for server in (ui_server._UiHttpServer, creative_mode._Server, phone_bridge._Server):
+            with self.subTest(server=server.__module__):
+                self.assertGreaterEqual(server.request_queue_size, 32)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -91,6 +91,8 @@ def lan_address() -> str:
 class _Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets another program bind the same port beside Nova (and hear its requests); off there.
     allow_reuse_address = sys.platform != "win32"
+    # A phone page asks for its scripts and styles at once; past the default backlog of 5, Windows refuses the rest.
+    request_queue_size = 64
 
 
 class _Handler(SimpleHTTPRequestHandler):

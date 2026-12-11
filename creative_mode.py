@@ -245,6 +245,8 @@ class _Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second server bind the same port beside a live one (or a stopped one still
     # holding its socket), and the browser's requests can land on the wrong one and hang; off there.
     allow_reuse_address = sys.platform != "win32"
+    # The page asks for a burst of scripts at once; past the default backlog of 5, Windows refuses the rest outright.
+    request_queue_size = 64
 
 
 def creative_profile_dir() -> Path:
