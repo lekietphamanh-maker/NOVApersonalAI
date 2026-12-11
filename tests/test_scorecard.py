@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -197,7 +198,23 @@ class EnergyTests(unittest.TestCase):
         with meter.measure() as reading:
             time.sleep(0.3)
         elapsed = time.monotonic() - started
-        self.assertGreater(reading.joules, 121.5 * elapsed * 0.6)
+        self.assertGreater(reading.joules, 121.5 * elapsed * 0.95)
+        self.assertLessEqual(reading.joules, 121.5 * elapsed + 1e-6)
+
+    def test_a_sampler_that_starts_late_still_counts_the_whole_time(self) -> None:
+        first = threading.Event()
+
+        def slow_first_fetch(_url: str) -> dict:  # a busy PC: the first sample arrives 0.2 s into the measurement
+            if not first.is_set() and threading.current_thread().name == "ScorecardEnergy":
+                first.set()
+                time.sleep(0.2)
+            return LHM_FEED
+        meter = scorecard.LibreHardwareMonitorEnergy(fetch=slow_first_fetch, poll_seconds=0.02)
+        started = time.monotonic()
+        with meter.measure() as reading:
+            time.sleep(0.3)
+        elapsed = time.monotonic() - started
+        self.assertGreater(reading.joules, 121.5 * elapsed * 0.95)
         self.assertLessEqual(reading.joules, 121.5 * elapsed + 1e-6)
 
     def test_a_feed_that_goes_quiet_gives_no_reading_rather_than_a_low_one(self) -> None:
