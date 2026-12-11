@@ -132,7 +132,9 @@ def tests_judge(runner: Runner = run_command) -> Judge:
         code, tail = runner([sys.executable, "-m", "pytest", "tests", "-q", "-x", "-p", "no:cacheprovider"], worktree)
         if code != 0:
             return False, f"Python tests failed: {tail}"
-        node_tests = sorted(str(path.relative_to(worktree)) for path in worktree.glob("tests/*.test.mjs"))
+        # Same Node files CI runs; posix paths so the command is identical on Windows and macOS.
+        node_tests = sorted(path.relative_to(worktree).as_posix()
+                            for pattern in ("tests/*.test.mjs", "cloud/*.test.mjs") for path in worktree.glob(pattern))
         if node_tests:
             code, node_tail = runner(["node", "--test", *node_tests], worktree)
             if code != 0:
