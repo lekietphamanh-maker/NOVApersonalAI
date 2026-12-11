@@ -69,7 +69,7 @@ class BuildTests(unittest.TestCase):
         return REPOS if "github" in url else HN if "algolia" in url else WIKI
 
     def test_one_source_failing_keeps_the_rest_and_the_cache_is_per_day(self):
-        with patch("daily_brief._get", side_effect=self.fake_get):
+        with patch("daily_brief._get", side_effect=self.fake_get), patch("daily_watch.build", lambda *_a: {}):
             brief = daily_brief.refresh(["game dev", " ", "x" * 99], "VN")
         self.assertEqual(brief["interests"], ["game dev", "x" * 60])
         self.assertEqual(brief["headlines"], [])
@@ -119,7 +119,7 @@ class OutletTests(unittest.TestCase):
         top = [{"title": "Top story", "url": "", "source": "Wire", "time": ""}]
         with patch.object(daily_brief, "outlet_news", lambda *_args: []), patch.object(daily_brief, "news", lambda *_args: top), \
                 patch.object(daily_brief, "github_repos", lambda *_args: []), patch.object(daily_brief, "hacker_news", lambda *_args: []), \
-                patch.object(daily_brief, "on_this_day", lambda *_args: []):
+                patch.object(daily_brief, "on_this_day", lambda *_args: []), patch("daily_watch.build", lambda *_a: {}):
             brief = daily_brief.build([], "US", outlets=["cnn.com"])
         self.assertEqual((brief["headlines"], brief["outlets"]), (top, ["cnn.com"]))
 

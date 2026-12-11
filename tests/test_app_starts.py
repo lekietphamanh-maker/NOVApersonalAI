@@ -40,6 +40,7 @@ class AppStartsTests(unittest.TestCase):
             app = dashboard.AlfredApp(root, {"notices": []})
             try:
                 self.assertTrue(app.start(open_window=False))
+                app.wikipedia.find = lambda _pack: None  # the Kiwix catalog is live; CI checks it in its own step
                 for action in ("skills_board", "rea_view", "shannon_view", "knowledge_catalog"):
                     self.assertTrue(app._run_action(action, {}).get("ok"), action)
                 board = app._run_action("skills_board", {})
