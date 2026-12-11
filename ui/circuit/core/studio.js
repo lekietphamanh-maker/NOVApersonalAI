@@ -1,5 +1,5 @@
 // The bench's lighting: a soft-box photo studio rendered into a PMREM environment map.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 
 /** Soft-box photo studio rendered into a PMREM environment map (warm cream room + bright panels). */
 export function studioEnv(renderer) {

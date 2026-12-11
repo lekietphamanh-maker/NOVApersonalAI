@@ -1,7 +1,7 @@
 // Board: a printed circuit board with procedurally painted copper / solder-mask / silkscreen textures,
 // plus placement of 3D parts, pickable part tags and hoverable pins.
 // Board coordinates: origin = bottom-left corner in top view, x → right, y → up, millimetres.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { DEG } from './builder.js';
 
 export const THEMES = {

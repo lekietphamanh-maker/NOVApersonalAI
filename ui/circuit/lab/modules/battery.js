@@ -1,6 +1,6 @@
 // Lab module: 4 × AA battery holder (6 V) — black tray, four cells in series, red / black leads soldered to a tiny terminal board.
 // Tray, cells and leads are authored in "bench" coordinates (h = 0 → bench); only the terminal board is a real PCB.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat } from '../../core/builder.js';
 

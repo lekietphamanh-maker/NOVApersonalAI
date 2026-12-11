@@ -1,5 +1,5 @@
 // Raspberry Pi Pico (RP2040) — bare board without headers: gold pads with castellated half-holes along both long edges.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../core/board.js';
 import { Builder, colorMat } from '../core/builder.js';
 import { qfn, led, diode, inductor, crystalSMD, button, passives } from '../core/parts-ic.js';

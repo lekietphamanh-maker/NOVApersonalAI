@@ -1,5 +1,5 @@
 // Lab module: DHT11 temperature / humidity sensor on a 3-pin breakout (pull-up resistor + power LED).
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, glowSprite } from '../../core/builder.js';
 import { header, headerPinPositions, res, solderJoint } from '../../core/parts-ic.js';

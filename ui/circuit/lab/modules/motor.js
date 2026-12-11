@@ -1,7 +1,7 @@
 // Lab module: yellow "TT" gear motor with its 65 mm wheel pushed on the output shaft.
 // The wheel stands on the bench; the gearbox hangs on the axle and leans back until the motor end touches the bench
 // (that is how a loose motor + wheel really rests). No PCB: the Board is only an invisible carrier for the pins.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat, rrShape } from '../../core/builder.js';
 

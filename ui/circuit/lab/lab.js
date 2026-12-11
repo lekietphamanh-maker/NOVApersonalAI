@@ -1,5 +1,5 @@
 // The Lab: a 3D workbench where boards and modules are placed, wired pin-to-pin and run.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { studioEnv } from '../core/studio.js';

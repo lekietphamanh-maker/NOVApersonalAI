@@ -1,5 +1,5 @@
 // Lab module: L298N dual H-bridge motor driver (the classic red 43 × 43 mm board with the tall black heatsink).
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat, glowSprite } from '../../core/builder.js';
 import { header, headerPinPositions, jumper, capElec, diode, res, cap, solderJoint } from '../../core/parts-ic.js';

@@ -1,5 +1,5 @@
 // Lab module: single 5 mm through-hole LED on a small breakout (KY-style), series resistor on board.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, glowSprite } from '../../core/builder.js';
 import { header, headerPinPositions, res, solderJoint } from '../../core/parts-ic.js';

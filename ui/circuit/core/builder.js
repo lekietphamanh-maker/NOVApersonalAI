@@ -1,7 +1,7 @@
 // Geometry builder + shared materials.
 // All authoring coordinates are "board-like": x → right, y → up (top view), h → height above the board.
 // Internally mapped to THREE: (x, h, -y). Units: millimetres.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 

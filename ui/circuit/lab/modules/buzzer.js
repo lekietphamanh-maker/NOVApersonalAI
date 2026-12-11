@@ -1,5 +1,5 @@
 // Lab module: piezo buzzer Ø12 × 9.5 mm on a small breakout with a driver transistor and an activity LED.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat, glowSprite } from '../../core/builder.js';
 import { header, headerPinPositions, res, sot23, solderJoint } from '../../core/parts-ic.js';

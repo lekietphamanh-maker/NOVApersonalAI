@@ -1,5 +1,5 @@
 // Lab module: 0.96" SSD1306 I²C OLED display (128 × 64, yellow / blue two-colour panel) on a 27.3 × 27.8 mm board.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, colorMat, textMat, textTex } from '../../core/builder.js';
 import { header, headerPinPositions, passives } from '../../core/parts-ic.js';

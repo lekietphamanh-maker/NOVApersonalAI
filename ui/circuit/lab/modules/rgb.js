@@ -1,5 +1,5 @@
 // Lab module: 5 mm RGB LED (common cathode, diffused lens, 4 legs) with three series resistors (KY-016 style).
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, glowSprite } from '../../core/builder.js';
 import { header, headerPinPositions, res, solderJoint } from '../../core/parts-ic.js';

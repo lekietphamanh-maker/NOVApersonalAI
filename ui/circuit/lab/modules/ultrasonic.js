@@ -1,5 +1,5 @@
 // Lab module: HC-SR04 ultrasonic distance sensor (45 × 20 mm), lying flat with both transducers facing up.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat } from '../../core/builder.js';
 import { header, headerPinPositions, crystalHC49, soic, passives, solderJoint } from '../../core/parts-ic.js';

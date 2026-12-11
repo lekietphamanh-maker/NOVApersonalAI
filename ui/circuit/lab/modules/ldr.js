@@ -1,5 +1,5 @@
 // Lab module: photoresistor (LDR) light-sensor board — 5 mm LDR, LM393 comparator, trimmer, power LED, 3-pin header.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat, glowSprite } from '../../core/builder.js';
 import { header, headerPinPositions, soic, passives, solderJoint } from '../../core/parts-ic.js';

@@ -1,5 +1,5 @@
 // Lab module: 10 kΩ single-turn rotary potentiometer (RV09-style: blue body, steel frame) with a knurled pointer knob.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, rrShape } from '../../core/builder.js';
 import { header, headerPinPositions, solderJoint } from '../../core/parts-ic.js';

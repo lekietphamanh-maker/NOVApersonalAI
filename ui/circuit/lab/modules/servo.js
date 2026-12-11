@@ -1,7 +1,7 @@
 // Lab module: SG90 micro servo standing on the bench (output shaft up) with its 3-wire ribbon plugged into a tiny
 // 3-pin breakout that carries the wire-able posts GND / 5V / SIG.
 // Everything except the breakout PCB is authored in "bench" coordinates: h = 0 is the bench surface.
-import * as THREE from '../../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Board } from '../../core/board.js';
 import { Builder, M, colorMat, textMat } from '../../core/builder.js';
 import { header, headerPinPositions } from '../../core/parts-ic.js';

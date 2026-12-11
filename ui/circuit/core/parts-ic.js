@@ -2,7 +2,7 @@
 // Every part is `fn(b, { x, y, rot = 0, side = 'top', ...opts })`: it paints its footprint on the board `b`,
 // builds the 3D geometry with a Builder (local coords: footprint centre at the origin, h = 0 → board surface),
 // places it and returns the placed group (so the board author can `b.tag(...)` it). See PARTS-IC.md.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Builder, M, textMat, ledMat, colorMat, glowSprite, rrShape, DEG } from './builder.js';
 
 // ───────────────────────── small helpers ─────────────────────────

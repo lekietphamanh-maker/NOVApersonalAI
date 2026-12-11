@@ -4,7 +4,7 @@
 // CONNECTOR ORIENTATION: local origin = centre of the connector's mouth (front plane) projected on the board,
 // the opening looks towards local −x, the body extends to +x.  rot = 0 → faces left, 180 → right, 90 → down (−y), 270 → up (+y).
 // Inside this file: x = depth (0 = mouth), y = lateral, h = height above the board.
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '/three/three.module.js';
 import { Builder, M, textMat, textTex, ledMat, colorMat, DEG } from './builder.js';
 
 // ───────────────────────── shared materials ─────────────────────────
