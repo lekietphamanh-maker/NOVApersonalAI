@@ -44,7 +44,7 @@ Settings for the command line come from environment variables or a `.env` file; 
 
 | Module | Job |
 |---|---|
-| `news_intel/collectors/` | `gnews.py`, `gdelt.py`, `rss.py`: one per provider; `http.py`: timeouts, retries with back-off (429/5xx/timeouts), pacing (GDELT: one request per 5 s), key redaction |
+| `news_intel/collectors/` | `gnews.py`, `gdelt.py`, `rss.py`: one per provider. They fetch through Nova's shared `page_reader.py` (also used by the brief and the daily watch): timeouts, retries with back-off (429/5xx/timeouts), pacing (GDELT: one request per 5 s), key redaction |
 | `news_intel/normalize.py` | canonical links, headline fingerprints, date parsing and checks, categories |
 | `news_intel/analysis.py` | the AI read (JSON schema) and its validation; any model with `analyze(article) -> dict` fits |
 | `news_intel/store.py` | SQLite with numbered migrations (`PRAGMA user_version`), FTS5 search, runs |

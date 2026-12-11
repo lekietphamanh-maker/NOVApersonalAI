@@ -16,6 +16,11 @@ def earlier_places(local: Path, home: Path) -> dict[str, Path]:
             "visual_notes.json": home / ".local" / "share" / "alfred" / "visual_notes.json"}
 
 
+def data_dir() -> Path:
+    """Nova's data folder (unify() sets ALFRED_DATA_DIR at start; the default is for code run on its own)."""
+    return Path(os.environ.get("ALFRED_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Alfred" / "DesktopData")
+
+
 def unify() -> Path:
     """Sets ALFRED_DATA_DIR when no launcher did, and brings memory and idea maps into it. Returns the folder."""
     if os.environ.get("ALFRED_DATA_DIR"):

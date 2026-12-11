@@ -1,14 +1,12 @@
 """Daily brief: parsing each source, one failing source, the cache, the tool, and (opt-in) the live sources."""
 from __future__ import annotations
 
-import io
 import json
 import os
 import tempfile
 import unittest
 from datetime import date
 from unittest.mock import patch
-from urllib.error import HTTPError
 
 import daily_brief
 from tools import execute_tool
@@ -139,21 +137,6 @@ class BrokenFeedTests(unittest.TestCase):
         replies = [b"<html>robot check</html>", b'<rss><channel><item><title>Back</title></item></channel></rss>']
         with patch.object(daily_brief, "_get", lambda url, accept="": replies.pop(0)), patch.object(daily_brief.time, "sleep"):
             self.assertEqual([item["title"] for item in daily_brief.bing_news("AI", "US", 3)], ["Back"])
-
-    def test_a_passing_network_failure_is_tried_once_more_a_real_error_is_not(self):
-        bing = "https://www.bing.com/news/search?q=AI&format=rss"
-        with patch.object(daily_brief.time, "sleep"):
-            with patch.object(daily_brief, "urlopen", side_effect=[TimeoutError("The read operation timed out"),
-                                                                   io.BytesIO(b"<rss/>")]) as opened:
-                self.assertEqual(daily_brief._get(bing), b"<rss/>")
-            self.assertEqual(opened.call_count, 2)
-            with patch.object(daily_brief, "urlopen", side_effect=[TimeoutError("slow")] * 2), \
-                    self.assertRaises(TimeoutError):
-                daily_brief._get(bing)
-            not_found = HTTPError(bing, 404, "Not Found", {}, io.BytesIO())
-            with patch.object(daily_brief, "urlopen", side_effect=[not_found]) as opened, self.assertRaises(HTTPError):
-                daily_brief._get(bing)
-            self.assertEqual(opened.call_count, 1)
 
 
 @unittest.skipUnless(os.environ.get("ALFRED_TEST_DOWNLOADS") == "1", "live sources only when ALFRED_TEST_DOWNLOADS=1")

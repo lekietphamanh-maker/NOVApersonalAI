@@ -11,7 +11,7 @@ import json
 import re
 from typing import Any, Protocol
 
-from .collectors.http import httpx
+from page_reader import httpx
 from .config import CATEGORIES
 
 SENTIMENTS = ("positive", "negative", "neutral", "mixed", "none")

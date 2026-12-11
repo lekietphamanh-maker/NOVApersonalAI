@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..models import Article
 from ..normalize import parse_date
-from .http import Fetcher, FetchError
+from page_reader import Fetcher, FetchError
 
 URL = "https://api.gdeltproject.org/api/v2/doc/doc"
 QUERIES = {

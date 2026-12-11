@@ -15,7 +15,7 @@ from unittest import mock
 from daily_brief import DEFAULT_OUTLETS
 from news_intel import analysis, assistant, normalize, pipeline
 from news_intel.collectors import gdelt, gnews, rss
-from news_intel.collectors.http import Fetcher, FetchError, httpx, redact
+from page_reader import Fetcher, FetchError, httpx, redact
 from news_intel.config import DEFAULT_FEEDS, NewsConfig
 from news_intel.models import Article
 from news_intel.store import Store

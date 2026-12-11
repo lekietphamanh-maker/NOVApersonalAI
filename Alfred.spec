@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('assets/vosk-model-small-en-us-0.15', 'assets/vosk-model-small-en-us-0.15'), ('assets/silero_vad.onnx', 'assets'), ('creative', 'creative'), ('phone', 'phone'), ('ui', 'ui'), ('archmancer_docs', 'archmancer_docs'), ('cloud/worker.js', 'cloud'), ('packaging/nova.png', 'packaging')]
+datas = [('assets/vosk-model-small-en-us-0.15', 'assets/vosk-model-small-en-us-0.15'), ('assets/silero_vad.onnx', 'assets'), ('creative', 'creative'), ('phone', 'phone'), ('ui', 'ui'), ('archmancer_docs', 'archmancer_docs'), ('cloud/worker.js', 'cloud'), ('packaging/nova.png', 'packaging'), ('scripts/defuddle_page.mjs', 'scripts')]
 binaries = []
 hiddenimports = ['win32api', 'pywintypes', 'pythoncom', 'win32com', 'win32com.client', 'sounddevice', 'soundcard', 'vosk', 'mss', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFilter', 'pystray._win32', 'soundfile', '_soundfile']
 # Packages that load native libraries, data files or parts of themselves at runtime, so all of each is bundled:

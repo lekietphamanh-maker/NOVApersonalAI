@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 import companion_apps
 import daily_brief
+import page_reader
 
 WILMINGTON_POINT = "34.2257,-77.9447"
 OFFICIAL_FEEDS = (
@@ -60,7 +61,7 @@ def weather_alerts(fetch: Callable[[str], bytes]) -> list[dict[str, str]]:
 
 def build(apps_root: Path, fetch: Callable[[str], bytes] | None = None, now: datetime | None = None) -> dict[str, Any]:
     """Everything for today's watch; one source failing never stops the others."""
-    fetch = fetch or (lambda url: daily_brief._get(url, "application/json, application/rss+xml, */*"))
+    fetch = fetch or (lambda url: page_reader.fetch(url, "application/json, application/rss+xml, */*"))
     now = now or datetime.now(timezone.utc)
     watch: dict[str, Any] = {"apps": [], "official": [], "alerts": [], "errors": []}
     for app in companion_apps.APPS.values():

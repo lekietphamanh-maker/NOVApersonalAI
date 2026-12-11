@@ -14,12 +14,11 @@ from itertools import zip_longest
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
-from urllib.request import Request, urlopen
-from atomic_file import atomic_write
 
-USER_AGENT = "AlfredLocalAssistant/1.0 (personal daily brief)"
+from atomic_file import atomic_write
+from page_reader import fetch as _get
+
 # Headlines from the owner's own pick of news sites (BRIEF panel), found through Google News: one search per site.
 DEFAULT_OUTLETS = ["nbcnews.com", "cnn.com", "abcnews.com"]
 MAX_OUTLETS = 8
@@ -29,30 +28,6 @@ _OUTLET_ALIASES = {"abcnews.go.com": "abcnews.com", "abc.com": "abcnews.com", "e
 REGIONS = {"US": ("en-US", "US", "US:en"), "UK": ("en-GB", "GB", "GB:en"), "AU": ("en-AU", "AU", "AU:en"),
            "VN": ("vi", "VN", "VN:vi")}
 MAX_INTERESTS = 4  # GitHub allows 10 unauthenticated searches a minute
-
-
-def _get(url: str, accept: str = "*/*") -> bytes:
-    """The reply's body. A passing failure (a timeout, a dropped connection, a busy server) is tried once more after
-    a moment, as in location.py; GitHub's search limit (10 requests a minute without a key) is waited out once."""
-    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
-    for attempt in (1, 2):
-        pause = 1.5
-        try:
-            with urlopen(request, timeout=12) as response:
-                return response.read(2_000_000)
-        except HTTPError as exc:
-            reset = exc.headers.get("X-RateLimit-Reset") if exc.headers else None
-            wait = int(reset) - time.time() + 1 if reset and reset.isdigit() else -1
-            if exc.code in (403, 429) and 0 < wait <= 65:
-                pause = wait
-            elif exc.code not in (429, 500, 502, 503, 504):
-                raise
-            if attempt == 2:
-                raise
-        except (URLError, TimeoutError, ConnectionError):
-            if attempt == 2:
-                raise
-        time.sleep(pause)
 
 
 def _region(region: str) -> str:

@@ -13,6 +13,7 @@ import cloud_agents
 import kokoro_voice
 import node_runtime
 import notes_search
+import page_reader
 import setup_everything
 import vision
 import whisper_engine
@@ -99,9 +100,18 @@ class SetupActions:
         steps += [
             Step("node", "Node.js", "Runs Rea, Claude Code, Codex and Gemini CLI.", 100,
                  lambda: node_runtime.find(str(self.settings.get("node_path") or "")) is not None, setup_everything.install_node),
+            Step("reader", "Page reader (Defuddle)", "Web pages as clean text, without menus and ads.", 5,
+                 lambda: page_reader.defuddle_installed(page_reader.defuddle_folder()), self._install_reader),
             self._agent_step("claude-code"), self._agent_step("codex"), self._agent_step("gemini"),
         ]
         return steps
+
+    def _install_reader(self, progress: setup_everything.Progress) -> None:
+        node = node_runtime.find(str(self.settings.get("node_path") or ""))
+        if node is None:
+            raise RuntimeError("Node.js is needed first")
+        progress("Installing Defuddle with npm")
+        page_reader.install_defuddle(node, page_reader.defuddle_folder())
 
     def _setup_report(self, state: dict[str, Any]) -> None:
         self._update(setup=state)

@@ -7,7 +7,7 @@ import feedparser
 
 from ..models import Article
 from ..normalize import parse_date
-from .http import Fetcher, FetchError
+from page_reader import Fetcher, FetchError
 
 
 def google_news_feed(site: str, lang: str = "en-US", country: str = "US") -> str:

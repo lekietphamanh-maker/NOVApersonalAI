@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from ..models import Article
 from ..normalize import parse_date
-from .http import Fetcher, FetchError
+from page_reader import Fetcher, FetchError
 
 BASE = "https://gnews.io/api/v4"
 CATEGORIES = {"general": "general", "world": "world", "nation": "politics", "business": "business",

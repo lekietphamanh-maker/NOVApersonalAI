@@ -13,7 +13,7 @@ from .analysis import AnalysisError, Analyzer, OllamaAnalyzer, Unreachable
 from .briefing import make_briefing
 from .collectors.gdelt import GdeltCollector
 from .collectors.gnews import GNewsCollector
-from .collectors.http import Fetcher, redact
+from page_reader import Fetcher, redact
 from .collectors.rss import RssCollector
 from .config import NewsConfig
 from .normalize import canonical_url, clean, date_problem

@@ -13,8 +13,11 @@ import threading
 from typing import Any, Callable
 from urllib.parse import quote_plus, urlsplit
 
+import page_reader
+
 PAGE_PART = 8000      # characters of page text per answer; "read part 2" for the next
 MAX_ITEMS = 40        # numbered links, buttons and fields per answer
+MIN_MAIN_TEXT = 300   # characters: less than this and the page's main part isn't where its content is
 IDLE_SECONDS = 300    # the browser closes after this long unused (it costs memory)
 SEARCH_URL = "https://html.duckduckgo.com/html/?q="
 
@@ -182,8 +185,11 @@ def _find(page: Any, target: str, field: bool = False) -> Any:
 
 
 def describe(page: Any, part: int = 1) -> str:
-    """What the model reads: the page's text (one part of it) and its numbered links, buttons and fields."""
-    text = "\n".join(line.strip() for line in page.inner_text("body").splitlines() if line.strip())
+    """What the model reads: the page's main text as Markdown (one part of it) and its numbered links, buttons and
+    fields. A page whose main part is nearly empty (a form, a dashboard) gives all its visible text instead."""
+    text = page_reader.main_content(page.content(), page.url).markdown
+    if len(text) < MIN_MAIN_TEXT:
+        text = "\n".join(line.strip() for line in page.inner_text("body").splitlines() if line.strip())
     parts = max(1, -(-len(text) // PAGE_PART))
     part = min(max(1, int(part)), parts)
     chunk = text[(part - 1) * PAGE_PART: part * PAGE_PART]
