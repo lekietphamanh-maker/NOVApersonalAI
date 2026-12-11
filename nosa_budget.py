@@ -83,8 +83,3 @@ class RunLedger:
         with self.path.open("a", encoding="utf-8") as ledger:
             ledger.write(json.dumps({"job": job, "started": started.isoformat(timespec="seconds"),
                                      "minutes": round(minutes, 2), "cents": int(cents)}) + "\n")
-
-    def over_budget(self, job: str, now: datetime | None = None) -> bool:
-        """A paid run that already overspent stops its job for the day, whatever else is left."""
-        budget = self.budgets.get(job)
-        return budget is None or self.spent(job, now)[2] > budget.cents

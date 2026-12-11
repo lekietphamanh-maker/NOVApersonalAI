@@ -37,14 +37,14 @@ class RunBudgetTests(unittest.TestCase):
 
     def test_subscription_runs_cost_nothing_but_any_paid_spend_stops_a_zero_dollar_job(self) -> None:
         self.ledger.record("reviewer", MORNING, 1, cents=0)
-        self.assertFalse(self.ledger.over_budget("reviewer", MORNING))
+        self.assertTrue(self.ledger.may_start("reviewer", MORNING).ok)
         self.ledger.record("reviewer", MORNING, 1, cents=12)
-        self.assertTrue(self.ledger.over_budget("reviewer", MORNING))
-        self.assertIn("spent $0.12", self.ledger.may_start("reviewer", MORNING).reason)
+        refused = self.ledger.may_start("reviewer", MORNING)
+        self.assertFalse(refused.ok)
+        self.assertIn("spent $0.12", refused.reason)
 
     def test_an_unknown_job_never_runs_and_a_torn_line_is_skipped(self) -> None:
         self.assertFalse(self.ledger.may_start("miner", MORNING).ok)
-        self.assertTrue(self.ledger.over_budget("miner", MORNING))
         self.ledger.record("reviewer", MORNING, 5)
         with self.ledger.path.open("a", encoding="utf-8") as ledger:
             ledger.write('{"job": "reviewer", "start')

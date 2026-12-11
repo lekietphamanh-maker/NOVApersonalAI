@@ -61,17 +61,3 @@ def synthesize(voice: str, text: str, base_url: str = DEFAULT_URL, model: str = 
     pcm, rate = wav if wav is not None else (data, DEFAULT_SAMPLE_RATE)  # a WAV, else already raw PCM16
     pcm = pcm[: len(pcm) - (len(pcm) % 2)]  # whole 16-bit samples only, so playback never trips on a half sample
     return (pcm, rate) if pcm else None
-
-
-def healthy(base_url: str = DEFAULT_URL, timeout: float = 3.0,
-            fetch: Callable[[str, float], bytes] | None = None) -> bool:
-    """Is VoiceStudio answering? Used to show its status in Settings; never blocks speaking."""
-    def _get(url: str, t: float) -> bytes:
-        with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=t) as response:
-            return response.read(64)
-    getter = fetch or _get
-    try:
-        getter(f"{base_url.rstrip('/')}/v1/models", timeout)
-        return True
-    except Exception:
-        return False
