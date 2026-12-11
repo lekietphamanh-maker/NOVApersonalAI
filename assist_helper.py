@@ -218,9 +218,14 @@ def _open(target: str) -> None:
 
 
 def _type(hwnd: int, x: int, y: int, text: str) -> dict:
+    _glide_and_click(hwnd, x, y)
+    return _send_text(text)
+
+
+def _send_text(text: str) -> dict:
+    """Type into the focused control a few characters at a time (Esc stops it), then read its value back."""
     from pywinauto import keyboard
     from pywinauto.uia_defines import IUIA
-    _glide_and_click(hwnd, x, y)
     time.sleep(0.15)
     keys = ["{%s}" % character if character in "+^%~(){}[]" else character for character in text]
     stopped = False
@@ -234,6 +239,168 @@ def _type(hwnd: int, x: int, y: int, text: str) -> dict:
     uia = IUIA()
     value = uia.iuia.GetFocusedElement().GetCurrentPropertyValue(uia.UIA_dll.UIA_ValueValuePropertyId)
     return {"value": value if isinstance(value, str) else None, "stopped": stopped}
+
+
+# ---------- Acting without the mouse: UI Automation patterns (the Cua way) ----------
+
+QUIET_WAIT_SECONDS = 3.0  # a pattern call can block until a dialog it opened closes; past this the press counts as done
+PRESS_PATTERNS = ("Invoke", "Toggle", "SelectionItem", "ExpandCollapse")  # a left click, tried in this order
+BROWSER_WINDOW_CLASSES = {"Chrome_WidgetWin_1", "MozillaWindowClass"}  # pages there may ignore a value set by UIA
+VALUE_ROLES = {"edit", "combobox"}
+STILL_BUSY = "busy"
+
+
+def typing_route(role: str, writable: bool, current_value: object, in_browser: bool) -> str:
+    """"SetValue" puts the text into an empty native field at once; "keys" focuses the control through UI Automation
+    and types, so the text lands at the caret as a person's would."""
+    if role.casefold() in VALUE_ROLES and writable and current_value == "" and not in_browser:
+        return "SetValue"
+    return "keys"
+
+
+def _plain_name(name: object) -> str:
+    return " ".join(str(name or "").split())[:60]  # as screen_elements numbers it
+
+
+def _find_control(automation, uia, hwnd: int, element: dict):
+    """The control the model picked (role, name and rectangle from the newest snapshot), or None."""
+    ids = uia.UIA_dll
+    cache = automation.CreateCacheRequest()
+    for property_id in (ids.UIA_NamePropertyId, ids.UIA_ControlTypePropertyId, ids.UIA_BoundingRectanglePropertyId,
+                        ids.UIA_IsPasswordPropertyId):
+        cache.AddProperty(property_id)
+    found = automation.ElementFromHandle(hwnd).FindAllBuildCache(ids.TreeScope_Descendants,
+                                                                 automation.CreateTrueCondition(), cache)
+    role, name, rect = str(element["role"]).casefold(), _plain_name(element["name"]), [int(v) for v in element["rect"]]
+    for index in range(found.Length):
+        control = found.GetElement(index)
+        bounds = control.CachedBoundingRectangle
+        if (not control.CachedIsPassword and [bounds.left, bounds.top, bounds.right, bounds.bottom] == rect
+                and uia.known_control_type_ids.get(control.CachedControlType, "").casefold() == role
+                and _plain_name(control.CachedName) == name):
+            return control
+    return None
+
+
+def _with_control(hwnd: int, element: dict, action):
+    """action(control, uia) on the picked control, from a thread with its own UI Automation client: a pattern call
+    that opens a dialog can block until the dialog closes. None when the control isn't found; STILL_BUSY when the call
+    had started but not returned after QUIET_WAIT_SECONDS. A search still running then is abandoned (None), and the lock
+    keeps it from acting afterwards, so the mouse fallback can never press or type a second time."""
+    import comtypes
+    from pywinauto.uia_defines import IUIA
+    uia = IUIA()
+    outcome: dict = {}
+    deciding = threading.Lock()
+
+    def work() -> None:
+        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        try:
+            automation = comtypes.CoCreateInstance(uia.ui_automation_client.CUIAutomation._reg_clsid_,
+                                                   interface=uia.ui_automation_client.IUIAutomation,
+                                                   clsctx=comtypes.CLSCTX_INPROC_SERVER)
+            control = _find_control(automation, uia, hwnd, element)
+            with deciding:
+                if control is None or outcome.get("abandoned"):
+                    return
+                outcome["started"] = True
+            outcome["result"] = action(control, uia)
+        except Exception as exc:  # handed to the request, which answers with it
+            outcome["error"] = exc
+        finally:
+            comtypes.CoUninitialize()
+
+    worker = threading.Thread(target=work, name="NovaQuietHands", daemon=True)
+    worker.start()
+    worker.join(QUIET_WAIT_SECONDS)
+    with deciding:
+        if worker.is_alive() and not outcome.get("started"):
+            outcome["abandoned"] = True
+            return None
+    if worker.is_alive():
+        return STILL_BUSY
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("result")
+
+
+def _press_by_pattern(control, _uia: object) -> str | None:
+    """The first pattern that does what a left click would; None when the control has none of them."""
+    from pywinauto.uia_defines import NoPatternInterfaceError, get_elem_interface
+    for pattern in PRESS_PATTERNS:
+        try:
+            interface = get_elem_interface(control, pattern)
+        except NoPatternInterfaceError:
+            continue
+        if pattern == "Invoke":
+            interface.Invoke()
+        elif pattern == "Toggle":
+            interface.Toggle()
+        elif pattern == "SelectionItem":
+            interface.Select()
+        elif interface.CurrentExpandCollapseState == 0:  # collapsed
+            interface.Expand()
+        else:
+            interface.Collapse()
+        return pattern
+    return None
+
+
+def _quiet_click(hwnd: int, element: dict, x: int, y: int, button: str) -> dict:
+    """A left click through UI Automation, so the owner keeps the mouse; the glide-click when that can't be done."""
+    import comtypes
+    try:
+        how = _with_control(hwnd, element, _press_by_pattern) if button == "left" else None
+    except comtypes.COMError:
+        how = None  # the pattern refused (a disabled or vanished control): the mouse tries the real thing
+    if how == STILL_BUSY:
+        return {"how": "Invoke"}  # still running: it opened a window that waits for the owner
+    if how is None:
+        _glide_and_click(hwnd, x, y, button)
+        return {"how": "mouse"}
+    return {"how": how}
+
+
+def _prepare_typing(control, uia, text: str, in_browser: bool) -> dict:
+    import comtypes
+    from pywinauto.uia_defines import NoPatternInterfaceError, get_elem_interface
+    role = uia.known_control_type_ids.get(control.CachedControlType, "")
+    try:
+        value = get_elem_interface(control, "Value")
+        writable, current = not value.CurrentIsReadOnly, value.CurrentValue
+    except NoPatternInterfaceError:
+        value, writable, current = None, False, None
+    if typing_route(role, writable, current, in_browser) == "SetValue":
+        value.SetValue(text)
+        try:
+            after = value.CurrentValue
+        except comtypes.COMError:
+            after = None  # set, but it can't be read back
+        return {"value": after if isinstance(after, str) else None, "stopped": False, "how": "SetValue"}
+    control.SetFocus()
+    return {"how": "keys"}
+
+
+def _quiet_type(hwnd: int, element: dict, x: int, y: int, text: str) -> dict:
+    """Type without the mouse: SetValue into an empty native field, else focus the control through UI Automation and
+    send the keys; the glide-click and typing when the control can't be found or refuses focus."""
+    import comtypes
+    window_class = ctypes.create_unicode_buffer(64)
+    ctypes.windll.user32.GetClassNameW(hwnd, window_class, 64)
+    in_browser = window_class.value in BROWSER_WINDOW_CLASSES
+    _focus(hwnd)  # the window first, so the control's own focus (and the keys) land in it
+    try:
+        prepared = _with_control(hwnd, element, lambda control, uia: _prepare_typing(control, uia, text, in_browser))
+    except comtypes.COMError:
+        prepared = None
+    if prepared == STILL_BUSY:  # never type a second time over a SetValue that may still land
+        return {"value": None, "stopped": False, "how": "SetValue"}
+    if prepared is None:
+        return {**_type(hwnd, x, y, text), "how": "mouse"}
+    if prepared["how"] == "SetValue":
+        return prepared
+    _escape_pressed()  # clears an old "was pressed" note, so only a fresh Esc counts
+    return {**_send_text(text), "how": "keys"}
 
 
 def _keys(hwnd: int | None, spec: str) -> None:
@@ -359,13 +526,17 @@ def _handle(request: dict, overlays: Overlays) -> dict:
     elif command == "clear":
         overlays.clear()
     elif command == "click":
-        _glide_and_click(int(request["hwnd"]), int(request["x"]), int(request["y"]), str(request.get("button", "left")))
+        hwnd, x, y, button = int(request["hwnd"]), int(request["x"]), int(request["y"]), str(request.get("button", "left"))
+        if request.get("quiet"):
+            return _quiet_click(hwnd, request["element"], x, y, button)
+        _glide_and_click(hwnd, x, y, button)
     elif command == "scroll":
         _scroll(int(request["hwnd"]), request.get("x"), request.get("y"), int(request["clicks"]))
     elif command == "open":
         _open(str(request["target"]))
     elif command == "type":
-        return _type(int(request["hwnd"]), int(request["x"]), int(request["y"]), str(request["text"]))
+        hwnd, x, y, text = int(request["hwnd"]), int(request["x"]), int(request["y"]), str(request["text"])
+        return _quiet_type(hwnd, request["element"], x, y, text) if request.get("quiet") else _type(hwnd, x, y, text)
     elif command == "keys":
         _keys(request.get("hwnd"), str(request["keys"]))
     else:

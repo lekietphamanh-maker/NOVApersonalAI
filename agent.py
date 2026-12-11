@@ -85,6 +85,9 @@ def screen_prompt(autopilot: bool) -> str:
 
 
 SCREEN_TOOL_ROUNDS = 300  # a real job (install a program, fill in a form) takes many steps
+SCREEN_JOB_SECONDS = 20 * 60  # and the clock: a job that hasn't finished by then stops, so the turn lets go of Nova
+OUT_OF_TIME = (f"I stopped: this job has run {SCREEN_JOB_SECONDS // 60} minutes. Nothing more will be done unless you "
+               "ask me to carry on.")
 KEPT_WORK_MESSAGES = 30  # of a long job, the model sees the newest of these plus a digest of the rest
 SCREEN_STEP_TOOLS = {"click", "type_text", "press_keys", "scroll", "open_app"}
 SCREEN_MARKER = "\n\nSCREEN"  # everything after it is screen content: sent to the model, never saved
@@ -870,9 +873,12 @@ class Agent:
             if self.on_text is not None:
                 self.on_text(piece)
 
-        unreadable = 0
+        unreadable, deadline = 0, time.monotonic() + SCREEN_JOB_SECONDS
         for round_number in range(SCREEN_TOOL_ROUNDS + 1):
             if cancel is not None and cancel.is_set():
+                break
+            if time.monotonic() > deadline:
+                on_text(("" if not said else " ") + OUT_OF_TIME)
                 break
             try:
                 response = self.cloud.turn(system, only_newest_screen(recent_steps(messages, request)), tools, on_text, cancel)
@@ -1247,12 +1253,16 @@ class Agent:
             turn_start = len(messages) - 1
         self.turn_stats.update(tools=len(tools), prompt_tokens=prompt_tokens)
         request, nudges = prompt.split(SCREEN_MARKER)[0], 0
+        deadline = time.monotonic() + SCREEN_JOB_SECONDS if screen is not None else None
 
         for round_number in range(max_rounds + 1):
             if cancel is not None and cancel.is_set():
                 final = "Stopped. Nothing more will be done."
                 self._save({"role": "assistant", "content": final})
                 return final
+            if deadline is not None and time.monotonic() > deadline:
+                self._save({"role": "assistant", "content": OUT_OF_TIME})
+                return OUT_OF_TIME
             self._keep_newest_screen(messages)
             response = self._chat(self._recent_window(messages, turn_start), tools)
             self._think_now = False  # think before the first reply; after tool results, carry on

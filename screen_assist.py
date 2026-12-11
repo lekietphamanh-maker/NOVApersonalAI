@@ -119,38 +119,13 @@ def send_keys_spec(combo: str) -> str:
     return "{VK_LWIN down}" + spec + "{VK_LWIN up}" if with_windows_key else spec
 
 
-# On autopilot Nova does every step without asking, except the ones that are hard to undo. Matched on what the step
-# touches (the control's name and the window's title), never on the text Nova types.
-_SPENDS_SENDS_DELETES = re.compile(
-    r"\b(buy|purchase|pay|payment|checkout|check out|place (?:your |my )?order|order now|subscribe|donate|send|post|"
-    r"publish|tweet|delete|remove|erase|format|uninstall|submit|turn in|hand in|finish attempt|transfer|withdraw|"
-    r"empty recycle bin)\b", re.IGNORECASE)
-_CREDENTIAL_FIELD = re.compile(
-    r"\b(password|passcode|passphrase|card number|credit card|debit card|cvv|cvc|security code|iban|routing number|"
-    r"account number|ssn|social security|pin)\b", re.IGNORECASE)
-_MONEY_PAGE = re.compile(r"\b(paypal|bank|banking|checkout|payment|billing|wallet|venmo|stripe)\b", re.IGNORECASE)
-# Scripts, installers and programs given by path, network shares and the Windows tools that run other code.
-_RUNS_A_SCRIPT = re.compile(r"(\.(ps1|bat|cmd|vbs|vbe|js|jse|wsf|hta|reg|exe|msi|msp|scr|com|pif|cpl|msc|lnk|jar|"
-                            r"appref-ms|application)\b|^\s*(\\\\|file:)|^\s*(powershell|pwsh|cmd|wscript|cscript|mshta|"
-                            r"regedit|rundll32|regsvr32|certutil|bitsadmin)\b)", re.IGNORECASE)
+# "Show me how" means the owner wants to watch: Nova then moves the real cursor. Otherwise she acts through UI
+# Automation (Invoke, Toggle, SetValue ...) and leaves the mouse alone.
+_WANTS_TO_WATCH = re.compile(r"\b(show me|let me (?:see|watch)|walk me through|teach me|how do i)\b", re.IGNORECASE)
 
 
-def risky_step(name: str, summary: str) -> str:
-    """Why a step still needs the owner's OK on autopilot ('' when it can just be done). `summary` is the text the
-    approval shows: 'Click button "Pay now" in "Shop"', 'Type into edit "Card number" in "Shop":\n\n<text>', ..."""
-    head = summary.split("\n", 1)[0]
-    if _MONEY_PAGE.search(head):
-        return "This looks like a payment or bank page"
-    if name == "click" and _SPENDS_SENDS_DELETES.search(head):
-        return "This could spend money, send or post something, delete or submit"
-    if name == "type_text" and _CREDENTIAL_FIELD.search(head):
-        return "This field takes a password, card or account number"
-    if name == "press_keys" and re.search(r"\b(shift\+delete|alt\+f4)\b", head, re.IGNORECASE):
-        return "This could delete for good or close a program with unsaved work"
-    target = head.removeprefix("Open ").strip()
-    if name == "open_app" and not re.match(r"https?://", target, re.IGNORECASE) and _RUNS_A_SCRIPT.search(target):
-        return "This would run a script or a command shell"
-    return ""
+def wants_to_watch(said: str) -> bool:
+    return bool(_WANTS_TO_WATCH.search(said or ""))
 
 
 MAX_READ_PAGES = 12  # pages of scrolling when Nova reads a whole article or homework sheet
@@ -161,8 +136,9 @@ class ScreenSession:
 
     def __init__(self, assist: ScreenAssist, target_window: Callable[[], int | None],
                  cancel: threading.Event, on_acting: Callable[..., None] | None = None,
-                 on_guide: Callable[[list[str], int], None] | None = None) -> None:
+                 on_guide: Callable[[list[str], int], None] | None = None, show_moves: bool = False) -> None:
         self.assist = assist
+        self.show_moves = show_moves  # glide the real cursor so the owner can follow, instead of acting quietly
         self.target_window = target_window
         self.cancel = cancel
         # on_acting(True, presses_escape) right before Nova moves the mouse or types; on_acting(False) after.
@@ -274,7 +250,7 @@ class ScreenSession:
     def click(self, element: ScreenElement, button: str = "left") -> str:
         done = {"left": "Clicked", "right": "Right-clicked", "double": "Double-clicked"}[button]
         return self._act(element, lambda target: {"cmd": "click", "x": target.center[0], "y": target.center[1],
-                                                  "button": button},
+                                                  "button": button, **self._quietly(target)},
                          lambda target, _response: f"{done} {target.describe()}.")
 
     def scroll(self, element: ScreenElement | None, direction: str, amount: int) -> str:
@@ -298,8 +274,16 @@ class ScreenSession:
             if value is None:
                 return f"Typed into {target.describe()}; its text could not be read back to verify."
             return f"Typed into {target.describe()}. Read back, the field now contains: {value[-300:]!r}"
-        return self._act(element, lambda target: {"cmd": "type", "x": target.center[0], "y": target.center[1], "text": text},
+        return self._act(element, lambda target: {"cmd": "type", "x": target.center[0], "y": target.center[1],
+                                                  "text": text, **self._quietly(target)},
                          report, timeout=10 + len(text) * 0.05)
+
+    def _quietly(self, target: ScreenElement) -> dict:
+        """What the helper needs to find the control again and act on it without the mouse (it falls back to the mouse
+        when the control has no pattern for it)."""
+        if self.show_moves:
+            return {}
+        return {"quiet": True, "element": {"role": target.role, "name": target.name, "rect": list(target.rect)}}
 
     def press_keys(self, spec: str, combo: str) -> str:
         return self._act(None, lambda _target: {"cmd": "keys", "keys": spec}, lambda _target, _response: f"Pressed {combo}.",

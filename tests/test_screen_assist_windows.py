@@ -18,6 +18,21 @@ from pathlib import Path
 from screen_assist import ScreenAssist, ScreenSession
 
 
+def cursor_position() -> tuple[int, int]:
+    import ctypes
+    import ctypes.wintypes
+    point = ctypes.wintypes.POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
+    return point.x, point.y
+
+
+def wait_for_file(path: Path) -> None:
+    for _attempt in range(50):
+        if path.exists():
+            return
+        time.sleep(0.1)
+
+
 @unittest.skipUnless(sys.platform == "win32", "needs a Windows desktop")
 class ScreenAssistOnWindowsTests(unittest.TestCase):
     def test_observe_point_type_and_click(self) -> None:
@@ -65,18 +80,26 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             print(refused.split("\n\n")[0])
             self.assertTrue(refused.startswith("Not done:"), refused)
 
+            # Autopilot acts through UI Automation: SetValue into the empty field, Invoke on Save, and the owner's
+            # mouse never moves.
+            cursor = cursor_position()
             typed = session.type_text(field, "hello alfred")
             print(typed)
             self.assertIn("now contains: 'hello alfred'", typed)
-
-            # The 12-second highlight still covers the button: the click must pass through it.
             clicked = session.click(session.element(save.element_id))
             print(clicked.split("\n\n")[0])
-            for _attempt in range(50):
-                if saved.exists():
-                    break
-                time.sleep(0.1)
+            wait_for_file(saved)
             self.assertEqual(saved.read_text(encoding="utf-8-sig"), "hello alfred")
+            self.assertEqual(cursor_position(), cursor, "quiet hands moved the mouse")
+
+            # "Show me": the real cursor glides to Save and clicks through the 12-second highlight that covers it.
+            saved.unlink()
+            watched = ScreenSession(assist, lambda: hwnd, threading.Event(), show_moves=True)
+            watched.observe()
+            shown = next(item for item in watched.context.elements if item.role == "button" and item.name == "Save")
+            watched.click(shown)
+            wait_for_file(saved)
+            self.assertEqual(cursor_position(), shown.center)
 
             # The takeover banner promises that Esc stops Nova: a long answer stops part of the way through.
             def press_escape() -> None:
@@ -89,6 +112,16 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             stopped = session.type_text(field, "x" * 600)
             print(stopped.split("\n\n")[0], f"({time.monotonic() - started:.1f} s)")
             self.assertIn("Stopped: the user pressed Esc", stopped)
+
+            # A press that opens a modal box blocks UI Automation's Invoke until the box closes: Nova moves on.
+            session.observe()
+            ask = next(item for item in session.context.elements if item.role == "button" and item.name == "Ask")
+            started = time.monotonic()
+            asked = session.click(ask)
+            print(asked.split("\n\n")[0], f"({time.monotonic() - started:.1f} s)")
+            self.assertTrue(asked.startswith("Clicked"), asked)
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertTrue(user32.FindWindowW(None, "Nova Test Question"), "the modal box never opened")
         finally:
             assist.close()
             fixture.kill()

@@ -2,8 +2,8 @@
 
 Same states as the big orb (asleep, waiting for "Hey Nova", listening, thinking, speaking). It never takes the
 keyboard, stays out of screenshots, hides over full-screen video, and can be dragged. Click it to open Nova,
-right-click to switch the mic. While Nova moves your mouse and types, it flares and a banner at the top of the
-screen says not to touch the mouse and that Esc stops it.
+right-click to switch the mic. While Nova clicks and types in an app, it flares and a banner at the top of the
+screen asks you to leave the mouse and keyboard alone and says Esc stops it.
 
 Frames are drawn with Pillow (anti-aliased, soft glow) at twice the size and scaled down; render() is pure.
 The windows are native layered windows (real per-pixel transparency): created as never-activating and shown
@@ -18,8 +18,8 @@ from typing import Callable
 
 SIZE = 168            # the window; the orb sits in the middle, the rest is see-through and click-through
 WARNING = (255, 112, 48)
-BANNER_TITLE = "NOVA IS USING YOUR MOUSE AND KEYBOARD"
-BANNER_TEXT = "Please don't touch them.  Press Esc to stop."
+BANNER_TITLE = "NOVA IS WORKING IN YOUR APP"
+BANNER_TEXT = "Please leave the mouse and keyboard alone.  Press Esc to stop."
 MODES = ("asleep", "armed", "listen", "think", "speak", "act", "error", "music")
 
 
@@ -188,7 +188,7 @@ def _font(size: int, bold: bool = False):
 
 
 def render_banner():
-    """The banner at the top of the screen while Nova uses the mouse and keyboard (RGBA, with a soft glow)."""
+    """The banner at the top of the screen while Nova clicks and types in an app (RGBA, with a soft glow)."""
     from PIL import Image, ImageDraw, ImageFilter
     title, text = _font(17, bold=True), _font(15)
     probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
@@ -453,7 +453,7 @@ class MiniOrb:
             return
         try:
             self.window = LayeredWindow("Nova", self._on_mouse)
-            self.banner = LayeredWindow("Nova is using your mouse")
+            self.banner = LayeredWindow("Nova is working in your app")
             self.banner.set_click_through(True)  # Nova's own clicks go straight through it
             left, top, right, bottom = work_area()
             x, y = self.position or (left + 6, bottom - SIZE - 6)

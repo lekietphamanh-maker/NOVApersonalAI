@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from agent import Agent
 from memory import Memory
-from screen_assist import ScreenSession, risky_step, send_keys_spec
+from screen_assist import ScreenSession, send_keys_spec, wants_to_watch
 from screen_elements import number_elements
 from tools import execute_tool
 from guards.execute import EXECUTE_NUDGES
@@ -165,29 +165,44 @@ class AgentScreenTests(unittest.TestCase):
         self.assertTrue(self.agent.ask("do it", lambda *_: True, screen=session_for(FakeAssist(NOTEPAD)), cancel=cancel).startswith("Stopped"))
 
 
+    def test_a_screen_job_stops_when_its_time_is_up(self) -> None:
+        import agent as agent_module
+        self.agent._chat = lambda *_args, **_kwargs: self.fail("model called after the job's time ran out")
+        with patch.object(agent_module, "SCREEN_JOB_SECONDS", -1):
+            answer = self.agent.ask("fill in the whole form", lambda *_: True, screen=session_for(FakeAssist(NOTEPAD)),
+                                    cancel=threading.Event())
+        self.assertTrue(answer.startswith("I stopped: this job has run"), answer)
+
 @patch("screen_assist.time.sleep", lambda _seconds: None)
 class AutopilotStepsTests(unittest.TestCase):
-    def test_what_still_asks_on_autopilot(self) -> None:
-        asks = [("click", 'Click button "Pay now" in "Shop"'), ("click", 'Click button "Send" in "Mail"'),
-                ("click", 'Click button "Delete" in "Files"'), ("click", 'Click button "Submit" in "Quiz"'),
-                ("click", 'Click link "Continue" in "PayPal: Checkout"'),
-                ("type_text", 'Type into edit "Card number" in "Shop":\n\n4111'),
-                ("type_text", 'Type into edit "Password" in "Sign in":\n\nhunter2'),
-                ("press_keys", 'Press shift+delete in "Files"'), ("press_keys", 'Press alt+f4 in "Essay"'),
-                ("open_app", "Open powershell"), ("open_app", "Open C:\\Users\\me\\Downloads\\setup.bat"),
-                ("open_app", "Open \\\\evil.example\\share\\setup.msi"), ("open_app", "Open C:\\Users\\me\\Downloads\\invoice.scr"),
-                ("open_app", "Open C:\\Users\\me\\Downloads\\update.exe"), ("open_app", "Open rundll32 javascript:x")]
-        for name, summary in asks:
-            self.assertTrue(risky_step(name, summary), summary)
+    def test_clicks_and_typing_go_quietly_through_ui_automation_unless_the_owner_wants_to_watch(self) -> None:
+        yes = lambda *_: True
+        assist = FakeAssist(NOTEPAD)
+        execute_tool("click", {"element": 1}, None, yes, session_for(assist))
+        execute_tool("type_text", {"element": 2, "text": "hi"}, None, yes, session_for(assist))
+        click, typed = (next(request for request in assist.requests if request["cmd"] == command) for command in ("click", "type"))
+        self.assertEqual((click["quiet"], click["element"]), (True, {"role": "button", "name": "Save", "rect": [100, 50, 180, 74]}))
+        self.assertEqual((typed["quiet"], typed["element"]["role"], typed["text"]), (True, "edit", "hi"))
+        assist = FakeAssist(NOTEPAD)
+        watched = ScreenSession(assist, lambda: 4242, threading.Event(), show_moves=True)
+        watched.observe()
+        execute_tool("click", {"element": 1}, None, yes, watched)
+        click = next(request for request in assist.requests if request["cmd"] == "click")
+        self.assertNotIn("quiet", click)  # the glide: the real cursor moves so the owner can follow
+        self.assertEqual((click["x"], click["y"]), (140, 62))
 
-    def test_what_autopilot_just_does(self) -> None:
-        free = [("click", 'Click button "Next" in "ArtGuard Setup"'), ("click", 'Click button "Install" in "Setup"'),
-                ("click", 'Click link "Download for Windows" in "GitHub - repo"'),
-                ("type_text", 'Type into edit "Search" in "Browser":\n\ndelete the password and pay the bank'),
-                ("press_keys", 'Press ctrl+l in "Browser"'), ("press_keys", 'Press enter in "Browser"'),
-                ("open_app", "Open https://github.com/someone/repo"), ("open_app", "Open notepad")]
-        for name, summary in free:
-            self.assertEqual(risky_step(name, summary), "", summary)
+    def test_show_me_means_the_owner_wants_to_watch(self) -> None:
+        for said in ("show me how to save this", "Let me see how you do it", "walk me through the settings",
+                     "how do I turn on word wrap"):
+            self.assertTrue(wants_to_watch(said), said)
+        for said in ("save this", "fill in my homework", "showcase the photos", ""):
+            self.assertFalse(wants_to_watch(said), said)
+
+    def test_a_captcha_is_refused_without_asking_even_on_a_yes(self) -> None:
+        assist = FakeAssist([{"role": "CheckBox", "name": "I'm not a robot", "rect": [10, 10, 200, 40]}])
+        done = execute_tool("click", {"element": 1}, None, lambda *_: self.fail("asked about a CAPTCHA"), session_for(assist))
+        self.assertTrue(done.startswith("Not done: Nova doesn't solve CAPTCHAs"), done)
+        self.assertNotIn("click", assist.commands())
 
     def test_scrolling_needs_no_approval_and_uses_the_wheel(self) -> None:
         assist = FakeAssist(NOTEPAD)

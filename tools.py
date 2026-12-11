@@ -7,6 +7,7 @@ from typing import Any, Callable, NamedTuple
 
 import calendar_tools  # noqa: F401  (registers Google Calendar's tools)
 import drive_tools  # noqa: F401  (registers Google Drive's tools)
+from guards import desktop_rules
 from tool_registry import NotHere, ToolContext, register, run_for
 from tool_registry import definitions as registered_definitions
 from memory import Memory
@@ -695,8 +696,9 @@ class ScreenStep(NamedTuple):
 
 def execute_screen_tool(name: str, arguments: Any, screen: ScreenSession,
                         approve: Callable[[str, dict[str, Any]], bool]) -> str:
-    """Validate against the newest screen. Looking needs no OK; a step that changes something goes through `approve`
-    (the dashboard decides whether that means a question: autopilot) and is then done once."""
+    """Validate against the newest screen. Looking needs no OK; a step that changes something is checked against the
+    deny list (a CAPTCHA is refused even with a yes), goes through `approve` (the dashboard decides whether that means
+    a question: autopilot, with the deny and confirm lists always asking) and is then done once."""
     text = arguments.get("text", arguments.get("label", ""))
     if not isinstance(text, str) or len(text) > 500:
         return "Text must be at most 500 characters."
@@ -706,6 +708,9 @@ def execute_screen_tool(name: str, arguments: Any, screen: ScreenSession,
         step = _screen_step(name, arguments, screen, text)
     except ValueError as exc:
         return f"Not done: {exc}."
+    refused = desktop_rules.refusal(step.summary)
+    if refused:
+        return f"Not done: {refused}."
     if not approve(name, {"summary": step.summary}):
         return "The user declined; nothing was done."
     return step.run()

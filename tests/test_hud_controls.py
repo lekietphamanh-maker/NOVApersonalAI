@@ -212,23 +212,27 @@ class AutopilotTests(unittest.TestCase):
         self.assertTrue(self.events.empty() and not self.spoken)  # nothing was shown, said or asked
         self.assertEqual(self.states[0], 'AUTOPILOT · Click button "Next" in "ArtGuard Setup"')
 
-    def test_by_default_nothing_asks_not_even_money_or_deleting(self) -> None:
+    def test_everyday_steps_never_ask_on_autopilot(self) -> None:
         self.app.agent.autopilot, self.app.assist = True, object()
-        for name, arguments in (("click", {"summary": 'Click button "Pay now" in "Shop"'}),
-                                ("click", {"summary": 'Click button "Delete" in "Files"'}),
-                                ("type_text", {"summary": 'Type into edit "Password" in "Sign in":\n\nx'}),
+        for name, arguments in (("click", {"summary": 'Click button "Save" in "Notepad"'}),
+                                ("type_text", {"summary": 'Type into edit "Search" in "Browser":\n\npay the bank'}),
                                 ("add_task", {"task": "buy milk"}), ("library", {"summary": "Save this to your library"}),
                                 ("draft_mail", {"summary": "Save this Gmail draft"}), ("set_location", {"summary": "Use Da Nang"})):
             self.assertTrue(self.confirm(name, **arguments), name)
         self.assertTrue(self.events.empty() and not self.spoken)
 
+    def test_the_deny_and_confirm_lists_ask_even_on_autopilot_with_no_switch_to_turn_them_off(self) -> None:
+        self.app.agent.autopilot, self.app.assist = True, object()
+        self.assertNotIn("ask_risky", dashboard.AlfredApp.AUTOPILOT_SWITCHES)
+        for name, summary in (("click", 'Click button "Delete" in "Files"'),
+                              ("type_text", 'Type into edit "Password" in "Sign in":\n\nx')):
+            self.assertTrue(self.app._why_ask(name, summary), summary)
+
     def test_a_question_is_asked_out_loud_with_no_popup_and_a_spoken_yes_answers_it(self) -> None:
         self.app.agent.autopilot, self.app.assist = True, object()
-        self.settings["ask_risky"] = True
         worker, answers = self.ask("click", summary='Click button "Pay now" in "Shop"')
         self.assertTrue(self.events.empty())  # no pop-up, nothing to click
-        self.assertEqual(self.spoken, ["This could spend money, send or post something, delete or submit: Click button Pay now in Shop. "
-                                       "Should I go ahead?"])
+        self.assertEqual(self.spoken, ["This could spend money: Click button Pay now in Shop. Should I go ahead?"])
         self.assertTrue(self.states[-1].startswith("SAY “YES” OR “NO” · OR PRESS"))
         dashboard.AlfredApp._act_approve(self.app, {"id": self.app.pending_approval["id"], "yes": True})  # what a spoken yes does
         worker.join(5)
@@ -481,6 +485,22 @@ class DiscoverSkillOfferTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SlowPanelTests(unittest.TestCase):
+    """A device scan or a price replay runs on the page's own request thread: the main thread is never held."""
+
+    def test_network_and_trading_answer_without_the_main_thread(self) -> None:
+        app = types.SimpleNamespace(ACTIONS=dashboard.AlfredApp.ACTIONS, OFF_MAIN_THREAD=dashboard.AlfredApp.OFF_MAIN_THREAD,
+                                    panel_lock=threading.Lock(), events=queue.Queue(),
+                                    _act_network=lambda args: {"ok": True, "lines": ["scanned"]})
+        app._run_action = dashboard.AlfredApp._run_action.__get__(app)
+        started = time.monotonic()
+        answer = dashboard.AlfredApp._action_from_page(app, "network", {"action": "devices"})
+        self.assertEqual(answer, {"ok": True, "lines": ["scanned"]})
+        self.assertTrue(app.events.empty())  # nothing was queued for the main thread to run
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual(dashboard.AlfredApp.OFF_MAIN_THREAD, {"network", "trading"})
 
 
 class EveryButtonReachesNovaTests(unittest.TestCase):

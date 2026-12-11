@@ -100,7 +100,7 @@ import roommasters
 import knowledge_galaxy
 from agent import SCREEN_STEP_TOOLS, Agent, OllamaError, _http_json
 import screen_assist
-from screen_assist import risky_step
+from guards import desktop_rules
 from guards.screen_apps import allowed_apps, outside_allowed
 from creative_mode import CreativeServer
 from fitness import HeartRateMonitor
@@ -409,6 +409,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.trading_desk = trading.TradingDesk()
         self.agent.trading = self.trading_desk.answer
         self.network_panel = network.NetworkPanel(_data_dir() / "network")
+        self.panel_lock = threading.Lock()  # one slow panel action at a time (OFF_MAIN_THREAD)
         self.agent.network = self.network_panel.answer
         self.agent.advance = self._set_advance
         self.agent.open_room = self._open_room
@@ -556,7 +557,6 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                          "brief_region": self.settings.get("brief_region", "US"), "model": self.settings.get("model", "auto"),
                          "news_outlets": daily_brief.saved_outlets(self.settings.get("news_outlets")),
                          "autopilot": bool(self.settings.get("autopilot")),
-                         "ask_risky": bool(self.settings.get("ask_risky")),
                          "ask_by_voice": bool(self.settings.get("ask_by_voice", True)),
                          "screen_vision": bool(self.settings.get("screen_vision", True)),
                          "secure_mode": bool(self.settings.get("secure_mode")),
@@ -882,10 +882,17 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                "rea_report_text", "shannon_report_text", "room", "iris_camera", "roommaster", "roommasters_delegate",
                "link_end"}
 
+    # These measure the network or replay years of prices for many seconds (a device scan can take 40 s) and touch only
+    # their own panel: they run on the page's request thread, one at a time, so voice, approvals and the HUD never wait.
+    OFF_MAIN_THREAD = frozenset({"network", "trading"})
+
     def _action_from_page(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Runs on an HTTP thread: hand the action to the main thread and wait for its result."""
         if name not in self.ACTIONS:
             return {"ok": False, "error": f"Unknown action {name}."}
+        if name in self.OFF_MAIN_THREAD:
+            with self.panel_lock:
+                return self._run_action(name, args)
         reply: queue.Queue = queue.Queue(maxsize=1)
         self.events.put(("ui_action", (name, args, reply)))
         try:
@@ -1406,10 +1413,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self._poll_keys()
         return None
 
-    # SCREEN switches: autopilot (no question per step), ask_risky (the optional safety net before money, sending,
-    # deleting, passwords), ask_by_voice (questions said out loud, no pop-up) and screen_vision (with Claude set up,
-    # screen jobs go to Claude, which sees a screenshot of each step).
-    AUTOPILOT_SWITCHES = {"on": "autopilot", "ask_risky": "ask_risky", "ask_by_voice": "ask_by_voice",
+    # SCREEN switches: autopilot (no question per step except the deny and confirm lists), ask_by_voice (questions said
+    # out loud, no pop-up) and screen_vision (with Claude set up, screen jobs go to Claude, which sees a screenshot of
+    # each step).
+    AUTOPILOT_SWITCHES = {"on": "autopilot", "ask_by_voice": "ask_by_voice",
                           "screen_vision": "screen_vision", "secure": "secure_mode"}
     AGENT_SWITCHES = {"autopilot": "autopilot", "screen_vision": "screen_vision", "secure_mode": "secure"}  # setting -> agent
 
@@ -1434,14 +1441,13 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         return self.agent.autopilot and name in NEVER_ASK and not self.settings.get("secure_mode")
 
     def _why_ask(self, name: str, summary: str) -> str:
-        """On autopilot, why this screen step still asks: a risky step (when that switch is on), or a window that isn't on
-        the owner's list of apps Nova may drive."""
+        """On autopilot, why this screen step still asks: it is on the deny or confirm list (always), or its window
+        isn't on the owner's list of apps Nova may drive."""
         if name not in SCREEN_STEP_TOOLS:
             return ""
-        if self.settings.get("ask_risky"):
-            reason = risky_step(name, summary)
-            if reason:
-                return reason
+        reason = desktop_rules.must_ask(name, summary)
+        if reason:
+            return reason
         return "That's not one of the apps you let me drive" if outside_allowed(summary, self.settings.get("screen_apps") or []) else ""
 
     def _act_gmail(self, args: dict[str, Any]) -> dict[str, Any] | None:
@@ -3592,10 +3598,11 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.takeover_warned = False
         screen = None
         if self.assist is not None:
-            from screen_assist import ScreenSession
+            from screen_assist import ScreenSession, wants_to_watch
             self._clear_overlays()
             screen = ScreenSession(self.assist, lambda: self.target_hwnd, self.turn_cancel, self._set_acting,
-                                   on_guide=lambda steps, hwnd: self.events.put(("walkthrough_start", (steps, hwnd))))
+                                   on_guide=lambda steps, hwnd: self.events.put(("walkthrough_start", (steps, hwnd))),
+                                   show_moves=wants_to_watch(prompt))
         # Like plip: show the reply as it is written and speak each sentence as soon as it ends.
         streamed: list[str] = []
         started, first_words = time.monotonic(), None
@@ -4588,8 +4595,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                 pass
 
     def _set_acting(self, acting: bool, presses_escape: bool = False) -> None:
-        """Called from the agent's thread right before (and after) Nova moves the mouse or types. The mini orb
-        flares and a banner says not to touch the mouse, and the first step waits a moment so you see it first."""
+        """Called from the agent's thread right before (and after) Nova clicks or types. The mini orb flares, a
+        banner asks you to leave the mouse and keyboard alone, and the first step waits a moment so you see it."""
         self.escape_is_novas = acting and presses_escape
         if acting:
             first = not self.takeover_warned

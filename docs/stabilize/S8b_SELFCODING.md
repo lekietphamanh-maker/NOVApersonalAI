@@ -32,8 +32,9 @@ promoted or pushed: you decide. Auto mode (a 1-day canary on your PC, then kept 
 
 NOSA itself and its judges (`nosa_*.py`, `evaluate.py`, `scorecard.py`), `tests/`, `.github/`, `.claude/`,
 `CLAUDE.md`, `guards/` (security guards and the approval queue), `secret_store.py`, `licenses/`, `trading.py`,
-`shannon_runner.py`, `ui/core.js`, the Workplace files, secrets, and the autopilot's ask rules inside shared files
-(`NEVER_ASK`, `_may_skip_asking`, `_why_ask`, `risky_step` and its patterns, `SCREEN_STEP_TOOLS`).
+`shannon_runner.py`, `ui/core.js`, the Workplace files, secrets, and the code that applies the autopilot's deny and
+confirm lists (`guards/desktop_rules.py`) inside shared files (`NEVER_ASK`, `_may_skip_asking`, `_why_ask`,
+`execute_screen_tool`, `SCREEN_STEP_TOOLS`).
 
 ## Not yet
 

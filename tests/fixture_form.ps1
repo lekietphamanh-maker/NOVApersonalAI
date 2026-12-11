@@ -1,5 +1,5 @@
-# A tiny window for the screen assist end-to-end test: a text box and a Save button
-# that writes the box's text to -OutFile.
+# A tiny window for the screen assist end-to-end test: a text box, a Save button
+# that writes the box's text to -OutFile, and an Ask button that opens a modal box.
 param([Parameter(Mandatory = $true)][string]$OutFile)
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form
@@ -25,6 +25,13 @@ $question.Top = 74
 $question.Width = 240
 $form.Controls.Add($question)
 $button.Add_Click({ Set-Content -LiteralPath $OutFile -Value $box.Text -NoNewline })
+$ask = New-Object System.Windows.Forms.Button
+$ask.Text = "Ask"
+$ask.Left = 20
+$ask.Top = 110
+$ask.Width = 120
+$ask.Add_Click({ [void][System.Windows.Forms.MessageBox]::Show("Keep it?", "Nova Test Question") })
 $form.Controls.Add($box)
 $form.Controls.Add($button)
+$form.Controls.Add($ask)
 [void]$form.ShowDialog()

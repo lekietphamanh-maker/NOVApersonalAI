@@ -36,11 +36,11 @@ OFF_LIMITS = (
     "ui/core.js", "workplace.py", "workplace_actions.py", "ui/workplace.js", "ui/workplace.css",
     "*.env", ".env*", "*.pem", "*.key", "*secret*", "*token*",
 )
-# The autopilot's deny/confirm rules live inside files self-coding may otherwise change: these definitions must stay
-# exactly as they are.
+# The lists themselves are in guards/desktop_rules.py; the code that applies them lives in files self-coding may
+# otherwise change, so these definitions must stay exactly as they are.
 PROTECTED_DEFINITIONS = {
     "dashboard.py": ("NEVER_ASK", "AlfredApp._may_skip_asking", "AlfredApp._why_ask"),
-    "screen_assist.py": ("_SPENDS_SENDS_DELETES", "_CREDENTIAL_FIELD", "_MONEY_PAGE", "_RUNS_A_SCRIPT", "risky_step"),
+    "tools.py": ("execute_screen_tool",),  # where every desktop step meets the lists (guards/desktop_rules.py)
     "agent.py": ("SCREEN_STEP_TOOLS",),
 }
 UI_FOLDERS = ("ui/", "creative/")
