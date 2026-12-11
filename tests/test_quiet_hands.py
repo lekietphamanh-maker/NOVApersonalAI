@@ -74,7 +74,9 @@ class QuietHandsTests(unittest.TestCase):
 
         stubs = {"comtypes": mock.MagicMock(), "pywinauto": mock.MagicMock(), "pywinauto.uia_defines": mock.MagicMock()}
         with mock.patch.dict("sys.modules", stubs), mock.patch.object(assist_helper, "QUIET_WAIT_SECONDS", 0.2), \
-                mock.patch.object(assist_helper, "_find_control", side_effect=find):
+                mock.patch.object(assist_helper, "_find_control", side_effect=find), \
+                mock.patch.object(assist_helper, "_window_thread", return_value=7), \
+                mock.patch.dict(assist_helper._held, clear=True):
             answer = assist_helper._with_control(1, {}, action)
             time.sleep(find_seconds + 0.1)  # long enough for an abandoned search to finish
         finished.wait(1)
@@ -89,6 +91,49 @@ class QuietHandsTests(unittest.TestCase):
         answer, acted = self._run_with_control(find_seconds=0, act_seconds=0.4)
         self.assertEqual(answer, assist_helper.STILL_BUSY)
         self.assertEqual(acted, ["control"])
+
+
+class HeldWindowTests(unittest.TestCase):
+    """A press that opened a modal box is still running: the window it pressed doesn't answer UI Automation until the
+    box closes, so looking at it again goes through the box, with a time limit, never hanging the helper."""
+
+    def setUp(self) -> None:
+        import threading
+        self.box_closed = threading.Event()
+        self.press = threading.Thread(target=self.box_closed.wait, daemon=True)
+        self.press.start()
+        self.addCleanup(self.box_closed.set)
+        stubs = {"comtypes": mock.MagicMock(), "pywinauto": mock.MagicMock(), "pywinauto.uia_defines": mock.MagicMock()}
+        for patcher in (mock.patch.dict("sys.modules", stubs), mock.patch.dict(assist_helper._held, {7: self.press}, clear=True),
+                        mock.patch.object(assist_helper, "_window_thread", return_value=7),
+                        mock.patch.object(assist_helper, "_new_client"),
+                        mock.patch.object(assist_helper.ctypes, "windll", create=True),
+                        mock.patch.object(assist_helper, "HELD_LOOK_SECONDS", 0.3)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        assist_helper.ctypes.windll.user32.GetLastActivePopup.return_value = 99  # the box
+
+    def test_the_box_is_read_instead_of_the_held_window(self) -> None:
+        box = {"window_title": "Question", "elements": [{"role": "button", "name": "OK", "rect": [0, 0, 9, 9]}]}
+        with mock.patch.object(assist_helper, "_snapshot", return_value=box) as snapshot:
+            self.assertEqual(assist_helper._handle({"cmd": "snapshot", "hwnd": 5}, None), box)
+        self.assertEqual(snapshot.call_args.args[0], 99)
+
+    def test_a_box_that_doesnt_answer_either_fails_fast(self) -> None:
+        import time
+        with mock.patch.object(assist_helper, "_text", side_effect=lambda *_a, **_k: self.box_closed.wait(5)):
+            started = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                assist_helper._handle({"cmd": "text", "hwnd": 5, "limit": 100}, None)
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_once_the_box_is_closed_the_window_is_read_as_usual(self) -> None:
+        self.box_closed.set()
+        self.press.join(1)
+        with mock.patch.object(assist_helper, "_snapshot", return_value={"elements": []}) as snapshot:
+            assist_helper._handle({"cmd": "snapshot", "hwnd": 5}, None)
+        snapshot.assert_called_once_with(5)
+        self.assertEqual(assist_helper._held, {})
 
 
 if __name__ == "__main__":

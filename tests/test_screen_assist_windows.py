@@ -140,6 +140,7 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
             finally:
                 assist.request = plain_request
             print(asked.split("\n\n")[0], f"({time.monotonic() - started:.1f} s)")
+            print("  then saw:", asked.split("\n\n", 1)[-1][:300])  # the box it opened, read through the held window
             self.assertTrue(asked.startswith("Clicked"), asked)
             self.assertLess(time.monotonic() - started, 10)
             self.assertTrue(user32.FindWindowW(None, "Nova Test Question"), "the modal box never opened")

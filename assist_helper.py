@@ -14,6 +14,7 @@ import re
 import sys
 import threading
 import time
+from functools import partial
 
 TRANSPARENT = "#010203"
 CYAN = "#ffb040"  # Nova gold (name kept: used throughout this file)
@@ -25,11 +26,11 @@ GA_ROOT = 2
 PER_MONITOR_AWARE_V2 = -4
 
 
-def _snapshot(hwnd: int) -> dict:
+def _snapshot(hwnd: int, automation=None, uia=None) -> dict:
     """Every enabled, on-screen control of one window, in one cached UI Automation call."""
     from pywinauto.uia_defines import IUIA
-    uia = IUIA()
-    automation, ids = uia.iuia, uia.UIA_dll
+    uia = uia or IUIA()
+    automation, ids = automation or uia.iuia, uia.UIA_dll
     cache = automation.CreateCacheRequest()
     for property_id in (ids.UIA_NamePropertyId, ids.UIA_ControlTypePropertyId, ids.UIA_BoundingRectanglePropertyId,
                         ids.UIA_IsEnabledPropertyId, ids.UIA_IsOffscreenPropertyId, ids.UIA_IsPasswordPropertyId):
@@ -51,11 +52,11 @@ def _snapshot(hwnd: int) -> dict:
     return {"window_title": window.CurrentName or "", "elements": elements}
 
 
-def _text(hwnd: int, limit: int = 6000) -> dict:  # limit: characters per read; Nova scrolls for the rest
+def _text(hwnd: int, automation=None, uia=None, limit: int = 6000) -> dict:  # limit: characters per read
     """The visible static text of one window (problem statements, labels, paragraphs)."""
     from pywinauto.uia_defines import IUIA
-    uia = IUIA()
-    automation, ids = uia.iuia, uia.UIA_dll
+    uia = uia or IUIA()
+    automation, ids = automation or uia.iuia, uia.UIA_dll
     cache = automation.CreateCacheRequest()
     for property_id in (ids.UIA_NamePropertyId, ids.UIA_IsOffscreenPropertyId):
         cache.AddProperty(property_id)
@@ -282,6 +283,61 @@ def _find_control(automation, uia, hwnd: int, element: dict):
     return None
 
 
+def _new_client(uia):
+    """A UI Automation client of this thread's own (the shared one belongs to the main thread)."""
+    import comtypes
+    return comtypes.CoCreateInstance(uia.ui_automation_client.CUIAutomation._reg_clsid_,
+                                     interface=uia.ui_automation_client.IUIAutomation,
+                                     clsctx=comtypes.CLSCTX_INPROC_SERVER)
+
+
+# A window whose press is still running (it opened a dialog that waits for the owner) doesn't answer UI Automation
+# until the dialog closes: looking at it again would hang. Such windows are read with a time limit, through the dialog.
+HELD_LOOK_SECONDS = 3.0
+_held: dict[int, threading.Thread] = {}  # GUI thread id -> the press still running on it
+
+
+def _window_thread(hwnd: int) -> int:
+    return ctypes.windll.user32.GetWindowThreadProcessId(hwnd, None)
+
+
+def _is_held(hwnd: int) -> bool:
+    thread = _window_thread(hwnd)
+    worker = _held.get(thread)
+    if worker is not None and not worker.is_alive():
+        del _held[thread]  # the dialog was answered: the window answers again
+        return False
+    return worker is not None
+
+
+def _look_at_held(hwnd: int, read) -> dict:
+    """read(window, automation, uia) on the dialog the held window opened, from a thread of its own, within
+    HELD_LOOK_SECONDS. TimeoutError when even the dialog doesn't answer."""
+    import comtypes
+    from pywinauto.uia_defines import IUIA
+    uia = IUIA()
+    dialog = ctypes.windll.user32.GetLastActivePopup(hwnd)  # the box it opened, or the window itself
+    outcome: dict = {}
+
+    def work() -> None:
+        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        try:
+            outcome["result"] = read(dialog or hwnd, _new_client(uia), uia)
+        except Exception as exc:  # handed to the request, which answers with it
+            outcome["error"] = exc
+        finally:
+            comtypes.CoUninitialize()
+
+    worker = threading.Thread(target=work, name="NovaHeldLook", daemon=True)
+    worker.start()
+    worker.join(HELD_LOOK_SECONDS)
+    if worker.is_alive():
+        raise TimeoutError("the app is waiting for a dialog it opened and doesn't answer until the owner closes it")
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["result"]
+
+
 def _with_control(hwnd: int, element: dict, action):
     """action(control, uia) on the picked control, from a thread with its own UI Automation client: a pattern call
     that opens a dialog can block until the dialog closes. None when the control isn't found; STILL_BUSY when the call
@@ -296,10 +352,7 @@ def _with_control(hwnd: int, element: dict, action):
     def work() -> None:
         comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
         try:
-            automation = comtypes.CoCreateInstance(uia.ui_automation_client.CUIAutomation._reg_clsid_,
-                                                   interface=uia.ui_automation_client.IUIAutomation,
-                                                   clsctx=comtypes.CLSCTX_INPROC_SERVER)
-            control = _find_control(automation, uia, hwnd, element)
+            control = _find_control(_new_client(uia), uia, hwnd, element)
             with deciding:
                 if control is None or outcome.get("abandoned"):
                     return
@@ -318,6 +371,7 @@ def _with_control(hwnd: int, element: dict, action):
             outcome["abandoned"] = True
             return None
     if worker.is_alive():
+        _held[_window_thread(hwnd)] = worker
         return STILL_BUSY
     if "error" in outcome:
         raise outcome["error"]
@@ -511,10 +565,10 @@ def _handle(request: dict, overlays: Overlays) -> dict:
     global STOP_KEYS
     STOP_KEYS = [int(key) for key in request.get("stop_keys") or STOP_KEYS]  # Nova sends the owner's stop hotkey
     command = request.get("cmd")
-    if command == "snapshot":
-        return _snapshot(int(request["hwnd"]))
-    if command == "text":
-        return _text(int(request["hwnd"]), int(request.get("limit") or 6000))
+    if command in ("snapshot", "text"):
+        hwnd = int(request["hwnd"])
+        read = _snapshot if command == "snapshot" else partial(_text, limit=int(request.get("limit") or 6000))
+        return _look_at_held(hwnd, read) if _is_held(hwnd) else read(hwnd)
     if command == "glance":
         return _glance(int(request["hwnd"]))
     if command == "shot":
