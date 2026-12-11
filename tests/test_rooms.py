@@ -221,10 +221,6 @@ class ToolTests(unittest.TestCase):
         self.assertIn("can't", tools.execute_tool("bring_in", {"name": "Geo", "request": "x"}, None, lambda *_: True))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SatelliteTests(unittest.TestCase):
     """The satellites the voice opens are the ones the HUD draws: same ids in rooms.py and ui/app.js."""
 
@@ -241,3 +237,6 @@ class SatelliteTests(unittest.TestCase):
                 self.assertIn(satellite, hud_ids, f"{room}/{satellite} isn't drawn in the HUD")
                 self.assertTrue(words and all(word == word.lower() for word in words))
 
+
+if __name__ == "__main__":
+    unittest.main()

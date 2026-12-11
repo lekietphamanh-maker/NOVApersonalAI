@@ -106,7 +106,6 @@ class LibraryControlTests(unittest.TestCase):
         self.assertEqual(self.commands(), ["next", "pick", "goto"])
 
 
-
 class StandIn(types.SimpleNamespace):
     """Nova's app with only what a test gives it, plus the real way it finds the question it's waiting on."""
     pending_approval = dashboard.AlfredApp.pending_approval
@@ -515,10 +514,6 @@ class DiscoverSkillOfferTests(unittest.TestCase):
         self.assertIn("Skill added: Tidy downloads", toasts[-1])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SlowPanelTests(unittest.TestCase):
     """A device scan or a price replay runs on the page's own request thread: the main thread is never held."""
 
@@ -548,3 +543,7 @@ class EveryButtonReachesNovaTests(unittest.TestCase):
         self.assertEqual(sorted(asked - dashboard.AlfredApp.ACTIONS), [])
         for name in asked:
             self.assertTrue(callable(getattr(dashboard.AlfredApp, f"_act_{name}", None)), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

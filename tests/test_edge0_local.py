@@ -207,10 +207,6 @@ class AgentTests(unittest.TestCase):
         self.assertIs(self.agent.edge0, stub)  # Nova's own turns get Edge0 back
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class DashboardTests(unittest.TestCase):
     def app(self, saved: dict[str, Any]) -> Any:
         import sys
@@ -248,3 +244,7 @@ class DashboardTests(unittest.TestCase):
         answer = app._act_edge0({"on": True, "exe": "/nope/edge0-infer.exe"})
         self.assertEqual(answer["ok"], False)
         self.assertNotIn("edge0", app.settings)
+
+
+if __name__ == "__main__":
+    unittest.main()

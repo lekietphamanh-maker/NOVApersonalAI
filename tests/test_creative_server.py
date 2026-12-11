@@ -79,7 +79,6 @@ class CreativeServerTests(unittest.TestCase):
         self.assertEqual(scans, [""])
 
 
-
 def small_jpeg(color: tuple[int, int, int]) -> bytes:
     import io
     from PIL import Image
@@ -216,10 +215,6 @@ class OpenWindowTests(unittest.TestCase):
         self.assertEqual(self.server.take_commands(), [{"action": "hand_music", "on": True}, {"action": "hand_music", "on": False}])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CreativeServerPortTests(unittest.TestCase):
     def test_a_stopped_server_lets_go_of_its_port_and_two_live_ones_never_share_one(self) -> None:
         import socket
@@ -237,3 +232,7 @@ class CreativeServerPortTests(unittest.TestCase):
         with self.assertRaises(OSError):
             socket.create_connection(("127.0.0.1", port), timeout=2).close()
         del still_referenced
+
+
+if __name__ == "__main__":
+    unittest.main()

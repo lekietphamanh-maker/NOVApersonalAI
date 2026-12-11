@@ -263,10 +263,6 @@ class PollingTests(unittest.TestCase):
         self.assertTrue(wait_for(lambda: not second.is_alive()))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SealedTokenTests(unittest.TestCase):
     def test_a_plain_token_from_an_earlier_build_is_sealed_once(self) -> None:
         import secret_store
@@ -278,3 +274,7 @@ class SealedTokenTests(unittest.TestCase):
             self.assertEqual(secret_store.load(remote.TOKEN_SECRET), "123456789:AAbbccddeeffgghhiijjkkllmmnnooppqqr")
             remote.forget_token()
             self.assertIsNone(remote.stored_token())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -224,10 +224,6 @@ class AgentLoopTests(unittest.TestCase):
         self.assertIn("42", tool_message["content"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class LocalAddressTests(unittest.TestCase):
     """Nova only ever talks to the Ollama on this PC, also when Ollama is shared on the LAN (it listens everywhere)."""
 
@@ -240,3 +236,7 @@ class LocalAddressTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"OLLAMA_HOST": "http://10.0.0.5:11434", "ALFRED_API_URL": ""}):
             with self.assertRaises(agent.OllamaError):
                 agent.local_base_url()
+
+
+if __name__ == "__main__":
+    unittest.main()

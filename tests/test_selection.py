@@ -64,10 +64,6 @@ class WindowsClipboardTests(unittest.TestCase):
         self.assertNotEqual(selection.clipboard_sequence(), before)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PasteTests(unittest.TestCase):
     """Dictation goes in through the clipboard and the owner's clipboard text comes back."""
 
@@ -110,3 +106,7 @@ class PasteTests(unittest.TestCase):
         self.assertTrue(self.run_paste(self.paste(app_copies="copied meanwhile")))
         self.assertEqual(self.text, "copied meanwhile")
         self.assertNotIn("write the owner's text", self.events)
+
+
+if __name__ == "__main__":
+    unittest.main()

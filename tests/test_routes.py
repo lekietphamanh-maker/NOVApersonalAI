@@ -337,10 +337,6 @@ class LiveRouteTests(unittest.TestCase):
         self.assertGreater(len(route.searched), 10)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PartialRoadsTests(unittest.TestCase):
     def test_an_overpass_timeout_is_a_failure_not_the_citys_roads(self) -> None:
         import io
@@ -351,3 +347,7 @@ class PartialRoadsTests(unittest.TestCase):
         with self.assertRaises(OSError):
             router._roads_for_box((10.0, 106.0, 10.1, 106.1), tiled=False)
         self.assertEqual(list(router.cache.glob("roads-*.json")), [])  # nothing half-downloaded kept for 30 days
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -140,7 +140,7 @@ class CameraHandoffTest(unittest.TestCase):
 
     @staticmethod
     def _stub_video_modules() -> dict:
-        import sys, types
+        import types
         from types import SimpleNamespace
         captures: list = []
 

@@ -235,10 +235,6 @@ class PersonaTests(unittest.TestCase):
             self.assertIn(line, system)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MicrophoneTests(unittest.TestCase):
     """Only opening the microphone is retried: an error from the code that uses it is that code's own."""
 
@@ -293,3 +289,7 @@ class PauseTests(unittest.TestCase):
         utterance: list[bytes] = []
         self.assertEqual(controller._rest_of_request(Recognizer(), audio, utterance), "and type hello")
         self.assertTrue(utterance)  # the extra audio is there for Whisper to re-hear
+
+
+if __name__ == "__main__":
+    unittest.main()

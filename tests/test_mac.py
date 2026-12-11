@@ -197,10 +197,6 @@ class LiveMacTests(unittest.TestCase):
                            capture_output=True)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PasteTests(unittest.TestCase):
     def test_dictation_pastes_with_cmd_v_and_gives_the_clipboard_back(self) -> None:
         runs = Runs({"pbpaste": "the owner's text"})
@@ -218,3 +214,7 @@ class PasteTests(unittest.TestCase):
         runs = Runs()
         self.assertFalse(mac.paste_text("hello ", runs))
         self.assertEqual([arguments[0] for arguments, _options in runs.calls], ["pbpaste"])
+
+
+if __name__ == "__main__":
+    unittest.main()

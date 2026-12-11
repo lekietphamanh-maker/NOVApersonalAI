@@ -212,10 +212,6 @@ class KeptCityTests(unittest.TestCase):
         self.assertEqual(len(calls), asked)  # a place found once is remembered (works offline)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @unittest.skipUnless(__import__("os").environ.get("ALFRED_TEST_DOWNLOADS") == "1", "set ALFRED_TEST_DOWNLOADS=1 to reach Kiwix")
 class LiveCatalogTests(unittest.TestCase):
     def test_kiwix_has_each_pack(self) -> None:
@@ -235,3 +231,7 @@ class LiveCatalogTests(unittest.TestCase):
                     print(response.read()[:3000].decode("utf-8", "replace"))
             self.assertIsNotNone(item, pack.key)
             self.assertTrue(item["url"].endswith(".zim") and item["bytes"] > 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
