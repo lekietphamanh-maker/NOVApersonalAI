@@ -17,11 +17,14 @@ import shlex
 import subprocess
 import sys
 import threading
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from typing import Any, Callable
 from urllib.parse import urlsplit, urlunsplit
 
+from data_folder import data_dir
+from engagement import Engagements
 from lab_jobs import JobLog
 
 
@@ -147,19 +150,13 @@ class Shannon:
     def __init__(self, jobs: JobLog, library: Callable[[str, str], None], notify: Callable[[str, dict], None],
                  key: Callable[[], str | None], home: Path | None = None, platform: str = sys.platform,
                  run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-                 popen: Callable[..., Any] = subprocess.Popen, outputs: Path | None = None) -> None:
+                 popen: Callable[..., Any] = subprocess.Popen, engagements: Engagements | None = None) -> None:
         self.jobs, self.library, self.notify, self.key = jobs, library, notify, key
+        self.engagements = engagements or Engagements(data_dir() / "engagements.json")
         self.home = Path(home or Path.home())
-        self._outputs = Path(outputs) if outputs is not None else None
         self.platform, self._run, self._popen = platform, run, popen
         self.process: Any = None
         self.job_id = ""
-
-    @property
-    def outputs(self) -> Path:
-        """Where simulation reports and the AiSOC ledger go: the vault's outputs/ when Nova gives it, else the
-        default vault folder's outputs/."""
-        return self._outputs or (self.home / "Documents" / "Second Brain" / "outputs")
 
     @property
     def projects_folder(self) -> Path:
@@ -214,6 +211,10 @@ class Shannon:
         if self.process is not None:
             raise ValueError("Shannon is already running a check; stop it first or wait for it")
         target = docker_target(url)
+        problem = self.engagements.problem(url, "exploit")
+        if problem:
+            raise ValueError(problem)
+        engagement = self.engagements.allowing(url, "exploit")
         repo = self._repo(project)
         stamp = datetime.now()
         slug = re.sub(r"[^a-z0-9]+", "-", repo.name.lower()).strip("-")[:30] or "app"
@@ -221,7 +222,8 @@ class Shannon:
         output = self.projects_folder / "Security checks" / f"{repo.name} {stamp:%Y-%m-%d %H%M}"
         output.mkdir(parents=True, exist_ok=True)
         job = self.jobs.add("shannon", title=repo.name, target=target, repo=str(repo), workspace=workspace,
-                            output=str(output), stage="", counts={})
+                            output=str(output), stage="", counts={},
+                            engagement=asdict(engagement) if engagement else None)
         environment = {**os.environ, "ANTHROPIC_API_KEY": self.key() or ""}
         if self.platform == "win32":  # WSL passes on only the variables named here
             environment["WSLENV"] = ":".join(filter(None, (os.environ.get("WSLENV"), "ANTHROPIC_API_KEY/u")))

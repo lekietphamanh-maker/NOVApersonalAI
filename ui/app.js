@@ -372,7 +372,7 @@ async function act(name, args = {}) {
     return { ok: false };
   }
   if (result.need_consent) {
-    if (await consent(result.need_consent, result.detail || {})) return act(name, { ...args, consented: true });
+    if (await consent(result.need_consent, result.detail || {})) return act(name, { ...args, consented: result.need_consent });
     return { ok: false, cancelled: true };
   }
   if (result.ok === false && result.error) toast(result.error, "warn");
@@ -1777,6 +1777,7 @@ const yesNo = (title, text, yes = "Turn on") =>
   modal(title, text, [{ label: "Cancel", value: false, cancel: true }, { label: yes, value: true, primary: true }]);
 
 const CONSENT = {
+  roe: (detail) => ["Sign the rules of engagement", `This target isn't on this PC, so Nova needs your signed rules before it attacks it.\n\n${detail.text || ""}`, "I sign: start"],
   free_cloud: () => ["Use Ollama Cloud as Nova's brain", "While this is chosen and the PC is online, Nova sends your questions to a large open model on Ollama's servers, through Ollama on this PC and your free Ollama account.\n\n• Sent: your question, the recent conversation and what it needs: with the default setting that can be your name, what Nova remembers, your city (for the weather and news) and your notes or library when you ask about them. Web searches go to DuckDuckGo (only the search words).\n• Passwords, codes, bank details and mail: Nova asks you out loud first, every time; \"no\" keeps them on this PC.\n• Start with \"privately\" to keep any question here, or choose \"Anything personal stays on this PC\" in Settings. Offline, everything stays here.\n\nOllama limits free use per session and per week; then the AI on this PC answers. Change it any time."],
   claude: () => ["Use Claude as Nova's brain", "While Claude is chosen and the PC is online, Nova sends your questions to Claude (Anthropic's AI, on your Claude plan through Claude Code, or with your own API key) and speaks Claude's answer.\n\n• Sent: your question, the recent conversation and what it needs: with the default setting that can be your name, what Nova remembers, your city (for the weather and news) and your notes or library when you ask about them. Web searches go to DuckDuckGo (only the search words); Claude reads the results.\n• Passwords, codes, bank details and mail: Nova asks you out loud first, every time; \"no\" keeps them on this PC.\n• Start with \"privately\" to keep any question here, or choose \"Anything personal stays on this PC\" in Settings. Offline, everything stays here.\n\nOn your Claude plan it counts toward the plan's usage limit (no extra bill); with an API key Anthropic bills per question (about half a cent with Sonnet at medium effort). Change it any time."],
   connectors: () => ["Claude with your claude.ai Gmail and Drive", "When Claude answers on your Claude plan, it may also use the Gmail and Google Drive connectors you connected on claude.ai, when you ask about your mail or files.\n\n• Your mail and files are read by Claude (Anthropic) through your own claude.ai account, under its privacy terms.\n• Nova lets it read, search and save drafts only: sending mail and sharing, changing or deleting files are blocked.\n• Connect them first on claude.ai → Settings → Connectors, with the account Claude Code is signed in with.\n\nTurn it off any time."],

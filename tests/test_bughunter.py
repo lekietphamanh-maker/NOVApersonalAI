@@ -84,9 +84,32 @@ class BugHunterTests(unittest.TestCase):
         self.assertEqual((code, output), (0, "surface output"))
         self.assertEqual(calls[0][2:4], [str(bughunter.pack_dir(self.root) / "cbh" / "cli.py"), "surface"])
 
+    def test_an_active_command_off_this_pc_needs_signed_rules_of_engagement(self) -> None:
+        from engagement import Engagements
+        bughunter.install("web", self.root, self.home, self.fetch)
+        book = Engagements(self.root / "engagements.json")
+        calls = []
+
+        class Done:
+            returncode, stdout, stderr = 0, "ok", ""
+
+        def runner(args, **_options):
+            calls.append(args)
+            return Done()
+        with self.assertRaisesRegex(PermissionError, "isn't in a signed engagement"):
+            bughunter.run(self.root, "recon", ["https://app.lab.example"], cwd=self.root, runner=runner, engagements=book)
+        book.sign(["*.lab.example"], forbidden=("hunt",))
+        bughunter.run(self.root, "recon", ["https://app.lab.example"], cwd=self.root, runner=runner, engagements=book)
+        with self.assertRaisesRegex(PermissionError, "forbid an active BugHunter hunt"):
+            bughunter.run(self.root, "recon", ["https://app.lab.example", "--hunt"], cwd=self.root, runner=runner,
+                          engagements=book)
+        bughunter.run(self.root, "recon", ["http://localhost:3000", "--hunt"], cwd=self.root, runner=runner,
+                      engagements=book)
+        self.assertEqual(len(calls), 2)
+
 
 class GateTests(unittest.TestCase):
-    """The install action asks before the full arsenal; a deep hunt refuses an active run without authorization."""
+    """The install action asks before the full arsenal."""
 
     def setUp(self) -> None:
         import bughunter_actions
@@ -108,9 +131,6 @@ class GateTests(unittest.TestCase):
         answer = self.app._act_bughunter_install({"full": True})
         self.assertIn("authoriz", answer["text"].lower())
         self.assertFalse(answer["ok"])
-
-    def test_deep_hunt_refuses_active_without_authorization(self) -> None:
-        self.assertIn("Install BugHunter first", self.app._bughunter_deep_hunt("http://localhost", active=True))
 
 
 if __name__ == "__main__":

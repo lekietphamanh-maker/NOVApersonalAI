@@ -31,6 +31,38 @@ class FakeUi:
         self.sent.append(event)
 
 
+class ShannonStartTests(unittest.TestCase):
+    """A home-network target asks for signed rules of engagement, separately from Shannon's one-time consent."""
+
+    def setUp(self) -> None:
+        from engagement import Engagements
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.saved: dict = {}
+        shannon = types.SimpleNamespace(engagements=Engagements(Path(folder.name) / "engagements.json"),
+                                        _repo=lambda project: Path(folder.name), problem=lambda: "stop here in tests")
+        self.app = types.SimpleNamespace(settings={}, shannon=shannon, ui=FakeUi(),
+                                         _save_setting=lambda key, value: self.app.settings.__setitem__(key, value))
+
+    def start(self, **extra) -> dict | None:
+        return dashboard.AlfredApp._act_shannon_start(self.app, {"url": "http://192.168.1.20:5000", "project": "shop", **extra})
+
+    def test_consent_then_signed_rules_then_the_run(self) -> None:
+        self.assertEqual(self.start(), {"need_consent": "shannon"})
+        asked = self.start(consented="shannon")  # the one-time yes doesn't also sign the rules
+        self.assertEqual(asked["need_consent"], "roe")
+        self.assertIn("192.168.1.20 only", asked["detail"]["text"])
+        self.assertEqual(self.app.shannon.engagements.all(), [])
+        self.assertIsNone(self.start(consented="roe"))
+        self.assertEqual(self.app.shannon.engagements.all()[0].scope, ("192.168.1.20",))
+        self.assertIsNone(self.start())  # signed and in effect: no question
+
+    def test_this_pc_needs_no_rules(self) -> None:
+        self.app.settings["shannon_consented"] = True
+        self.assertIsNone(dashboard.AlfredApp._act_shannon_start(self.app, {"url": "localhost:3000", "project": "shop"}))
+        self.assertEqual(self.app.shannon.engagements.all(), [])
+
+
 class LibraryControlTests(unittest.TestCase):
     def setUp(self) -> None:
         vault = Path(tempfile.mkdtemp())

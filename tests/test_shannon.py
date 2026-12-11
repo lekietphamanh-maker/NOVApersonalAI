@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import shannon_runner as shannon
+from engagement import Engagements
 from lab_jobs import JobLog
 
 SARIF = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "shannon", "rules": [
@@ -90,7 +91,7 @@ class RunTests(unittest.TestCase):
                 self.finished.set()
         self.runner = shannon.Shannon(JobLog(self.home / "jobs.json"), library=lambda title, note: self.filed.append((title, note)),
                                       notify=notify, key=lambda: "sk-ant-test", home=self.home, platform="win32",
-                                      popen=popen)
+                                      popen=popen, engagements=Engagements(self.home / "engagements.json"))
 
     def test_a_check_runs_in_wsl_and_ends_as_cards_and_a_library_entry(self) -> None:
         job = self.runner.start("localhost:3000", "shop")
@@ -108,6 +109,15 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.filed[0][0], "Security check shop")
         self.assertIn("1 critical, 1 medium", self.filed[0][1])
         self.assertIsNone(self.runner.process)
+
+    def test_a_home_network_app_needs_signed_rules_of_engagement(self) -> None:
+        with self.assertRaisesRegex(ValueError, "isn't in a signed engagement"):
+            self.runner.start("http://192.168.1.20:5000", "shop")
+        self.assertIsNone(self.runner.process)
+        self.runner.engagements.sign(["192.168.1.20"])
+        job = self.runner.start("http://192.168.1.20:5000", "shop")
+        self.assertTrue(self.finished.wait(5))
+        self.assertEqual(list(job["engagement"]["scope"]), ["192.168.1.20"])
 
     def test_only_the_owners_folders_and_one_at_a_time(self) -> None:
         with self.assertRaises(ValueError):

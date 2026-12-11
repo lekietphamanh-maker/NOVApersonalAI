@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.request import Request, urlopen
 from atomic_file import atomic_write
+from data_folder import data_dir
+from engagement import Engagements
 
 REPO = "elementalsouls/Claude-BugHunter"
 BRANCH = "main"
@@ -152,9 +154,15 @@ def authorize(root: Path, yes: bool) -> None:
 
 
 def run(root: Path, command: str, extra: list[str], cwd: Path,
-        runner: Callable[..., Any] = subprocess.run, timeout: float = 1800) -> tuple[int, str]:
-    """Run one cbh subcommand (the engine CLI). READ_ONLY_COMMANDS and recon/map on the owner's own machine are the
-    only ones Nova runs without the authorization gate; the caller checks that gate before an active hunt."""
+        runner: Callable[..., Any] = subprocess.run, timeout: float = 1800,
+        engagements: Engagements | None = None) -> tuple[int, str]:
+    """Run one cbh subcommand (the engine CLI) on the target `extra[0]`. READ_ONLY_COMMANDS run as they are; anything
+    else aimed off this PC needs signed rules of engagement in effect for the target (PermissionError otherwise)."""
+    if command not in READ_ONLY_COMMANDS and extra:
+        book = engagements or Engagements(data_dir() / "engagements.json")
+        problem = book.problem(extra[0], "hunt" if "--hunt" in extra else "recon")
+        if problem:
+            raise PermissionError(problem)
     cli = pack_dir(root) / "cbh" / "cli.py"
     if not cli.is_file():
         raise RuntimeError("BugHunter isn't downloaded yet.")

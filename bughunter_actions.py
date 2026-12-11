@@ -1,9 +1,10 @@
 """Claude-BugHunter wired into Nova: the owner installs the safe web-app skill set (regular) or the full arsenal
-(Advance mode), Nova copies the chosen skills into Claude Code's skills folder, and Shannon's deep hunt runs the
-bundle's engine. A mixin for AlfredApp; the work is in bughunter.py.
+(Advance mode), and Nova copies the chosen skills into Claude Code's skills folder. A mixin for AlfredApp; the work
+is in bughunter.py.
 
 Rules kept: the full arsenal (enterprise chains, people-OSINT) needs a one-time authorization confirmation, and the
-bundle's own default-deny scope allowlist stays in force; an active hunt off this machine is refused without it.
+bundle's own default-deny scope allowlist stays in force. When Nova runs the bundle's engine itself, bughunter.run
+refuses anything aimed off this PC without signed rules of engagement (engagement.py).
 """
 from __future__ import annotations
 
@@ -80,18 +81,3 @@ class BugHunterActions:
             except (OSError, subprocess.SubprocessError):
                 pass
         return {"ok": True, **self._bughunter_state()}
-
-    def _bughunter_deep_hunt(self, target: str, active: bool) -> str:
-        """Shannon's deep hunt through the bundle's engine. recon + the arsenal map are deterministic and free; an
-        active hunt (--hunt) is refused without the authorization confirmation."""
-        root = self._bughunter_root()
-        if not bughunter.state(root, self._skills_home()).installed:
-            return "Install BugHunter first (Shannon → Deep hunt, or Advance mode)."
-        if active and not bughunter.state(root, self._skills_home()).authorized:
-            return "An active hunt needs the full arsenal and your authorization confirmation (Advance mode → BugHunter)."
-        extra = [target] + (["--hunt"] if active else [])
-        try:
-            code, output = bughunter.run(root, "recon", extra, cwd=root, timeout=1800)
-        except (RuntimeError, OSError) as exc:
-            return f"Deep hunt couldn't run: {exc}"
-        return output[-4000:] if code == 0 else f"Deep hunt stopped (code {code}):\n{output[-2000:]}"

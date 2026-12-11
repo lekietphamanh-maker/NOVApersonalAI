@@ -17,7 +17,9 @@ export const ACCEPT = 0.8;    // match score (1 = perfect) a stroke needs to be 
 const HINT = 0.62;            // a near miss down to here is "almost a <shape>", a hand drew it on purpose
 // How much of its box a closed shape fills picks which one it is: a triangle about half, a circle about 0.79 (pi/4),
 // a square all of it. Hand-drawn corners are round, so this tells a rough square from a circle where the outline can't.
+// The box is the tightest one over a sweep of angles: a square drawn 10 degrees off fills only ~0.7 of an upright box.
 const FILL_BANDS = [["triangle", 0, 0.64], ["circle", 0.64, 0.88], ["square", 0.88, Infinity]];
+const FILL_ANGLES = Array.from({ length: 18 }, (_, i) => ((i * 5 - 45) * Math.PI) / 180);
 export const SIGIL_NAMES = ["circle", "square", "triangle"];
 
 const pathLength = (points) => points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - points[i].x, point.y - points[i].y), 0);
@@ -151,7 +153,7 @@ export function diagnose(points) {
     return { name: null, score: 0, ok: false, hint };
   }
   const stroke = normalize(resample([...cleaned, cleaned[0]]));
-  const fill = fillRatio(stroke);
+  const fill = Math.max(...FILL_ANGLES.map((angle) => fillRatio(rotate(stroke, angle))));
   const [name] = FILL_BANDS.find(([, low, high]) => fill >= low && fill < high);
   let score = -Infinity;
   for (const tilt of TILTS) {

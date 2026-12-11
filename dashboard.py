@@ -138,6 +138,7 @@ import building
 import trading
 import network
 import skills_board
+import engagement
 import shannon_runner
 from lab_jobs import JobLog
 from timers import Timers
@@ -383,8 +384,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             node=lambda: reverse_engineering.node_version(choice=str(self.settings.get("node_path") or "")),
             jobs=self.lab_jobs, notify=self._lab_event)
         self.shannon = shannon_runner.Shannon(self.lab_jobs, library=self._filer(shannon_runner.LIBRARY_TOPIC),
-                                              notify=self._lab_event, key=claude_expert.key,
-                                              outputs=self.skills.outputs)
+                                              notify=self._lab_event, key=claude_expert.key)
         self.agent.reverse = self.reverse.start if self.settings.get("reverse_on") else None
         self.agent.discover = self._discover_tool
         self.agent.world = self._world_tool
@@ -4000,6 +4000,10 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             if not args.get("consented"):
                 return {"need_consent": "shannon"}
             self._save_setting("shannon_consented", True)
+        if self.shannon.engagements.problem(url, "exploit"):
+            if args.get("consented") != "roe":  # the answer to *this* question, not to the one-time consent above
+                return {"need_consent": "roe", "detail": {"text": engagement.rules_text(url)}}
+            self.shannon.engagements.sign([engagement.host_of(url)])
 
         def begin() -> None:
             problem = self.shannon.problem()
