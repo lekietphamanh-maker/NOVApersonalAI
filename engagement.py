@@ -32,7 +32,11 @@ def host_of(target: str) -> str:
 
 
 def on_this_pc(host: str) -> bool:
-    return host in THIS_PC or host.startswith("127.")
+    """Only a loopback address or one of THIS_PC's names: "127.example.com" is a domain anywhere on the internet."""
+    try:
+        return host in THIS_PC or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _in_scope(host: str, entry: str) -> bool:

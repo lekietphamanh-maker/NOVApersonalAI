@@ -24,6 +24,11 @@ class EngagementTests(unittest.TestCase):
     def test_anything_else_needs_a_signed_engagement(self) -> None:
         self.assertIn("isn't in a signed engagement", self.book.problem("http://192.168.1.20:8000", "exploit", NOON))
 
+    def test_a_domain_that_only_looks_local_still_needs_one(self) -> None:
+        for target in ("http://127.example.com", "https://localhost.example.com", "http://127.0.0.1.nip.io:8080"):
+            with self.subTest(target=target):
+                self.assertIn("isn't in a signed engagement", self.book.problem(target, "exploit", NOON))
+
     def test_a_signed_engagement_covers_its_scope_for_its_window_only(self) -> None:
         self.book.sign(["192.168.1.20"], hours=8, now=NOON)
         self.assertEqual(self.book.problem("http://192.168.1.20:8000/login", "exploit", NOON + timedelta(hours=7)), "")
