@@ -102,6 +102,13 @@ class TrialRunTests(unittest.TestCase):
         self.assertIn("1/2 expected corrections exact", proposal_text(vault))
         self.assertIn(f"git branch -D {branch}", proposal_text(vault))
 
+    def test_a_worktree_checked_out_with_crlf_still_matches_an_lf_lock(self) -> None:
+        repo, vault, fixture, expected = make_setup()
+        git(repo, "config", "core.autocrlf", "true")  # what Windows git can do to the trial's worktree
+        line = run(repo, vault, fixture, expected, writer(CORRECT))
+        self.assertTrue(line.startswith("Trial: ready for review"), line)
+        self.assertIn("test lock: tests match the lock", proposal_text(vault))
+
     def test_a_second_trial_in_the_same_minute_gets_its_own_branch(self) -> None:
         repo, vault, fixture, expected = make_setup()
         run(repo, vault, fixture, expected, writer(CORRECT.replace("`recieve`", "`receive`")))

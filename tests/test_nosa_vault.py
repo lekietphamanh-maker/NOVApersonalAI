@@ -131,6 +131,17 @@ class TestLockTests(unittest.TestCase):
             self.assertEqual(nosa_vault.main(["lock", str(repo), str(vault)]), 0)
             self.assertEqual(nosa_vault.main(["check", str(repo), str(vault)]), 0)
 
+    def test_crlf_and_lf_copies_of_a_test_match_the_lock_but_a_changed_byte_does_not(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            repo, vault = Path(scratch) / "repo", Path(scratch) / "vault"
+            (repo / "tests").mkdir(parents=True)
+            (repo / "tests" / "test_a.py").write_bytes(b"x = 1\nassert x\n")
+            nosa_vault.lock_tests(repo, vault)
+            (repo / "tests" / "test_a.py").write_bytes(b"x = 1\r\nassert x\r\n")
+            self.assertEqual(nosa_vault.lock_changes(repo, vault), [])
+            (repo / "tests" / "test_a.py").write_bytes(b"x = 0\r\nassert x\r\n")
+            self.assertEqual(nosa_vault.lock_changes(repo, vault), ["changed: tests/test_a.py"])
+
     def test_this_repo_has_a_fingerprint_for_its_own_tests(self) -> None:
         fingerprint = nosa_vault.locked_fingerprint(Path(__file__).resolve().parents[1])
         self.assertIn("tests/test_nosa_vault.py", fingerprint)

@@ -190,13 +190,19 @@ def check_backup(backup: Path) -> DrillResult:
     return DrillResult(not problems, backup, count, problems)
 
 
+def line_ending_neutral_sha256(path: Path) -> str:
+    """CRLF read as LF: git on Windows can check the same commit out with either (a worktree vs the checkout it came
+    from), and that must not count as a changed test. Any other byte still does."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def locked_fingerprint(repo: Path) -> dict[str, str]:
     """SHA-256 of every file under the locked folders (the tests and golden conversations self-coding is judged by)."""
     found: dict[str, str] = {}
     for folder in LOCKED_FOLDERS:
         for path in sorted((repo / folder).rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
-                found[path.relative_to(repo).as_posix()] = sha256_file(path)
+                found[path.relative_to(repo).as_posix()] = line_ending_neutral_sha256(path)
     return found
 
 

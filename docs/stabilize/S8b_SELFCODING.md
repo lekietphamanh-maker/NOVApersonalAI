@@ -29,7 +29,8 @@ promoted or pushed: you decide. Auto mode (a 1-day canary on your PC, then kept 
 - **Drop one (passed or rejected):** `git branch -D nova-fix/<date>-<id>` on the laptop. Rejected proposals print
   this line for their branch.
 - **After you pull new code on the laptop:** lock the tests again (`python nosa_vault.py lock . D:\NOVAvault`), or the
-  test-lock judge refuses every change.
+  test-lock judge refuses every change. The lock reads CRLF and LF line endings as the same, so git's Windows line-ending
+  conversion doesn't count as a changed test.
 
 ## The trial (before the nightly schedule)
 
