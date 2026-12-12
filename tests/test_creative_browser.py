@@ -192,6 +192,7 @@ class CreativePageTests(unittest.TestCase):
                 browser.close()
 
     def test_holograms_throw_turn_to_particles_reshape_recolour_and_loop(self) -> None:
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
         from playwright.sync_api import sync_playwright
 
         server = creative_mode.CreativeServer()
@@ -326,10 +327,13 @@ class CreativePageTests(unittest.TestCase):
                 page.wait_for_timeout(300)  # hold still at the end so the release is not a throw
                 page.mouse.up()
                 page.wait_for_function("window.creative.holoTools.state.looping === 1")
-                seen = {tuple(round(value, 2) for value in page.evaluate(
-                    "(() => { const p = window.creative.focus.position; return [p.x, p.y]; })()")) for _ in range(5)
-                        if page.wait_for_timeout(150) is None}
-                self.assertGreater(len(seen), 1, "it moves along the recorded path")
+                # The loop moves it on drawn frames, which a busy CI runner can stall for a while: wait for the move.
+                start = page.evaluate("(() => { const p = window.creative.focus.position; return [p.x, p.y]; })()")
+                try:
+                    page.wait_for_function("""([x, y]) => { const p = window.creative.focus.position;
+                        return Math.abs(p.x - x) > 0.01 || Math.abs(p.y - y) > 0.01; }""", arg=start, timeout=5000)
+                except PlaywrightTimeout:
+                    self.fail("it moves along the recorded path")
                 server.send({"action": "stop_loop"})
                 page.wait_for_function("window.creative.holoTools.state.looping === 0")
                 self.assertEqual(errors, [])
