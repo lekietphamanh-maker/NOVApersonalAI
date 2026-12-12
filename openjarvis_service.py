@@ -13,6 +13,7 @@ Nova talks to it through the Custom brain (OpenAI format). Verified: on those se
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import ipaddress
 import json
@@ -21,11 +22,12 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 import secret_store
 from data_folder import data_dir
@@ -44,8 +46,13 @@ enabled = false
 [engine]
 default = "ollama"
 """
-# Settings the service must not inherit from the PC: they could turn the checks above back on or point it elsewhere.
-INHERITED_PREFIXES = ("OPENJARVIS_", "NIM_")
+# Settings the service must not inherit from the PC: they could turn the checks above back on, point it elsewhere, or
+# load Nova's own Python (3.14) into its 3.13.
+INHERITED_PREFIXES = ("OPENJARVIS_", "NIM_", "OLLAMA_", "PYTHON", "VIRTUAL_ENV", "PIP_")
+LOCAL_OLLAMA = "http://127.0.0.1:11434"
+# Libraries it pulls in that report usage by themselves (Hugging Face, chromadb) and the general opt-out.
+QUIET_LIBRARIES = {"HF_HUB_DISABLE_TELEMETRY": "1", "ANONYMIZED_TELEMETRY": "False", "DO_NOT_TRACK": "1"}
+PIP_QUIET = ("--isolated", "--disable-pip-version-check")
 INSTALL_TIMEOUT = 1800
 READY_TIMEOUT = 2.0
 
@@ -131,7 +138,10 @@ def strip_web_page(paths: Paths) -> int:
 
 def _run(arguments: list[str], progress: Progress, what: str, run: Callable[..., Any]) -> None:
     progress(what)
-    result = run(arguments, capture_output=True, text=True, timeout=INSTALL_TIMEOUT, check=False)
+    try:
+        result = run(arguments, capture_output=True, text=True, timeout=INSTALL_TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{what} took longer than {INSTALL_TIMEOUT // 60} minutes") from None
     if result.returncode != 0:
         lines = (result.stderr or result.stdout or "").strip().splitlines()
         raise RuntimeError(lines[-1][:200] if lines else f"{what} stopped with code {result.returncode}")
@@ -146,34 +156,44 @@ def install(progress: Progress, paths: Paths | None = None, run: Callable[..., A
     paths.root.mkdir(parents=True, exist_ok=True)
     _run([*base_python, "-m", "venv", str(paths.venv)], progress, "Making its own Python 3.13", run)
     python = str(paths.python(platform))
-    _run([python, "-m", "pip", "download", "--no-deps", "--only-binary=:all:", f"openjarvis=={PIN_VERSION}",
+    _run([python, "-m", "pip", *PIP_QUIET, "download", "--no-deps", "--only-binary=:all:", f"openjarvis=={PIN_VERSION}",
           "-d", str(paths.downloads)], progress, f"Downloading OpenJarvis {PIN_VERSION}", run)
     wheel = paths.downloads / PIN_WHEEL
     if not wheel.is_file() or file_sha256(wheel) != PIN_WHEEL_SHA256:
         raise RuntimeError(f"the OpenJarvis {PIN_VERSION} download doesn't match the checked one, so it wasn't installed")
-    _run([python, "-m", "pip", "install", f"{wheel}[server]"], progress, "Installing OpenJarvis", run)
+    _run([python, "-m", "pip", *PIP_QUIET, "install", f"{wheel}[server]"], progress, "Installing OpenJarvis", run)
     strip_web_page(paths)
     paths.marker.write_text(json.dumps({"version": PIN_VERSION, "wheel_sha256": PIN_WHEEL_SHA256}), encoding="utf-8")
     progress(f"OpenJarvis {PIN_VERSION} is installed")
 
 
 def remove(paths: Paths | None = None) -> None:
+    """Stop the service first: on Windows its files can't be deleted while it runs. The key goes only once they are."""
     paths = paths or default_paths()
-    shutil.rmtree(paths.root, ignore_errors=True)
+    if paths.root.exists():
+        shutil.rmtree(paths.root)
     secret_store.forget(KEY_NAME)
 
 
 # ---------- running it ----------
 
 def bind_allowed(host: str) -> bool:
-    """This PC or the owner's Tailscale network only; never the home network or the internet."""
-    if host == "localhost":
-        return True
+    """This PC or the owner's Tailscale network only; never the home network or the internet. Names aren't taken
+    ("localhost" included, which the hosts file can redirect)."""
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         return False
     return address.is_loopback or any(address in network for network in TAILSCALE_NETWORKS)
+
+
+def tailscale_addresses(run: Callable[..., Any] = subprocess.run) -> set[str]:
+    """This PC's own Tailscale addresses: 100.64.0.0/10 is also what ISPs and phone tethering hand out."""
+    try:
+        result = run(["tailscale", "ip"], capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return {line.strip() for line in (result.stdout or "").splitlines() if line.strip()} if result.returncode == 0 else set()
 
 
 def api_key(load: Callable[[str], str | None] = secret_store.load,
@@ -198,6 +218,8 @@ def service_env(base: Mapping[str, str], paths: Paths, key: str) -> dict[str, st
         "OPENJARVIS_NO_UPDATE_CHECK": "1",
         "OPENJARVIS_API_KEY": key,
         "NIM_HOST": CLOSED_LOCAL_URL,
+        "OLLAMA_HOST": LOCAL_OLLAMA,
+        **QUIET_LIBRARIES,
     })
     return env
 
@@ -213,14 +235,28 @@ def base_url(host: str, port: int) -> str:
 
 class Service:
     def __init__(self, paths: Paths | None = None, popen: Callable[..., Any] = subprocess.Popen,
-                 environ: Mapping[str, str] | None = None, key: Callable[[], str] = api_key) -> None:
+                 environ: Mapping[str, str] | None = None, key: Callable[[], str] = api_key,
+                 on_exit: Callable[[Callable[[], None]], Any] = atexit.register,
+                 tailscale: Callable[[], set[str]] = tailscale_addresses) -> None:
         self.paths = paths or default_paths()
         self._popen = popen
         self._environ = environ
         self._key = key
         self._process: Any = None
+        self._lock = threading.Lock()
+        self._cached_key = ""
+        self._on_exit = on_exit
+        self._tailscale = tailscale
+        self._stops_with_nova = False
         self.host = "127.0.0.1"
         self.port = DEFAULT_PORT
+
+    def key(self) -> str:
+        """One key per service, read once: two threads asking at once can't make two."""
+        with self._lock:
+            if not self._cached_key:
+                self._cached_key = self._key()
+            return self._cached_key
 
     def running(self) -> bool:
         return self._process is not None and self._process.poll() is None
@@ -228,38 +264,56 @@ class Service:
     def start(self, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> None:
         if not bind_allowed(host):
             raise ValueError(f"OpenJarvis listens on this PC or Tailscale only, not {host}")
+        if not ipaddress.ip_address(host).is_loopback and host not in self._tailscale():
+            raise ValueError(f"{host} isn't one of this PC's Tailscale addresses")
         if not 1024 <= port <= 65535:
             raise ValueError(f"port {port} isn't usable")
         if not is_installed(self.paths):
             raise RuntimeError(f"OpenJarvis {PIN_VERSION} isn't installed")
         if self.running():
+            if (host, port) != (self.host, self.port):
+                raise RuntimeError(f"OpenJarvis is already running on {self.host}:{self.port}; stop it first")
             return
+        strip_web_page(self.paths)   # again, in case a repair or pip put it back
         write_config(self.paths)
         environ = dict(self._environ) if self._environ is not None else dict(os.environ)
         self.host, self.port = host, port
         quiet = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}
         with self.paths.log.open("ab") as log:
             self._process = self._popen(serve_command(self.paths, host, port),
-                                        env=service_env(environ, self.paths, self._key()), cwd=str(self.paths.home),
+                                        env=service_env(environ, self.paths, self.key()), cwd=str(self.paths.home),
                                         stdout=log, stderr=subprocess.STDOUT, **quiet)
+        if not self._stops_with_nova:
+            self._on_exit(self.stop)
+            self._stops_with_nova = True
 
-    def stop(self) -> None:
+    def stop(self, run: Callable[..., Any] = subprocess.run, platform: str = sys.platform) -> None:
         if self.running():
-            self._process.terminate()
+            if platform == "win32":
+                # jarvis.exe and the venv's python.exe are launchers that start the real server as a child, and
+                # terminate() would stop only the launcher, leaving the server on the port with the key.
+                run(["taskkill", "/T", "/F", "/PID", str(self._process.pid)], capture_output=True, check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            else:
+                self._process.terminate()
             try:
                 self._process.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self._process.kill()
+                self._process.wait(timeout=10)
         self._process = None
 
-    def ready(self, opener: Callable[..., Any] = urlopen) -> bool:
-        request = Request(base_url(self.host, self.port) + "/models", headers={"Authorization": f"Bearer {self._key()}"})
+    def ready(self, opener: Callable[..., Any] | None = None) -> bool:
+        """Only once our own process is up (else whatever holds the port would get the key), and never via a proxy."""
+        if not self.running():
+            return False
+        request = Request(base_url(self.host, self.port) + "/models", headers={"Authorization": f"Bearer {self.key()}"})
         try:
-            with opener(request, timeout=READY_TIMEOUT) as response:
+            with (opener or build_opener(ProxyHandler({})).open)(request, timeout=READY_TIMEOUT) as response:
                 return response.status == 200
         except (URLError, OSError, ValueError):
             return False
 
     def brain(self) -> dict[str, str]:
         """What the Custom brain needs to talk to it."""
-        return {"provider": "custom", "base_url": base_url(self.host, self.port), "api_key": self._key()}
+        return {"provider": "custom", "base_url": base_url(self.host, self.port), "api_key": self.key()}

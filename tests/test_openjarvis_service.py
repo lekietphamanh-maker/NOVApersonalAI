@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -21,6 +22,8 @@ def _installed(root: Path, platform: str = sys.platform) -> oj.Paths:
 
 
 class FakeProcess:
+    pid = 4242
+
     def __init__(self, arguments, **options):
         self.arguments, self.options, self.code = arguments, options, None
 
@@ -34,17 +37,34 @@ class FakeProcess:
         return self.code
 
 
+def service_for_test(*arguments, **options):
+    """A Service that never registers a stop at exit (its fake pid would be killed for real on Windows)."""
+    options.setdefault("tailscale", lambda: {"100.101.102.103"})
+    return oj.Service(*arguments, on_exit=lambda stop: None, **options)
+
+
 class Binding(unittest.TestCase):
     def test_only_this_pc_and_tailscale_may_reach_it(self):
-        for host in ("127.0.0.1", "localhost", "::1", "100.101.102.103", "fd7a:115c:a1e0::1"):
+        for host in ("127.0.0.1", "::1", "100.101.102.103", "fd7a:115c:a1e0::1"):
             self.assertTrue(oj.bind_allowed(host), host)
-        for host in ("0.0.0.0", "192.168.1.20", "10.0.0.5", "8.8.8.8", "::", "my-pc.local", ""):
+        for host in ("0.0.0.0", "192.168.1.20", "10.0.0.5", "8.8.8.8", "::", "my-pc.local", "localhost", ""):
             self.assertFalse(oj.bind_allowed(host), host)
+
+    def test_a_carrier_address_that_isnt_this_pcs_tailscale_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = service_for_test(_installed(Path(folder)), popen=FakeProcess, environ={}, key=lambda: "k",
+                                       tailscale=lambda: {"100.101.102.103"})
+            with self.assertRaisesRegex(ValueError, "Tailscale"):
+                service.start("100.64.0.1")
+            self.assertFalse(service.running())
+        self.assertEqual(oj.tailscale_addresses(lambda *a, **k: SimpleNamespace(returncode=0, stdout="100.1.2.3\nfd7a:115c:a1e0::5\n")),
+                         {"100.1.2.3", "fd7a:115c:a1e0::5"})
+        self.assertEqual(oj.tailscale_addresses(lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())), set())
 
     def test_a_refused_address_never_starts_it(self):
         with tempfile.TemporaryDirectory() as folder:
             started = []
-            service = oj.Service(_installed(Path(folder)), popen=lambda *a, **k: started.append(a), environ={}, key=lambda: "k")
+            service = service_for_test(_installed(Path(folder)), popen=lambda *a, **k: started.append(a), environ={}, key=lambda: "k")
             with self.assertRaises(ValueError):
                 service.start("0.0.0.0")
             self.assertEqual(started, [])
@@ -65,7 +85,14 @@ class LockedDown(unittest.TestCase):
     def test_the_environment_drops_inherited_settings_and_forces_the_safe_ones(self):
         paths = oj.Paths(Path("root"))
         env = oj.service_env({"PATH": "p", "OPENJARVIS_CONFIG": "elsewhere.toml", "NIM_API_KEY": "nv", "nim_host": "x",
-                              "OPENJARVIS_NO_UPDATE_CHECK": "0"}, paths, "secret")
+                              "OPENJARVIS_NO_UPDATE_CHECK": "0", "OLLAMA_HOST": "http://203.0.113.9:11434",
+                              "PYTHONPATH": "C:/nova", "PYTHONHOME": "C:/py314", "VIRTUAL_ENV": "C:/nova/.venv",
+                              "PIP_INDEX_URL": "https://mirror.example"}, paths, "secret")
+        for gone in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "PIP_INDEX_URL"):
+            self.assertNotIn(gone, env)
+        self.assertEqual(env["OLLAMA_HOST"], oj.LOCAL_OLLAMA)
+        self.assertEqual(env["HF_HUB_DISABLE_TELEMETRY"], "1")
+        self.assertEqual(env["DO_NOT_TRACK"], "1")
         self.assertEqual(env["PATH"], "p")
         self.assertNotIn("NIM_API_KEY", env)
         self.assertNotIn("nim_host", env)
@@ -78,7 +105,7 @@ class LockedDown(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             paths = _installed(Path(folder))
             launched = []
-            service = oj.Service(paths, popen=lambda a, **k: launched.append(FakeProcess(a, **k)) or launched[-1],
+            service = service_for_test(paths, popen=lambda a, **k: launched.append(FakeProcess(a, **k)) or launched[-1],
                                  environ={"OPENJARVIS_CONFIG": "evil.toml"}, key=lambda: "k123")
             service.start()
             process = launched[0]
@@ -90,17 +117,43 @@ class LockedDown(unittest.TestCase):
             self.assertTrue(service.running())
             service.start()
             self.assertEqual(len(launched), 1, "a running service isn't started twice")
+            with self.assertRaisesRegex(RuntimeError, "already running"):
+                service.start("100.101.102.103")
             self.assertEqual(service.brain(), {"provider": "custom", "base_url": f"http://127.0.0.1:{oj.DEFAULT_PORT}/v1",
                                                "api_key": "k123"})
             service.stop()
             self.assertFalse(service.running())
+
+    def test_a_web_page_that_came_back_is_deleted_before_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = _installed(Path(folder))
+            static = paths.venv / "Lib/site-packages/openjarvis/server/static"
+            static.mkdir(parents=True)
+            service_for_test(paths, popen=FakeProcess, environ={}, key=lambda: "k").start()
+            self.assertFalse(static.exists())
+
+    def test_stop_on_windows_ends_the_whole_process_tree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = service_for_test(_installed(Path(folder)), popen=FakeProcess, environ={}, key=lambda: "k")
+            service.start()
+            process, killed = service._process, []
+            service.stop(run=lambda arguments, **options: killed.append(arguments) or setattr(process, "code", 1),
+                         platform="win32")
+            self.assertEqual(killed, [["taskkill", "/T", "/F", "/PID", "4242"]])
+            self.assertFalse(service.running())
+
+    def test_the_key_is_read_once_per_service(self):
+        reads = []
+        service = service_for_test(oj.Paths(Path("r")), key=lambda: reads.append(1) or f"key{len(reads)}")
+        self.assertEqual({service.key(), service.brain()["api_key"], service.key()}, {"key1"})
+        self.assertEqual(len(reads), 1)
 
     def test_it_wont_start_another_version(self):
         with tempfile.TemporaryDirectory() as folder:
             paths = _installed(Path(folder))
             paths.marker.write_text(json.dumps({"version": "1.0.5"}))
             with self.assertRaises(RuntimeError):
-                oj.Service(paths, popen=FakeProcess, environ={}, key=lambda: "k").start()
+                service_for_test(paths, popen=FakeProcess, environ={}, key=lambda: "k").start()
 
     def test_the_key_is_made_once_and_kept(self):
         store = {}
@@ -116,7 +169,10 @@ class LockedDown(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *a): return False
 
-        service = oj.Service(oj.Paths(Path("r")), key=lambda: "k9")
+        service = service_for_test(oj.Paths(Path("r")), key=lambda: "k9")
+        self.assertFalse(service.ready(lambda request, timeout: seen.append(request) or Reply()))
+        self.assertEqual(seen, [], "nothing is asked (with the key) before our own process runs")
+        service._process = FakeProcess([])
         self.assertTrue(service.ready(lambda request, timeout: seen.append(request) or Reply()))
         self.assertEqual(seen[0].full_url, f"http://127.0.0.1:{oj.DEFAULT_PORT}/v1/models")
         self.assertEqual(seen[0].get_header("Authorization"), "Bearer k9")
@@ -148,14 +204,11 @@ class Install(unittest.TestCase):
     def test_install_pins_the_version_and_deletes_the_web_page(self):
         with tempfile.TemporaryDirectory() as folder:
             paths, calls = oj.Paths(Path(folder)), []
-            original = oj.PIN_WHEEL_SHA256
-            oj.PIN_WHEEL_SHA256 = hashlib.sha256(b"wheel").hexdigest()
-            try:
+            with mock.patch.object(oj, "PIN_WHEEL_SHA256", hashlib.sha256(b"wheel").hexdigest()):
                 oj.install(lambda _: None, paths, self._run_that_downloads(paths, b"wheel", calls), ["python3.13"])
-            finally:
-                oj.PIN_WHEEL_SHA256 = original
             self.assertEqual(calls[0][:3], ["python3.13", "-m", "venv"])
             self.assertIn(f"openjarvis=={oj.PIN_VERSION}", calls[1])
+            self.assertIn("--isolated", calls[1], "the owner's pip settings can't swap the index")
             self.assertEqual(list(paths.venv.glob("**/server/static")), [])
             self.assertEqual(oj.installed_version(paths), oj.PIN_VERSION)
 
