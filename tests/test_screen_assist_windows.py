@@ -26,6 +26,9 @@ def cursor_position() -> tuple[int, int]:
     return point.x, point.y
 
 
+FIXTURE_WINDOW_SECONDS = 60
+
+
 def wait_for_file(path: Path) -> None:
     for _attempt in range(50):
         if path.exists():
@@ -42,7 +45,9 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
                                     str(Path(__file__).with_name("fixture_form.ps1")), "-OutFile", str(saved)],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(fixture.kill)
-        for _attempt in range(100):
+        # A cold PowerShell loading WinForms on a busy CI runner has taken over 20 s.
+        deadline = time.monotonic() + FIXTURE_WINDOW_SECONDS
+        while time.monotonic() < deadline:
             hwnd = ctypes.windll.user32.FindWindowW(None, "Nova Test Fixture")
             if hwnd:
                 time.sleep(0.5)
@@ -51,7 +56,7 @@ class ScreenAssistOnWindowsTests(unittest.TestCase):
                 break
             time.sleep(0.2)
         ended = fixture.poll()
-        printed = fixture.communicate(timeout=5)[0] if ended is not None else "(still running, no window after 20 s)"
+        printed = fixture.communicate(timeout=5)[0] if ended is not None else f"(still running, no window after {FIXTURE_WINDOW_SECONDS} s)"
         self.fail(f"fixture window never appeared; PowerShell exit code {ended}: {printed}")
 
     def test_observe_point_type_and_click(self) -> None:
