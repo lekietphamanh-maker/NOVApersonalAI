@@ -107,18 +107,33 @@ class RunTests(unittest.TestCase):
         self.assertIn("ready for review", (self.vault / "selfcoding" / "changelog.md").read_text(encoding="utf-8"))
         self.assertEqual(self.run_once(writer_that({}), PASS), "Self-coding (proposal mode): nothing to do.")
 
-    def test_touching_the_tests_is_rejected_and_the_branch_deleted(self) -> None:
+    def test_touching_the_tests_is_rejected_and_the_branch_is_kept_for_the_owner(self) -> None:
         judges = [("off-limits", nosa_judges.off_limits_judge(self.repo)), *PASS]
         line = self.run_once(writer_that({"tests/test_music.py": "assert 1\n", "music.py": "VOLUME = 10\n"}), judges)
         self.assertIn("rejected", line)
-        self.assertEqual(git(self.repo, "branch", "--list", "nova-fix/*").strip(), "")
+        branch = git(self.repo, "branch", "--list", "nova-fix/*").strip()
+        self.assertTrue(branch.startswith("nova-fix/"), "Nova never deletes a branch")
+        self.assertIn("rejected", git(self.repo, "log", "-1", "--format=%s", branch))
+        self.assertEqual(git(self.repo, "show", f"{branch}:tests/test_music.py"), "assert 1\n")
+        self.assertEqual((self.repo / "tests" / "test_music.py").read_text(encoding="utf-8"), "assert True\n")
         text = self.proposal()
+        self.assertIn(f"delete it with: git branch -D {branch}", text)
         self.assertIn("FAIL off-limits: off-limits file: tests/test_music.py", text)
         self.assertIn("not run fake: an earlier judge failed", text)
 
-    def test_no_change_is_rejected(self) -> None:
+    def test_no_change_is_rejected_and_makes_no_branch(self) -> None:
         self.assertIn("rejected", self.run_once(writer_that({}), PASS))
         self.assertIn("FAIL change: Claude Code changed nothing", self.proposal())
+        self.assertEqual(git(self.repo, "branch", "--list", "nova-fix/*").strip(), "")
+
+    def test_judges_see_the_change_before_anything_is_committed(self) -> None:
+        seen = []
+
+        def judge(folder: Path, changed: list[str]) -> tuple[bool, str]:
+            seen.append((git(folder, "log", "--format=%s").splitlines(), changed))
+            return True, "fine"
+        self.run_once(writer_that({"music.py": "VOLUME = 10\n"}), [("look", judge)])
+        self.assertEqual(seen, [(["start"], ["music.py"])])
 
     def test_a_git_hook_the_writer_planted_never_runs(self) -> None:
         marker = self.root.parent / f"hook-ran-{self.root.name}"

@@ -6,12 +6,13 @@ Where the work comes from, in this order:
 - errors in Nova's log (nova.log inside the newest backup). Error text can carry words from web pages or mail, so
   these are tainted: each waits until its id is in <vault>/selfcoding/approved.txt.
 
-Each task: a new branch nova-fix/<date>-<id> in a throwaway git worktree, never the running Nova. Claude Code (your
-plan) reads and edits files there and can't run anything or use the web. Nova then commits the change with git hooks
-off and puts it before the judges (nosa_judges.py, which self-coding can't edit). The proposal, with the judges'
-verdicts and the diff, lands in <vault>/selfcoding/proposals/, one line in <vault>/selfcoding/changelog.md. A branch
-that passed is kept for you to review; one that failed is deleted. Nothing is merged or promoted in proposal mode,
-and nothing is pushed. Runs stay inside nosa_budget's daily limits.
+Each task: a throwaway git worktree (detached), never the running Nova. Claude Code (your plan) reads and edits files
+there and can't run anything or use the web. The judges (nosa_judges.py, which self-coding can't edit) look at the
+uncommitted change; only then does Nova commit it, with git hooks off, on a new branch nova-fix/<date>-<id>, whatever
+the verdict, so you can look at a rejected change too. Branches are never deleted by Nova: you delete the ones you
+don't want. The proposal, with the judges' verdicts and the diff, lands in <vault>/selfcoding/proposals/, one line in
+<vault>/selfcoding/changelog.md. Nothing is merged or promoted in proposal mode, and nothing is pushed. Runs stay
+inside nosa_budget's daily limits.
 
     python nosa_selfcode.py <nova checkout> <vault> [--model qwen3:8b]
 """
@@ -151,34 +152,48 @@ def git(folder: Path, *args: str) -> str:
     return done.stdout
 
 
-def open_worktree(repo: Path, branch: str, root: Path) -> Path:
-    folder = root / branch.replace("/", "-")
-    git(repo, "worktree", "add", "-b", branch, str(folder), "HEAD")
+def unused_branch(repo: Path, wanted: str) -> str:
+    """wanted, or wanted-2, -3...: kept branches pile up (Nova never deletes one), and a task can come back the same day."""
+    taken = set(git(repo, "branch", "--list", f"{wanted}*", "--format=%(refname:short)").split())
+    return next(name for name in (wanted, *(f"{wanted}-{n}" for n in range(2, 1000))) if name not in taken)
+
+
+def open_worktree(repo: Path, name: str, root: Path) -> Path:
+    """A detached worktree: no branch exists until there is a judged change to keep."""
+    folder = root / name.replace("/", "-")
+    git(repo, "worktree", "add", "--detach", str(folder), "HEAD")
     return folder
 
 
-def close_worktree(repo: Path, folder: Path, branch: str, keep_branch: bool) -> None:
+def close_worktree(repo: Path, folder: Path) -> None:
+    """Removes the throwaway folder only; branches stay until the owner deletes them."""
     try:
         git(repo, "worktree", "remove", "--force", str(folder))
     except RuntimeError:
         shutil.rmtree(folder, ignore_errors=True)
         git(repo, "worktree", "prune")
-    if not keep_branch:
-        try:
-            git(repo, "branch", "-D", branch)
-        except RuntimeError:
-            pass
 
 
-def commit_all(folder: Path, message: str) -> list[str]:
-    """Commits whatever changed, with git hooks off (Claude Code could have written one), and lists the files."""
+def stage_all(folder: Path) -> list[str]:
+    """Stages whatever changed (nothing runs: staging calls no hooks) and lists the files."""
     git(folder, "add", "-A")
-    changed = [line for line in git(folder, "diff", "--cached", "--name-only").splitlines() if line]
-    if changed:
-        with tempfile.TemporaryDirectory(prefix="nosa-no-hooks-") as no_hooks:
-            git(folder, "-c", f"core.hooksPath={no_hooks}", "-c", "user.name=NOSA self-coding",
-                "-c", "user.email=nosa@localhost", "commit", "-q", "--no-verify", "-m", message)
-    return changed
+    return [line for line in git(folder, "diff", "--cached", "--name-only").splitlines() if line]
+
+
+def commit_staged(folder: Path, message: str, branch: str | None = None) -> None:
+    """Commits with git hooks off (Claude Code could have written one) and, when given, names the commit's branch."""
+    with tempfile.TemporaryDirectory(prefix="nosa-no-hooks-") as no_hooks:
+        git(folder, "-c", f"core.hooksPath={no_hooks}", "-c", "user.name=NOSA self-coding",
+            "-c", "user.email=nosa@localhost", "commit", "-q", "--no-verify", "-m", message)
+    if branch:
+        git(folder, "branch", branch)
+
+
+def shortened(diff: str) -> str:
+    lines = diff.splitlines()
+    if len(lines) <= DIFF_LINES_SHOWN:
+        return diff
+    return "\n".join(lines[:DIFF_LINES_SHOWN] + [f"... {len(lines) - DIFF_LINES_SHOWN} more lines"])
 
 
 # ---------- one task ----------
@@ -196,11 +211,18 @@ class Proposal:
     def passed(self) -> bool:
         return bool(self.changed) and all(ok for _name, ok, _detail in self.verdicts)
 
+    def branch_line(self) -> str:
+        if not self.changed:
+            return "none (nothing changed)"
+        if self.passed:
+            return f"{self.branch} (kept for your review)"
+        return f"{self.branch} (rejected, kept so you can look; delete it with: git branch -D {self.branch})"
+
     def markdown(self, when: datetime) -> str:
         state = "READY FOR YOUR REVIEW" if self.passed else "REJECTED"
         lines = [f"# {state}: {self.task.title}", "", f"- When: {when:%Y-%m-%d %H:%M}", f"- Mode: {MODE} (nothing merged)",
                  f"- Source: {self.task.source}" + (" (tainted, approved by you)" if self.task.tainted else ""),
-                 f"- Task id: {self.task.id}", f"- Branch: {self.branch}" + ("" if self.passed else " (deleted)"),
+                 f"- Task id: {self.task.id}", f"- Branch: {self.branch_line()}",
                  f"- Files: {', '.join(self.changed) or 'none'}", "", "## Judges", ""]
         lines += [f"- {'ok  ' if ok else 'not run' if ok is None else 'FAIL'} {name}: {detail}"
                   for name, ok, detail in self.verdicts]
@@ -216,7 +238,7 @@ def judge_all(judges: list[tuple[str, Judge]], folder: Path, changed: list[str])
     """Every judge in order; after the first failure the rest are marked not run (they're slow, and moot)."""
     verdicts: list[tuple[str, bool | None, str]] = []
     for name, judge in judges:
-        if verdicts and verdicts[-1][1] is False:
+        if any(ok is False for _, ok, _ in verdicts):
             verdicts.append((name, None, "an earlier judge failed"))
             continue
         try:
@@ -229,26 +251,24 @@ def judge_all(judges: list[tuple[str, Judge]], folder: Path, changed: list[str])
 
 def attempt(task: Task, repo: Path, write: Writer, judges: list[tuple[str, Judge]], root: Path,
             now: datetime) -> Proposal:
-    branch = f"nova-fix/{now:%Y%m%d}-{task.id}"
+    branch = unused_branch(repo, f"nova-fix/{now:%Y%m%d}-{task.id}")
     folder = open_worktree(repo, branch, root)
-    passed = False
     try:
         try:
             said = write(INSTRUCTIONS + task.detail, folder)
         except RuntimeError as exc:
             said = f"Claude Code didn't finish: {exc}"
-        changed = commit_all(folder, f"nosa: {task.title}\n\nSelf-coding proposal {task.id} ({task.source}).")
-        verdicts = (judge_all(judges, folder, changed) if changed
-                    else [("change", False, "Claude Code changed nothing")])
-        diff = git(folder, "show", "--format=", "HEAD") if changed else ""
-        diff_lines = diff.splitlines()
-        if len(diff_lines) > DIFF_LINES_SHOWN:
-            diff = "\n".join(diff_lines[:DIFF_LINES_SHOWN] + [f"... {len(diff_lines) - DIFF_LINES_SHOWN} more lines"])
-        proposal = Proposal(task, branch, changed, verdicts, said, diff)
-        passed = proposal.passed
+        changed = stage_all(folder)
+        if not changed:
+            return Proposal(task, branch, [], [("change", False, "Claude Code changed nothing")], said, "")
+        verdicts = judge_all(judges, folder, changed)
+        diff = git(folder, "diff", "--cached")
+        proposal = Proposal(task, branch, changed, verdicts, said, shortened(diff))
+        state = "ready for review" if proposal.passed else "rejected"
+        commit_staged(folder, f"nosa ({state}): {task.title}\n\nSelf-coding proposal {task.id} ({task.source}).", branch)
         return proposal
     finally:
-        close_worktree(repo, folder, branch, keep_branch=passed)
+        close_worktree(repo, folder)
 
 
 # ---------- a run ----------

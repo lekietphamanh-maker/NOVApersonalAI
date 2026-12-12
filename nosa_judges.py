@@ -49,6 +49,38 @@ SECRET_VARIABLES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY
                     "GH_TOKEN")
 
 
+# ---------- 0. scope (the S8b trial: exactly the files it was given) ----------
+
+def scope_judge(allowed: set[str]) -> Judge:
+    """Runs first, before anything executes the change: nothing but the allowed files may differ."""
+    def judge(_worktree: Path, changed: list[str]) -> tuple[bool, str]:
+        outside = sorted(set(changed) - allowed)
+        if outside:
+            return False, f"changed outside the trial: {', '.join(outside[:5])}"
+        return bool(changed), f"only {', '.join(sorted(changed))} changed" if changed else "nothing changed"
+    return judge
+
+
+def expected_lines_judge(path: str, original: str, expected: dict[str, str]) -> Judge:
+    """A labelled fixture ("L1: text" per line): the expected lines read exactly as given, every other line as before."""
+    def judge(worktree: Path, _changed: list[str]) -> tuple[bool, str]:
+        before, after = original.splitlines(), _read(worktree / path).splitlines()
+        if len(after) != len(before):
+            return False, f"{len(before)} lines before, {len(after)} after"
+        problems, exact = [], 0
+        for old, new in zip(before, after):
+            label = old.split(":", 1)[0]
+            want = f"{label}: {expected[label]}" if label in expected else old
+            if new == want:
+                exact += label in expected
+            else:
+                problems.append(f"{label}: got {new!r}, expected {want!r}")
+        extra = sum(1 for problem in problems if problem.split(":", 1)[0] not in expected)
+        summary = f"{exact}/{len(expected)} expected corrections exact, {extra} other lines changed"
+        return not problems, summary + ("; " + "; ".join(problems[:4]) if problems else "")
+    return judge
+
+
 # ---------- 1. off-limits ----------
 
 def definition_source(text: str, dotted: str) -> str | None:
