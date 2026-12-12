@@ -25,6 +25,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -68,6 +69,20 @@ def load_expected(path: Path) -> dict[str, str]:
                                                for item in items):
         raise ValueError(f"{path.name} must be a list of {{\"line_id\", \"corrected\"}}")
     return {str(item["line_id"]): str(item["corrected"]) for item in items}
+
+
+def judge_tools_missing(repo: Path, runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> list[str]:
+    """What the tests judge needs and this PC lacks, checked before Claude Code is run (and its budget spent)."""
+    missing = []
+    try:
+        pytest_ok = runner([sys.executable, "-m", "pytest", "--version"], capture_output=True, timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        pytest_ok = False
+    if not pytest_ok:
+        missing.append(f"pytest for {sys.executable} (python -m pip install -r requirements.txt)")
+    if any(repo.glob("tests/*.test.mjs")) and not shutil.which("node"):
+        missing.append("Node.js (node) on the PATH")
+    return missing
 
 
 # ---------- what must not change ----------
@@ -219,6 +234,10 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Clau
     if missing:
         print(f"Skipped: this Claude Code lacks {', '.join(missing)}, which the trial needs to hold the writer to one "
               "file. Update it (claude update), then run the trial again.")
+        return 2
+    lacking = judge_tools_missing(options.repo.resolve())
+    if lacking:
+        print(f"Skipped before running Claude Code: the tests judge needs {' and '.join(lacking)}.")
         return 2
     name, restricted = options.fixture.name, "--restricted" in help_text
     print("Claude Code's restricted mode: on." if restricted else

@@ -6,6 +6,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime
 from pathlib import Path
 
@@ -228,6 +229,19 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(command[:4], ["claude", "-p", "--output-format", "text"])
         self.assertEqual(command[4:], nosa_trial.writer_flags("case.md"))
         self.assertNotIn("acceptEdits", command)
+
+    def test_missing_pytest_or_node_is_found_before_claude_code_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            repo = Path(scratch)
+            (repo / "tests").mkdir()
+            (repo / "tests" / "a.test.mjs").write_text("", encoding="utf-8")
+            no_pytest = lambda command, **_: subprocess.CompletedProcess(command, 1, b"", b"No module named pytest")  # noqa: E731
+            has_pytest = lambda command, **_: subprocess.CompletedProcess(command, 0, b"pytest 8", b"")  # noqa: E731
+            with unittest.mock.patch.object(nosa_trial.shutil, "which", return_value=None):
+                self.assertEqual(len(nosa_trial.judge_tools_missing(repo, no_pytest)), 2)
+                self.assertIn("pytest for", nosa_trial.judge_tools_missing(repo, no_pytest)[0])
+            with unittest.mock.patch.object(nosa_trial.shutil, "which", return_value="/usr/bin/node"):
+                self.assertEqual(nosa_trial.judge_tools_missing(repo, has_pytest), [])
 
     def test_an_old_claude_code_is_named_by_what_it_lacks(self) -> None:
         self.assertEqual(nosa_trial.missing_flags("--tools --permission-mode dontAsk --strict-mcp-config --allowedTools"),

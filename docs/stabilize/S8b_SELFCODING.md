@@ -59,6 +59,8 @@ promoted or pushed: you decide. Auto mode (a 1-day canary on your PC, then kept 
   line go in the trial vault. The last line says whether the checkout, its lock and the vault's inputs were left
   unchanged.
 - Use a trial checkout and a trial vault, never the live ones. It doesn't touch scheduled tasks.
+- The tests judge needs pytest for the Python that runs the trial and Node on the PATH. The trial checks both first
+  and stops before running Claude Code if either is missing. A venv in the trial folder keeps this off your system Python.
 
 ## Off-limits to self-coding
 
