@@ -233,3 +233,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version || github.ref_name }}
         run: gh release create $env:VERSION Nova-Setup.exe Nova-Setup.exe.sha256 Nova-Desktop.zip Nova-USB.zip --target $env:GITHUB_SHA --title "Nova $env:VERSION" --notes-file packaging/RELEASE_NOTES.md
+  unslop:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: erkamyaman/unslop-anything@449e69e01538b3f97a76d7c08d7be74dffda41b8
+        with:
+          path: ui creative phone
+          fail-on: critical
+          platform: web
+          sarif: unslop.sarif
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: unslop.sarif
