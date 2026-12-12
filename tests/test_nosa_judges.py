@@ -154,17 +154,23 @@ class BrainTests(unittest.TestCase):
 
 
 class OutputSummaryTests(unittest.TestCase):
-    def test_a_crash_dump_keeps_the_fatal_line_and_the_test_that_was_running(self) -> None:
+    def test_a_crash_keeps_its_fatal_line_and_the_code_it_died_in_but_not_com_notices(self) -> None:
+        frame = 'File "C:\\venv\\Lib\\site-packages\\pluggy\\_caller.py", line {} in __call__'
         dump = "\n".join([
-            "....................", "Windows fatal exception: access violation", "",
-            "Current thread 0x00001a2c (most recent call first):",
-            '  File "C:\\trial\\nosa-wt\\tests\\test_voice.py", line 88 in test_microphone_opens',
-            '  File "C:\\venv\\Lib\\site-packages\\_pytest\\python.py", line 157 in pytest_pyfunc_call',
-            *[f'  File "C:\\venv\\Lib\\site-packages\\pluggy\\_caller.py", line {n} in __call__' for n in range(10)]])
-        summary = nosa_judges.output_summary(dump)
-        self.assertIn("Windows fatal exception: access violation", summary)
-        self.assertIn("test_voice.py\", line 88 in test_microphone_opens", summary)
-        self.assertEqual(len(summary.splitlines()), 2 + 1 + 6)
+            "....", "Windows fatal exception: code 0x8001010e", "",
+            '  File "C:\\wt\\tests\\test_music.py", line 46 in test_reading_whats_playing_works_on_windows',
+            "....", "Windows fatal exception: access violation", "", "Current thread 0x1a2c (most recent call first):",
+            '  File "C:\\wt\\voice.py", line 412 in _on_audio',
+            '  File "C:\\wt\\tests\\test_wake_word_windows.py", line 135 in play',
+            *[f"  {frame.format(n)}" for n in range(12)]])
+        summary = nosa_judges.output_summary(dump).splitlines()
+        self.assertEqual(summary[:3], ["Windows fatal exception: access violation",
+                                       'File "C:\\wt\\voice.py", line 412 in _on_audio',
+                                       'File "C:\\wt\\tests\\test_wake_word_windows.py", line 135 in play'])
+        self.assertEqual(len([line for line in summary[:9] if line.startswith("File ")]), nosa_judges.CRASH_FRAMES_KEPT)
+        self.assertIn('File "C:\\wt\\tests\\test_music.py", line 46 in test_reading_whats_playing_works_on_windows',
+                      summary)
+        self.assertNotIn("Windows fatal exception: code 0x8001010e", summary[:1])
 
     def test_a_short_or_quiet_output_is_just_its_last_lines(self) -> None:
         self.assertEqual(nosa_judges.output_summary("a\nb\n1 failed"), "a\nb\n1 failed")

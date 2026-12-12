@@ -767,6 +767,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.gestures.stop()
         self.heart.stop()
         self.phone.stop()
+        self.music.stop()
         if self.voice.whisper is not None:
             self.voice.whisper.stop()
         if self.assist is not None:

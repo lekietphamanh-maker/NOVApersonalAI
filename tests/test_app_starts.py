@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -70,6 +71,7 @@ class AppStartsTests(unittest.TestCase):
                 self.assertEqual(sent, [{"type": "shannon_command", "command": "next"}])
             finally:
                 app.closing = True
+                app.music.stop(wait=5)  # its WinRT poller must not outlive the test (it did, and crashed a later one)
                 app.ui.stop()
                 if hasattr(root, "destroy"):
                     try:
@@ -77,6 +79,8 @@ class AppStartsTests(unittest.TestCase):
                     except Exception:
                         pass
             sys.modules.pop("dashboard", None)
+        self.assertEqual([thread.name for thread in threading.enumerate()
+                          if thread.name.startswith("NovaMusic") and thread.is_alive()], [])
 
 
     def _advance_mode(self, app) -> None:

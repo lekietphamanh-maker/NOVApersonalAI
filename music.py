@@ -149,8 +149,12 @@ class Music:
         for thread in self._threads:
             thread.start()
 
-    def stop(self) -> None:
+    def stop(self, wait: float = 0.0) -> None:
+        """wait: up to that many seconds for the watcher threads to end (they call into Windows' media controls)."""
         self._stop.set()
+        if wait:
+            for thread in self._threads:
+                thread.join(wait)
 
     def check(self) -> None:
         """One look at Windows' media controls."""

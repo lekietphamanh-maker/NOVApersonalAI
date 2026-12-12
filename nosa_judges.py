@@ -50,6 +50,8 @@ JUDGE_TIMEOUT_SECONDS = 45 * 60
 TELLING_LINE = re.compile(r"Fatal Python error|Windows fatal exception|^(FAILED|ERROR) |Timeout|"
                           r"File \"[^\"]*[\\/]tests[\\/][^\"]*\", line \d+")
 TELLING_LINES_KEPT = 8
+FATAL_LINE = re.compile(r"Fatal Python error|Windows fatal exception: (?!code 0x8)")  # 0x8...: COM notices, not crashes
+CRASH_FRAMES_KEPT = 8
 SECRET_VARIABLES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "GITHUB_TOKEN",
                     "GH_TOKEN")
 
@@ -161,10 +163,16 @@ def run_command(command: list[str], folder: Path, timeout: float = JUDGE_TIMEOUT
 
 
 def output_summary(output: str, tail: int = 6) -> str:
-    """The last lines, plus the telling lines from before them (which test crashed, which failed)."""
+    """The last lines, plus the telling lines from before them: which test failed, and for a crash its first report
+    with the crashing thread's innermost frames (the code it died in)."""
     lines = output.strip().splitlines()
-    telling = [line.strip() for line in lines[:-tail] if TELLING_LINE.search(line.strip())][:TELLING_LINES_KEPT]
-    return "\n".join(telling + (["..."] if telling else []) + lines[-tail:])
+    body = lines[:-tail]
+    crash = next((index for index, line in enumerate(body) if FATAL_LINE.search(line)), None)
+    crash_lines = [] if crash is None else [body[crash].strip()] + [
+        line.strip() for line in body[crash + 1:] if line.strip().startswith("File ")][:CRASH_FRAMES_KEPT]
+    telling = [line.strip() for line in body if TELLING_LINE.search(line.strip()) and line.strip() not in crash_lines]
+    kept = crash_lines + telling[:TELLING_LINES_KEPT]
+    return "\n".join(kept + (["..."] if kept else []) + lines[-tail:])
 
 
 Runner = Callable[[list[str], Path], tuple[int, str]]

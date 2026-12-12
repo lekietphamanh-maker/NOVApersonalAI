@@ -31,6 +31,12 @@ class MusicTests(unittest.TestCase):
         self.assertIsNone(player.state())
         self.assertEqual(music.app_name("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "Spotify")
 
+    def test_stop_with_a_wait_ends_the_watcher_threads(self) -> None:
+        player = music.Music(now_playing=lambda: None, on_change=lambda _track: None)
+        player.start()
+        player.stop(wait=5)
+        self.assertFalse(any(thread.is_alive() for thread in player._threads))
+
     def test_the_corner_orb_becomes_a_spinning_disc_only_when_nothing_else_is_going_on(self) -> None:
         playing = {"music": {"playing": True}, "switches": {"mic": True}}
         self.assertEqual(mini_orb.mode_for(playing, False), "music")
