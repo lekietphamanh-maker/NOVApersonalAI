@@ -1572,7 +1572,7 @@ function showStyle(info) {
   $$("#map-icons button").forEach((button) => button.classList.toggle("on", button.dataset.value === info.icon));
   const preset = ["", ...ICONS].includes(info.icon);
   if (document.activeElement?.id !== "map-own-icon") $("#map-own-icon").value = preset ? "" : info.icon;
-  $("#map-link").textContent = info.links ? `🔗 Link to another idea (${info.links} linked)` : "🔗 Link to another idea";
+  $("#map-link").textContent = info.links ? `Link to another idea (${info.links} linked)` : "Link to another idea";
 }
 
 // Selecting an idea shows its notes, tells the typing bar where new ideas go, and highlights its line in the editor.

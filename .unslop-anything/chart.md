@@ -27,6 +27,7 @@ One owner at his own desk, often hands-busy (gestures, voice), across several mo
 - invented-stat at `creative/index.html` Hand Music volume: a live slider value. 2026-12-09.
 - reduced-motion in `ui/build.css`, `ui/satellite.css`, `ui/lab.css`: the HUD page also loads `ui/hud.css`, whose global rule stops every animation for reduced motion. 2026-12-11 (S13).
 - focus-removed where a border or background takes the outline's place on focus (`ui/lab.css`, `ui/library.css` search box, map canvas, galaxy and deck fields, the bench canvas). 2026-12-11 (S13).
+- emoji-icon where the emoji is the thing being described: hand-sign emoji in gesture help (👍 👎 ✊ 🤟 ✌) and the phone page's 🎤, which is the keyboard's own mic key. Owner, 2026-12-12.
 
 ## Treatment direction (fix order, smallest first)
 1. Accessibility: every input gets an accessible name (no visual change); `prefers-reduced-motion` fallback in CSS; focus styles where hover has one; a visible focus on the World list.
@@ -35,7 +36,7 @@ One owner at his own desk, often hands-busy (gestures, voice), across several mo
 4. Taste calls for the owner (not changed without a yes): emoji on the Hand Music / Photo / Link buttons.
 5. Healthy surfaces are left alone.
 
-Done in S13 (2026-12-11): 1–3. Every placeholder-only input on the HUD and the phone pages has an aria-label; the creative and phone pages got the global reduced-motion rule; focus matches hover on the creative buttons, Building's saved list and the bench buttons; World's list shows a gold bar on keyboard focus; the Pi fact no longer says "40 times"; the Claude Code line names the download page before the PowerShell one-liner. 4 waits for the owner.
+Done in S13 (2026-12-11): 1–3. Every placeholder-only input on the HUD and the phone pages has an aria-label; the creative and phone pages got the global reduced-motion rule; focus matches hover on the creative buttons, Building's saved list and the bench buttons; World's list shows a gold bar on keyboard focus; the Pi fact no longer says "40 times"; the Claude Code line names the download page before the PowerShell one-liner. 4 done 2026-12-12 (owner: swap): the Photo, Hand Music and Link buttons, the Hand Music heading and the creative help lines lost their emoji and keep their words; the orb ring's own icons stay.
 
 ## Off limits
 - `ui/core.js` (the Nova orb): never changed.

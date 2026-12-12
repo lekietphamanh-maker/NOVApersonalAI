@@ -55,7 +55,7 @@ export function createMindMap(canvas, { onSelect = () => {}, onChange = () => {}
   };
   actions.append(actionButton("✦ Ask Nova", "Nova adds sub-ideas about this", () => selected && onExpand(pathTo(selected.node))),
     actionButton("+ Sub-idea", "Tab", () => addNode(selected?.node || null)),
-    actionButton("🔗 Link", "L: then click another idea (again to remove the link)", () => startLink()),
+    actionButton("Link", "L: then click another idea (again to remove the link)", () => startLink()),
     actionButton("Rename", "F2 or double-click", () => selected && beginRename(selected.node)),
     actionButton("Delete", "Del", () => selected && deleteNode(selected.node)));
   host.append(input, actions);
