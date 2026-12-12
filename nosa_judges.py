@@ -45,6 +45,11 @@ PROTECTED_DEFINITIONS = {
 }
 UI_FOLDERS = ("ui/", "creative/")
 JUDGE_TIMEOUT_SECONDS = 45 * 60
+# Lines worth keeping from anywhere in a failed run: a crash dump ends in pytest's own frames, so its last lines alone
+# don't say which test was running or why.
+TELLING_LINE = re.compile(r"Fatal Python error|Windows fatal exception|^(FAILED|ERROR) |Timeout|"
+                          r"File \"[^\"]*[\\/]tests[\\/][^\"]*\", line \d+")
+TELLING_LINES_KEPT = 8
 SECRET_VARIABLES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY", "GITHUB_TOKEN",
                     "GH_TOKEN")
 
@@ -152,8 +157,14 @@ def run_command(command: list[str], folder: Path, timeout: float = JUDGE_TIMEOUT
             return 124, f"took more than {timeout / 60:.0f} minutes"
         except OSError as exc:
             return 127, f"couldn't start {command[0]}: {exc}"
-    output = (done.stdout or "") + (done.stderr or "")
-    return done.returncode, "\n".join(output.strip().splitlines()[-6:])
+    return done.returncode, output_summary((done.stdout or "") + (done.stderr or ""))
+
+
+def output_summary(output: str, tail: int = 6) -> str:
+    """The last lines, plus the telling lines from before them (which test crashed, which failed)."""
+    lines = output.strip().splitlines()
+    telling = [line.strip() for line in lines[:-tail] if TELLING_LINE.search(line.strip())][:TELLING_LINES_KEPT]
+    return "\n".join(telling + (["..."] if telling else []) + lines[-tail:])
 
 
 Runner = Callable[[list[str], Path], tuple[int, str]]

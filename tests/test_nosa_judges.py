@@ -153,5 +153,24 @@ class BrainTests(unittest.TestCase):
         self.assertIn("couldn't score the brain", detail)
 
 
+class OutputSummaryTests(unittest.TestCase):
+    def test_a_crash_dump_keeps_the_fatal_line_and_the_test_that_was_running(self) -> None:
+        dump = "\n".join([
+            "....................", "Windows fatal exception: access violation", "",
+            "Current thread 0x00001a2c (most recent call first):",
+            '  File "C:\\trial\\nosa-wt\\tests\\test_voice.py", line 88 in test_microphone_opens',
+            '  File "C:\\venv\\Lib\\site-packages\\_pytest\\python.py", line 157 in pytest_pyfunc_call',
+            *[f'  File "C:\\venv\\Lib\\site-packages\\pluggy\\_caller.py", line {n} in __call__' for n in range(10)]])
+        summary = nosa_judges.output_summary(dump)
+        self.assertIn("Windows fatal exception: access violation", summary)
+        self.assertIn("test_voice.py\", line 88 in test_microphone_opens", summary)
+        self.assertEqual(len(summary.splitlines()), 2 + 1 + 6)
+
+    def test_a_short_or_quiet_output_is_just_its_last_lines(self) -> None:
+        self.assertEqual(nosa_judges.output_summary("a\nb\n1 failed"), "a\nb\n1 failed")
+        self.assertEqual(nosa_judges.output_summary("\n".join(str(n) for n in range(20))),
+                         "\n".join(str(n) for n in range(14, 20)))
+
+
 if __name__ == "__main__":
     unittest.main()
