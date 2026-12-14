@@ -87,6 +87,6 @@ confirm lists (`guards/desktop_rules.py`) inside shared files (`NEVER_ASK`, `_ma
 
 ## Not yet
 
-- Canary, promotion and auto-restore: auto mode, after S16.
+- Canary, promotion and auto-restore: built as auto mode, see AUTO_MODE.md.
 - A separate desktop sandbox (Cua-style) for the judges: today they run as you on the spare laptop, which is the
   isolation. The writer can't run anything; the judges run the tests the change brings.

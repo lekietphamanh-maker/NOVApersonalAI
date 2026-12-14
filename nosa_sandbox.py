@@ -237,5 +237,5 @@ def sandbox_judge(folder: Path, changed: list[str]) -> tuple[bool, str]:
         archive = subprocess.run(["git", "-C", str(folder), "archive", "HEAD"], capture_output=True, check=True).stdout
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(base, filter="data")
-        shutil.copytree(folder, change, ignore=shutil.ignore_patterns(".git"))
+        shutil.copytree(folder, change, ignore=shutil.ignore_patterns(".git", ".nosa_source"))
         return compare(base, change, changed)

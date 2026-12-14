@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime
 import json
 import os
+from pathlib import Path
 import sys
 import time
 from typing import Any, Callable
@@ -20,6 +21,7 @@ from plain_text import plain_reply, without_emoji
 from calendar_tools import CALENDAR_TOOLS
 from drive_tools import DRIVE_TOOLS
 from edge0_local import LABEL as EDGE0_LABEL, Edge0, Edge0Busy
+import failure_notes
 import instant_commands
 import roommasters
 import telemetry
@@ -239,6 +241,8 @@ class Agent(ClaudeBrain, RoomTurns):
         self.router = Router()
         self.on_brain = None  # (label, why) -> None: which brain answers this turn, for the HUD
         self._private = False  # this turn is personal: its messages are never sent to Claude later
+        self.failure_notes_folder: Path | None = None  # the data folder once Nova runs (dashboard sets it)
+        self._previous_request = ""
         self._fallback = ""    # why Claude couldn't answer this turn
         self._think_now = False  # the local model reasons before this answer (hard questions)
         self._can_think = True   # False once the model says it can't
@@ -418,9 +422,20 @@ class Agent(ClaudeBrain, RoomTurns):
         self.on_text = (lambda piece: on_text(without_emoji(piece))) if on_text else None
         self.turn_guard = TurnGuard()
         try:
-            return self._ask(prompt, approve_tool, screen, cancel)
+            reply = self._ask(prompt, approve_tool, screen, cancel)
         finally:
             self.on_text = None
+        self._note_failures(prompt, reply)
+        return reply
+
+    def _note_failures(self, prompt: str, reply: str) -> None:
+        """Short failure notes for NOSA (failure_notes.py), never from a private turn. Off until a folder is set."""
+        if self.failure_notes_folder is None or self._private:
+            self._previous_request = ""
+            return
+        for request, why in failure_notes.reasons(self._previous_request, prompt, reply):
+            failure_notes.note(self.failure_notes_folder, request, why)
+        self._previous_request = prompt
 
     def _save(self, message: dict[str, Any]) -> None:
         self.memory.save_message({**message, "private": True} if self._private else message)

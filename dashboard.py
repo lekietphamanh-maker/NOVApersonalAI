@@ -321,6 +321,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self.last_said = ""
         self.memory = Memory()
         self.agent = Agent(model=MODEL or ("qwen2.5:7b" if USB else "qwen3:8b"), memory=self.memory)
+        self.agent.failure_notes_folder = _data_dir()  # short notes of turns that went wrong, for NOSA
         self.agent_lock = threading.Lock()  # the HUD and the phone take turns with the agent
         self.creative = CreativeServer()
         self.creative.before_open = lambda: (self._hand_camera_to_creative(), self._warm_vision())
