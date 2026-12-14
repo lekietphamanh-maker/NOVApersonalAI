@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 import nosa_health
+import nosa_policy
 import nosa_vault
 
 FOLDER = "auto"
@@ -216,7 +217,7 @@ def watch(live: Path, vault: Path, data_dir: Path, now: datetime | None = None,
 
 def status(vault: Path) -> str:
     entries = AutoLedger(vault).entries()
-    lines = [f"Auto mode: {'paused (' + paused(vault) + ')' if paused(vault) else 'on'}."]
+    lines = [f"Auto mode: {'paused (' + paused(vault) + ')' if paused(vault) else 'on'}.", nosa_policy.load(vault).line()]
     lines += [f"- {entry.line()}" for entry in entries[-15:]] or ["- no changes yet"]
     return "\n".join(lines)
 

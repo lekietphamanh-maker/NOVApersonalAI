@@ -4,6 +4,7 @@ license recorded; a GPL source shows the writer only its README. Plus the finder
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -16,6 +17,7 @@ import nosa_auto
 import nosa_autorun
 import nosa_finder
 import nosa_live
+import nosa_policy
 from nosa_license import Source
 from tests.test_nosa_auto import git, make_data, make_live
 
@@ -61,11 +63,63 @@ def failing(_work, _fetched):  # noqa: ANN001, ANN201
     return [("sandbox", lambda folder, changed: (False, "new behaviour: network: evil.net"))]
 
 
+def write_policy(vault: Path, policy: dict) -> None:
+    (vault / "auto").mkdir(parents=True, exist_ok=True)
+    (vault / "auto" / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+
+
+class PolicyTests(unittest.TestCase):
+    """Keith's defaults: nothing goes live without his approval, and nothing from outside becomes work."""
+
+    def setUp(self) -> None:
+        self.live, self.vault, self.data = make_live(), make_vault(), make_data()
+        self.restarts: list[bool] = []
+
+    def run_once(self, **options) -> str:  # noqa: ANN003
+        return nosa_autorun.run(self.live, self.vault, self.data, Recorder({"music.py": "VOLUME = 5\nSTEP = 10\n"}),
+                                passing, NOW, alert=lambda _line: None, restart=lambda: self.restarts.append(True),
+                                **options)
+
+    def test_a_passing_change_waits_for_approval_named_by_its_exact_diff(self) -> None:
+        before = nosa_auto.git(self.live, "rev-parse", "HEAD").strip()
+        music = (self.live / "music.py").read_text(encoding="utf-8")
+        self.run_once()
+        self.assertEqual(before, nosa_auto.git(self.live, "rev-parse", "HEAD").strip())
+        self.assertEqual(music, (self.live / "music.py").read_text(encoding="utf-8"))
+        self.assertEqual([], self.restarts)
+        self.assertEqual([], nosa_auto.AutoLedger(self.vault).entries())
+        changelog = (self.vault / "auto" / "changelog.md").read_text(encoding="utf-8")
+        found = re.search(r"waiting for your approval: diff sha256 ([0-9a-f]{64}) on base ([0-9a-f]{40}) "
+                          r"\(branch (\S+)\)", changelog)
+        self.assertIsNotNone(found, changelog)
+        self.assertEqual(before, found.group(2))
+        self.assertEqual(nosa_autorun.diff_sha256(self.live, found.group(3)), found.group(1))
+
+    def test_outside_work_is_off_by_default(self) -> None:
+        nosa_finder.queue_iwt(self.vault, {"id": "iwt1", "title": "Smooth audio", "detail": "Add smoothing."})
+        asked: list[str] = []
+        fetch = lambda url, body: asked.append(url) or {}  # noqa: E731
+        work = nosa_autorun.gather_work(self.vault, self.data, "numpy==1.0\n", fetch)
+        self.assertEqual(["owner"], [item.task.source for item in work])
+        self.assertEqual([], asked)
+        self.assertIn("IWT is off", self.run_once(only_iwt=True))
+
+    def test_a_broken_or_unknown_policy_falls_back_to_the_safe_defaults(self) -> None:
+        for text in ("{not json", '["automatic"]', '{"approval": "Automatic", "third_party": "yes", "reviewer": 1}'):
+            (self.vault / "auto").mkdir(parents=True, exist_ok=True)
+            (self.vault / "auto" / "policy.json").write_text(text, encoding="utf-8")
+            self.assertEqual(nosa_policy.Policy(), nosa_policy.load(self.vault), text)
+        write_policy(self.vault, {"approval": "automatic", "third_party": True, "reviewer": True})
+        self.assertEqual(nosa_policy.Policy(False, True, True), nosa_policy.load(self.vault))
+
+
 class RunTests(unittest.TestCase):
     def setUp(self) -> None:
         self.live, self.vault, self.data = make_live(), make_vault(), make_data()
         self.alerts: list[str] = []
         self.restarts: list[bool] = []
+        # These tests cover the automatic mode Keith can still choose; PolicyTests cover the defaults.
+        write_policy(self.vault, {"approval": "automatic", "third_party": True})
 
     def run_once(self, writer, judges=passing, **options) -> str:  # noqa: ANN001
         return nosa_autorun.run(self.live, self.vault, self.data, writer, judges, NOW, alert=self.alerts.append,
@@ -93,6 +147,7 @@ class RunTests(unittest.TestCase):
         self.assertIn("left as a proposal: auto mode is paused", self.run_once(Recorder({"music.py": "STEP = 10\n"})))
         nosa_auto.resume(self.vault)
         self.vault = make_vault("- Rewrite music\n")
+        write_policy(self.vault, {"approval": "automatic", "third_party": True})
         big = "\n".join(f"LINE_{n} = {n}" for n in range(nosa_autorun.MAX_AUTO_LINES + 5)) + "\n"
         self.assertIn("over auto mode's", self.run_once(Recorder({"music.py": big})))
 
@@ -100,6 +155,7 @@ class RunTests(unittest.TestCase):
         source = make_source("MIT")
         commit = git(source, "rev-parse", "HEAD").strip()
         self.vault = make_vault("")
+        write_policy(self.vault, {"approval": "automatic", "third_party": True})
         nosa_finder.queue_iwt(self.vault, {"id": "iwt1", "title": "Smooth audio", "detail": "Add smoothing.",
                                            "source": {"url": str(source), "commit": commit, "spdx": "MIT"}})
         writer = Recorder({"music.py": "VOLUME = 5\nSTEP = 1\n# smoothing\n"})
@@ -116,6 +172,7 @@ class RunTests(unittest.TestCase):
     def test_a_gpl_source_shows_only_its_readme(self) -> None:
         source = make_source("GPL")
         self.vault = make_vault("")
+        write_policy(self.vault, {"approval": "automatic", "third_party": True})
         nosa_finder.queue_iwt(self.vault, {"id": "iwt2", "title": "Smooth audio", "detail": "Add smoothing.",
                                            "source": {"url": str(source), "commit": "", "spdx": "GPL-3.0"}})
         writer = Recorder({"music.py": "VOLUME = 5\nSTEP = 2\n"})

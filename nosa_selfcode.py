@@ -402,13 +402,19 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Clau
     if not command:
         print("Skipped: Claude Code isn't installed on this PC.")
         return 2
+    import nosa_lock
     from data_folder import data_dir
     try:
         writer = claude_writer(command, private_folders(vault, data_dir(), repo))
     except RuntimeError as exc:
         print(f"Skipped: {exc}")
         return 2
-    line = run(repo, vault, writer, standard_judges(repo, vault, options.model))
+    try:
+        with nosa_lock.held(vault, "proposal run"):
+            line = run(repo, vault, writer, standard_judges(repo, vault, options.model))
+    except nosa_lock.Busy as exc:
+        print(f"Skipped: {exc}.")
+        return 2
     print(line)
     return 2 if line.startswith("Skipped") else 0
 
