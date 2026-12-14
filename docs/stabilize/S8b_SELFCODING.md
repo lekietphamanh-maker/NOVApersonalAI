@@ -32,6 +32,21 @@ promoted or pushed: you decide. Auto mode (a 1-day canary on your PC, then kept 
   test-lock judge refuses every change. The lock reads CRLF and LF line endings as the same, so git's Windows line-ending
   conversion doesn't count as a changed test.
 
+## Scheduling it (Part C)
+
+On the laptop, from the Nova checkout, once:
+
+    py -m venv .venv
+    .venv\Scripts\python -m pip install -r requirements.txt
+    .venv\Scripts\python nosa_vault.py lock . D:\NOVAvault
+    powershell -ExecutionPolicy Bypass -File scripts\nosa_schedule.ps1 -Vault D:\NOVAvault
+    powershell -ExecutionPolicy Bypass -File scripts\nosa_selfcode_schedule.ps1 -Vault D:\NOVAvault -Model qwen3:8b
+
+Both scripts use `.venv\Scripts\python.exe` and stop with a fix if pytest, Node or Claude Code is missing. The tasks
+may start on battery (the Windows default refuses, which Task Scheduler reports as 0x800710E0). The 02:30 task is the
+nightly checks plus the Reviewer every 3 days; the 03:30 task is self-coding. Logs: `nightly\runs.log` and
+`selfcoding\runs.log` in the Vault.
+
 ## The trial (before the nightly schedule)
 
 `nosa_trial.py` runs the real writer and the real judges on one fixture file and nothing else:
