@@ -127,6 +127,7 @@
 .lib-changes { position: relative; z-index: 2; min-height: 0; overflow: auto; margin: 10px 22px 0; padding: 0 0 12px; }
 .chg-head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 10px; padding: 10px 0; background: linear-gradient(#030507 75%, transparent); }
+.chg-statuses { display: grid; gap: 2px; }
 .chg-status { margin: 0; color: var(--ok); font: 600 11px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
 .chg-status.paused { color: var(--warn); }
 .chg-filters { display: flex; gap: 4px; flex-wrap: wrap; }

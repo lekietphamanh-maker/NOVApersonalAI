@@ -68,6 +68,12 @@ class LicenseTests(unittest.TestCase):
         ok, detail = nosa_license.license_judge(self.mit, self.folder)(checkout, ["licenses/x.txt"])
         self.assertFalse(ok)
 
+    def test_the_license_file_name_stays_inside_licenses_whatever_the_source_url(self) -> None:
+        names = [nosa_license.Source(url, "", "MIT").license_file() for url in
+                 ("https://github.com/acme/talk/", "C:\\Users\\me\\Temp\\tmp1\\source", "a/b\\..\\..\\x", "..")]
+        self.assertEqual(["licenses/acme-talk-MIT.txt", "licenses/tmp1-source-MIT.txt", "licenses/b-x-MIT.txt",
+                          "licenses/source-MIT.txt"], names)
+
 
 if __name__ == "__main__":
     unittest.main()

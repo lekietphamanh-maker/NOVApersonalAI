@@ -8,10 +8,14 @@ Read-only. It gathers what NOSA already writes down:
 - <vault>/auto/shannon_due.json: changes that want a Shannon check
 - <vault>/auto/iwt/: what you checked in Faba's IWT, and whether you sent it to self update
 - failure_notes.jsonl in the data folder: requests Nova got wrong
+
+With Settings → Share with my other PC on, the PC that runs auto mode also writes its timeline to
+<shared folder>/.nova/changes/<pc>.json, and the other PC's tab shows it next to its own.
 """
 from __future__ import annotations
 
 import json
+from datetime import datetime
 import re
 from pathlib import Path
 from typing import Any
@@ -19,8 +23,10 @@ from typing import Any
 import failure_notes
 import iwt
 import nosa_auto
+from atomic_file import atomic_write
 
 ITEMS_SHOWN = 300
+SHARED_CHANGES = Path(".nova") / "changes"
 CHANGELOG_LINE = re.compile(r"^- (\d{4}-\d\d-\d\d \d\d:\d\d) \*\*(.+?)\*\* (.+?) \((\w+)\)(?: -> (\S+))?$")
 ALERT_LINE = re.compile(r"^- (\d{4}-\d\d-\d\d \d\d:\d\d) (.+)$")
 FAILED = ("reject", "couldn't", "fail")
@@ -93,13 +99,44 @@ def failure_items(data_dir: Path) -> list[dict[str, Any]]:
              "detail": note.get("why", "")} for note in failure_notes.read(data_dir)]
 
 
-def timeline(vault: Path, data_dir: Path) -> dict[str, Any]:
+def own_timeline(vault: Path, data_dir: Path) -> dict[str, Any]:
     items = [*ledger_items(vault), *changelog_items(vault / nosa_auto.FOLDER / "changelog.md", "auto mode"),
              *changelog_items(vault / "selfcoding" / "changelog.md", "proposal mode"), *alert_items(vault),
              *shannon_items(vault), *iwt_items(vault), *failure_items(data_dir)]
+    return {"paused": nosa_auto.paused(vault), "runs_auto": (vault / nosa_auto.FOLDER).is_dir(),
+            "watching": len(nosa_auto.AutoLedger(vault).watching()), "items": items}
+
+
+def publish(vault: Path, data_dir: Path, shared: Path, pc: str, now: datetime | None = None) -> None:
+    """Writes this PC's timeline where the other PC can read it (only this PC writes <pc>.json)."""
+    mine = own_timeline(vault, data_dir)
+    mine["items"] = sorted(mine["items"], key=lambda item: item["at"], reverse=True)[:ITEMS_SHOWN]
+    stamp = (now or datetime.now()).isoformat(timespec="minutes")
+    atomic_write(shared / SHARED_CHANGES / f"{pc}.json", json.dumps({**mine, "pc": pc, "at": stamp}, indent=1))
+
+
+def other_pcs(shared: Path, pc: str) -> list[dict[str, Any]]:
+    found = []
+    for path in sorted((shared / SHARED_CHANGES).glob("*.json")):
+        try:
+            other = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(other, dict) and path.stem != pc and isinstance(other.get("items"), list):
+            found.append({**other, "pc": path.stem})
+    return found
+
+
+def timeline(vault: Path, data_dir: Path, shared: Path | None = None, pc: str = "") -> dict[str, Any]:
+    mine = own_timeline(vault, data_dir)
+    items, pcs = mine["items"], []
+    for other in other_pcs(shared, pc) if shared is not None else []:
+        items += [{**item, "pc": other["pc"]} for item in other["items"] if isinstance(item, dict) and "at" in item]
+        pcs.append({"pc": other["pc"], "paused": str(other.get("paused") or ""), "at": str(other.get("at") or ""),
+                    "watching": int(other.get("watching") or 0), "runs_auto": bool(other.get("runs_auto"))})
     items.sort(key=lambda item: item["at"], reverse=True)
     counts: dict[str, int] = {}
     for item in items:
         counts[item["group"]] = counts.get(item["group"], 0) + 1
-    return {"paused": nosa_auto.paused(vault), "vault": str(vault), "counts": counts,
-            "watching": len(nosa_auto.AutoLedger(vault).watching()), "items": items[:ITEMS_SHOWN]}
+    return {"paused": mine["paused"], "runs_auto": mine["runs_auto"], "vault": str(vault), "counts": counts,
+            "watching": mine["watching"], "others": pcs, "items": items[:ITEMS_SHOWN]}

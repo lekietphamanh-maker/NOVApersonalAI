@@ -2864,7 +2864,8 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                                    self._iwt_summary)
                 return {"ok": True, "report": report}
             if action == "send":
-                return {"ok": True, "message": iwt.enter_self_update(vault, str(args.get("id") or ""))}
+                return {"ok": True, "message": iwt.enter_self_update(vault, str(args.get("id") or ""), self._shared_folder(),
+                                                                     self.pc)}
             return {"ok": True, "reports": iwt.reports(vault)}
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
@@ -2879,7 +2880,11 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
             {"role": "user", "content": text}])
 
     def _act_changes(self, _args: dict[str, Any]) -> dict[str, Any]:
-        return {"ok": True, **nova_changes.timeline(self._backup_folder(), _data_dir())}
+        return {"ok": True, **nova_changes.timeline(self._backup_folder(), _data_dir(), self._shared_folder(), self.pc)}
+
+    def _shared_folder(self) -> Path | None:
+        """The folder synced with the owner's other PC, None while sharing is off."""
+        return self._vault_folder() if self.settings.get("share_pcs") else None
 
     def _act_tune_now(self, _args: dict[str, Any]) -> dict[str, Any] | None:
         if USB:

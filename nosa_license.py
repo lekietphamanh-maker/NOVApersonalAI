@@ -33,7 +33,9 @@ class Source:
 
     @property
     def name(self) -> str:
-        return "-".join(self.url.rstrip("/").split("/")[-2:])
+        """owner-repo, safe as a file name whatever the URL holds (a Windows path, "..", odd characters)."""
+        parts = [part for part in re.split(r"[/\\]+", self.url) if part.strip(".")]
+        return re.sub(r"[^\w.-]+", "-", "-".join(parts[-2:])).strip("-.") or "source"
 
     def license_file(self) -> str:
         return f"licenses/{self.name}-{self.spdx}.txt"

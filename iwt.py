@@ -262,8 +262,8 @@ def reports(vault: Path, limit: int = REPORTS_SHOWN) -> list[dict[str, Any]]:
     return sorted(found, key=lambda report: report.get("at", ""), reverse=True)[:limit]
 
 
-def enter_self_update(vault: Path, report_id_: str) -> str:
-    """Queues a checked report for auto mode. Returns what happens next."""
+def enter_self_update(vault: Path, report_id_: str, shared: Path | None = None, pc: str = "") -> str:
+    """Queues a checked report for auto mode, here and, with a shared folder, for the other PC. Returns what happens next."""
     path = vault / FOLDER / f"{report_id_}.json"
     if not re.fullmatch(r"iwt-[0-9a-f]{10}", report_id_) or not path.exists():
         raise ValueError("Check it first: there's no report to send.")
@@ -274,10 +274,15 @@ def enter_self_update(vault: Path, report_id_: str) -> str:
               f"Their words: {report['input']}\nWhy it fits: {' '.join(report['pros'])}\n"
               f"Watch out for: {' '.join(report['cons'])}\n"
               "Add it the way Nova's code already does things, as small as it can be.")
-    nosa_finder.queue_iwt(vault, {"id": report["id"], "title": report["title"], "detail": detail,
-                                  "source": report["source"]})
+    entry = {"id": report["id"], "title": report["title"], "detail": detail, "source": report["source"]}
+    nosa_finder.queue_iwt(vault, entry)
+    if shared is not None:
+        nosa_finder.send_iwt(shared, pc, entry)
     save(vault, {**report, "queued": True})
-    if not (vault / nosa_egress.ALLOWED_FILE).exists():
-        return (f"Queued in {vault}, but auto mode isn't set up on this Vault yet. Set Settings → Vault to the same "
-                "folder the laptop's auto mode uses, or run scripts\\nosa_auto_schedule.ps1 on the laptop.")
-    return "Queued. Auto mode picks it up within the hour; the Changes tab in Memo's Library shows how it went."
+    if (vault / nosa_egress.ALLOWED_FILE).exists():
+        return "Queued. Auto mode picks it up within the hour; the Changes tab in Memo's Library shows how it went."
+    if shared is not None:
+        return ("Sent to your other PC through the shared folder. Once it syncs, auto mode there picks it up within "
+                "the hour; the Changes tab in Memo's Library shows how it went.")
+    return (f"Queued in {vault}, but auto mode doesn't run on this PC. Turn on Settings → Share with my other PC "
+            "here and on the laptop, and send it again.")

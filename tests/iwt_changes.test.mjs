@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { verdictLabel } from "../ui/iwt.js";
-import { visibleItems } from "../ui/changes.js";
+import { statusLines, visibleItems } from "../ui/changes.js";
 
 test("each verdict gets a label and a tone, unknown ones a neutral tone", () => {
   assert.deepEqual(verdictLabel("add it"), ["Add it", "go"]);
@@ -17,4 +17,12 @@ test("the Changes filter keeps one group and matches words in the title or detai
   assert.equal(visibleItems(items, "all", "").length, 3);
   assert.deepEqual(visibleItems(items, "failure", "").map((item) => item.title), ["open obs"]);
   assert.deepEqual(visibleItems(items, "all", "OBS").map((item) => item.title), ["open obs", "Rolled back"]);
+});
+
+test("the status shows whichever PC runs auto mode", () => {
+  assert.deepEqual(statusLines({ runs_auto: false, others: [] }), [{ text: "Auto mode doesn't run on this PC", paused: true }]);
+  assert.deepEqual(statusLines({ runs_auto: true, paused: "stopped by you", watching: 0 }),
+    [{ text: "auto mode paused: stopped by you", paused: true }]);
+  const lines = statusLines({ runs_auto: false, others: [{ pc: "LAPTOP", runs_auto: true, paused: "", watching: 2, at: "" }] });
+  assert.deepEqual(lines, [{ text: "LAPTOP: auto mode on · 2 changes on 24 h watch", paused: false }]);
 });

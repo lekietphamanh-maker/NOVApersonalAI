@@ -46,7 +46,8 @@ JudgeSet = Callable[[Work, Path | None], list[tuple[str, Judge]]]
 
 # ---------- work ----------
 
-def gather_work(vault: Path, data: Path, requirements: str, fetch: nosa_finder.Fetch | None) -> list[Work]:
+def gather_work(vault: Path, data: Path, requirements: str, fetch: nosa_finder.Fetch | None,
+                shared: Path | None = None) -> list[Work]:
     selfcode = nosa_selfcode.gather(vault)
     owner = [Work(task) for task in selfcode if task.source == "owner"]
     others = [Work(task) for task in selfcode if task.source != "owner"]
@@ -56,7 +57,7 @@ def gather_work(vault: Path, data: Path, requirements: str, fetch: nosa_finder.F
             advisories = nosa_finder.advisory_tasks(requirements, fetch)
         except Exception as exc:  # OSV down: the rest of the run goes on
             print(f"security advisories skipped: {exc}")
-    return nosa_finder.iwt_work(vault) + owner + nosa_finder.failure_tasks(data) + advisories + others
+    return nosa_finder.iwt_work(vault, shared) + owner + nosa_finder.failure_tasks(data) + advisories + others
 
 
 def fetch_source(source: nosa_license.Source, target: Path) -> Path:
@@ -183,7 +184,8 @@ def _drop_from_iwt_queue(vault: Path, task_id: str) -> None:
 
 def run(live: Path, vault: Path, data: Path, write: Writer, judges: JudgeSet, now: datetime | None = None,
         fetch: nosa_finder.Fetch | None = None, alert: Callable[[str], None] = print,
-        restart: Callable[[], None] | None = None, limit: int = TASKS_PER_RUN, only_iwt: bool = False) -> str:
+        restart: Callable[[], None] | None = None, limit: int = TASKS_PER_RUN, only_iwt: bool = False,
+        shared: Path | None = None) -> str:
     """One auto run. Returns a line for the log."""
     now = now or datetime.now()
     if not vault.is_dir():
@@ -196,7 +198,7 @@ def run(live: Path, vault: Path, data: Path, write: Writer, judges: JudgeSet, no
     state = _state(vault)
     done = state.setdefault("done", {})
     requirements = (live / "requirements.txt").read_text(encoding="utf-8") if (live / "requirements.txt").exists() else ""
-    work_list = [work for work in gather_work(vault, data, requirements, None if only_iwt else fetch)
+    work_list = [work for work in gather_work(vault, data, requirements, None if only_iwt else fetch, shared)
                  if work.task.id not in done and (not only_iwt or work.task.source == "iwt")]
     budget = RunLedger(vault / LEDGER_FILE)
     lines: list[str] = []
@@ -269,11 +271,13 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Clau
     parser.add_argument("--model", default="qwen3:8b")
     options = parser.parse_args(argv)
     data = data_dir()
+    shared = nosa_finder.shared_folder(data)
     if options.command == "watch":
         live, vault = (path.resolve() for path in options.paths)
         alert = nosa_alerts.phone_alert(data)
         for line in nosa_auto.watch(live, vault, data, alert=alert, restart=lambda: request_restart(vault)):
             print(line)
+        _publish(vault, data, shared)
         return 0
     nosa_repo, live, vault = (path.resolve() for path in options.paths)
     command = claude_code.find()
@@ -282,9 +286,22 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Clau
         return 2
     line = run(live, vault, data, nosa_selfcode.claude_writer(command), auto_judges(nosa_repo, vault, options.model),
                fetch=osv_fetch, alert=nosa_alerts.phone_alert(data), restart=lambda: request_restart(vault),
-               only_iwt=options.command == "iwt")
+               only_iwt=options.command == "iwt", shared=shared)
     print(line)
+    _publish(vault, data, shared)
     return 2 if line.startswith("Skipped") else 0
+
+
+def _publish(vault: Path, data: Path, shared: Path | None) -> None:  # pragma: no cover - part of main
+    """Lets the owner's other PC show this PC's changes in its Changes tab."""
+    if shared is None:
+        return
+    import nova_changes
+    from pc_sync import this_pc
+    try:
+        nova_changes.publish(vault, data, shared, this_pc())
+    except OSError as exc:
+        print(f"couldn't share the Changes timeline: {exc}")
 
 
 if __name__ == "__main__":

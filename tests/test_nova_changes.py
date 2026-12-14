@@ -41,6 +41,21 @@ class TimelineTests(unittest.TestCase):
                           ("failed request", "open obs"), ("proposal", "Fix typo")], kinds)
         self.assertEqual({"failure": 3, "change": 2, "alert": 2}, result["counts"])
 
+    def test_the_main_pc_shows_the_laptops_auto_mode_through_the_shared_folder(self) -> None:
+        laptop_vault, shared, data = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        nosa_auto.AutoLedger(laptop_vault).add(nosa_auto.Applied("a1", "Volume step", "b", "1", "2", "2026-12-14T03:31", "",
+                                                                 ["music.py"]))
+        nova_changes.publish(laptop_vault, data, shared, "LAPTOP", datetime(2026, 12, 14, 4, 0))
+        failure_notes.note(data, "open obs", "Nova said she couldn't do it", datetime(2026, 12, 14, 9, 0))
+
+        main_pc = nova_changes.timeline(Path(tempfile.mkdtemp()) / "no-auto", data, shared, "DESKTOP")
+        self.assertFalse(main_pc["runs_auto"])
+        self.assertEqual([{"pc": "LAPTOP", "paused": "", "at": "2026-12-14T04:00", "watching": 1, "runs_auto": True}],
+                         main_pc["others"])
+        self.assertEqual([("failed request", None), ("watching", "LAPTOP")],
+                         [(item["kind"], item.get("pc")) for item in main_pc["items"]])
+        self.assertEqual([], nova_changes.timeline(laptop_vault, data, shared, "LAPTOP")["others"])
+
     def test_an_empty_vault_is_an_empty_timeline(self) -> None:
         result = nova_changes.timeline(Path(tempfile.mkdtemp()) / "missing", Path(tempfile.mkdtemp()))
         self.assertEqual([], result["items"])

@@ -94,7 +94,7 @@ class IwtTests(unittest.TestCase):
 
     def test_enter_self_update_queues_it_once_and_says_when_auto_mode_is_missing(self) -> None:
         report = self.check("https://github.com/acme/talk")
-        self.assertIn("isn't set up", iwt.enter_self_update(self.vault, report["id"]))
+        self.assertIn("doesn't run on this PC", iwt.enter_self_update(self.vault, report["id"]))
         (self.vault / "auto" / "allowed_hosts.txt").write_text("github.com\n", encoding="utf-8")
         self.assertIn("within the hour", iwt.enter_self_update(self.vault, report["id"]))
         work = nosa_finder.iwt_work(self.vault)
@@ -104,6 +104,22 @@ class IwtTests(unittest.TestCase):
         self.assertTrue(iwt.reports(self.vault)[0]["queued"])
         with self.assertRaises(ValueError):
             iwt.enter_self_update(self.vault, "../../etc")
+
+    def test_the_main_pc_sends_it_to_the_laptops_auto_mode_through_the_shared_folder(self) -> None:
+        shared, laptop_vault, laptop_data = (Path(tempfile.mkdtemp()) for _ in range(3))
+        report = self.check("https://github.com/acme/talk")
+        self.assertIn("other PC", iwt.enter_self_update(self.vault, report["id"], shared, "DESKTOP-1"))
+        iwt.enter_self_update(self.vault, report["id"], shared, "DESKTOP-1")  # twice: still once
+        self.assertEqual([report["id"]], [entry["id"] for entry in
+                                          json.loads((shared / ".nova/iwt/DESKTOP-1.json").read_text(encoding="utf-8"))])
+        self.assertEqual([], nosa_finder.iwt_work(laptop_vault))
+        work = nosa_finder.iwt_work(laptop_vault, shared)
+        self.assertEqual([report["id"]], [item.task.id for item in work])
+        self.assertEqual("MIT", work[0].source.spdx)
+        self.assertIsNone(nosa_finder.shared_folder(laptop_data))
+        (laptop_data / "alfred_settings.json").write_text(json.dumps({"share_pcs": True, "second_brain_vault": str(shared)}),
+                                                         encoding="utf-8")
+        self.assertEqual(shared, nosa_finder.shared_folder(laptop_data))
 
 
 if __name__ == "__main__":

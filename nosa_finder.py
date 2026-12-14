@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 import failure_notes
+from atomic_file import atomic_write
 from nosa_license import Source
 from nosa_selfcode import Task, task_id
 
@@ -26,6 +27,7 @@ OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 OSV_VULN = "https://api.osv.dev/v1/vulns/"
 PIN = re.compile(r"^([A-Za-z0-9_.\-]+)==([A-Za-z0-9_.!+\-]+)\s*(;.*)?$")
 IWT_QUEUE = "auto/iwt_queue.json"
+SHARED_IWT = Path(".nova") / "iwt"  # in the folder the two PCs sync; each PC writes only <pc>.json
 
 Fetch = Callable[[str, dict | None], dict]  # (url, json body or None for GET) -> parsed JSON
 
@@ -97,15 +99,36 @@ def advisory_tasks(requirements: str, fetch: Fetch) -> list[Work]:
     return tasks
 
 
-def iwt_work(vault: Path) -> list[Work]:
+def shared_folder(data_dir: Path) -> Path | None:
+    """The folder this PC shares with the owner's other PC (Settings → Share with my other PC), None when off."""
     try:
-        entries = json.loads((vault / IWT_QUEUE).read_text(encoding="utf-8"))
+        settings = json.loads((data_dir / "alfred_settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(settings, dict) or not settings.get("share_pcs"):
+        return None
+    return Path(settings.get("second_brain_vault") or Path.home() / "Documents" / "Second Brain")
+
+
+def _entries(path: Path) -> list:
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    work = []
-    for entry in entries if isinstance(entries, list) else []:
-        if not isinstance(entry, dict) or not entry.get("id") or not entry.get("detail"):
+    return entries if isinstance(entries, list) else []
+
+
+def iwt_work(vault: Path, shared: Path | None = None) -> list[Work]:
+    """IWT requests from this PC's queue and, with a shared folder, the ones the other PC sent through it."""
+    entries = _entries(vault / IWT_QUEUE)
+    if shared is not None:
+        for sent in sorted((shared / SHARED_IWT).glob("*.json")):
+            entries += _entries(sent)
+    work, seen = [], set()
+    for entry in entries:
+        if not isinstance(entry, dict) or not entry.get("id") or not entry.get("detail") or entry["id"] in seen:
             continue
+        seen.add(entry["id"])
         raw = entry.get("source") or None
         source = Source(str(raw["url"]), str(raw.get("commit", "")), str(raw.get("spdx", ""))) \
             if isinstance(raw, dict) and raw.get("url") else None
@@ -114,16 +137,18 @@ def iwt_work(vault: Path) -> list[Work]:
     return work
 
 
-def queue_iwt(vault: Path, entry: dict) -> None:
-    """Adds one IWT request to the queue (Faba's "Enter self update"), once per id."""
-    path = vault / IWT_QUEUE
-    try:
-        entries = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        entries = []
+def _add_once(path: Path, entry: dict) -> None:
+    entries = _entries(path)
     if any(isinstance(item, dict) and item.get("id") == entry["id"] for item in entries):
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".part")
-    partial.write_text(json.dumps([*entries, entry], indent=1), encoding="utf-8")
-    partial.replace(path)
+    atomic_write(path, json.dumps([*entries, entry], indent=1))
+
+
+def queue_iwt(vault: Path, entry: dict) -> None:
+    """Adds one IWT request to this PC's queue (Faba's "Enter self update"), once per id."""
+    _add_once(vault / IWT_QUEUE, entry)
+
+
+def send_iwt(shared: Path, pc: str, entry: dict) -> None:
+    """Sends one IWT request to the other PC's auto mode through the shared folder, in this PC's own file."""
+    _add_once(shared / SHARED_IWT / f"{pc}.json", entry)

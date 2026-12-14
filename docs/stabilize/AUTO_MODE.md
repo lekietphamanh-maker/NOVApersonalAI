@@ -48,8 +48,14 @@ Paste a repo, a link (an article, a post) or an idea. Nova reads it the way self
 that can run before any code exists (`iwt.py`): the never list, the license, hosts off the allow list, new packages,
 the locked zone, fit with what Nova does, and the repo's age, size and stars. You get pros, cons, a verdict (add it,
 add as an idea, your call, skip, refused) and the plan. **Enter self update** queues it in `<vault>\auto\iwt_queue.json`;
-the hourly "NOSA auto watch" task builds it through every gate above. A refused one can't be queued. On the main PC,
-set Settings → Vault to the same folder the laptop uses, or the queue waits where the laptop can't see it.
+the hourly "NOSA auto watch" task builds it through every gate above. A refused one can't be queued.
+
+**From the main PC.** Auto mode runs on the laptop, so IWT on the main PC sends through the folder the two PCs already
+sync (Settings → Share with my other PC, on both): it writes `<shared folder>\.nova\iwt\<main PC>.json`, and the
+laptop's auto mode reads every PC's file there (it finds the folder from its own Nova settings). After each run and
+watch the laptop writes its timeline to `<shared folder>\.nova\changes\<laptop>.json`, so the main PC's Changes tab
+shows the laptop's changes, tagged with its name, next to its own failed requests. Each PC writes only its own files,
+so Syncthing never sees two PCs change one file.
 
 ## Your controls
 
