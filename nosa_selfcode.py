@@ -42,6 +42,8 @@ TASKS_PER_RUN = 2
 LOG_ERRORS_PER_RUN = 3
 DIFF_LINES_SHOWN = 400
 WRITER_TOOLS = "Read,Glob,Grep,Write,Edit"
+# Flags the writer's limits need; an older Claude Code without them doesn't get to write at all.
+WRITER_FLAGS_NEEDED = ("--tools", "--disallowedTools", "--strict-mcp-config", "dontAsk")
 INSTRUCTIONS = (
     "You are fixing one thing in Nova's own code, in the current folder (a git checkout of Nova). Read CLAUDE.md and "
     "follow its conventions. Change as little as the fix needs. You can read, write and edit files only: no commands, "
@@ -336,9 +338,51 @@ def _write_waiting(vault: Path, waiting: list[Task]) -> None:
     (vault / FOLDER / "waiting.md").write_text("\n".join(lines), encoding="utf-8")
 
 
-def claude_writer(command: str) -> Writer:
+def rule_path(folder: Path) -> str:
+    """A folder as Claude Code's permission rules write an absolute path: D:\\NOVAvault is //d/NOVAvault."""
+    text = str(folder).replace("\\", "/").rstrip("/")
+    drive = re.fullmatch(r"([A-Za-z]):(.*)", text)
+    if drive:
+        text = f"/{drive.group(1).lower()}{drive.group(2)}"
+    return "/" + text
+
+
+def private_folders(vault: Path, data: Path, live: Path) -> list[Path]:
+    """The owner's folders the writer has no business in: NOSA's Vault (backups of all of Nova's data), Nova's data
+    folder, the second brain (Settings, or its default) and the live Nova."""
+    try:
+        settings = json.loads((data / "alfred_settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        settings = {}
+    brain = settings.get("second_brain_vault") if isinstance(settings, dict) else None
+    return [vault, data, Path(brain or Path.home() / "Documents" / "Second Brain"), live]
+
+
+def writer_flags(denied: list[Path], restricted: bool = False) -> list[str]:
+    """Claude Code held to the work folder: file tools only, reads and writes pre-approved only inside it, nothing
+    asked (anything else is refused), and the owner's folders denied outright, since a deny beats every allow.
+    restricted (newer Claude Code): also ignore the owner's settings files and keep file tools inside the folder."""
+    deny = ["--disallowedTools", *(f"Read({rule_path(folder)}/**)" for folder in denied)] if denied else []
+    return ["--tools", WRITER_TOOLS, "--allowedTools", "Read(./**)", "Edit(./**)", "Write(./**)", "Glob", "Grep",
+            *deny, "--permission-mode", "dontAsk", "--strict-mcp-config", *(["--restricted"] if restricted else [])]
+
+
+def claude_writer(command: str, private: list[Path],
+                  runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> Writer:
+    """RuntimeError when this Claude Code can't take the limits (too old): then self-coding doesn't run."""
     import claude_code
-    return lambda text, folder: claude_code.run(text, folder, command, building=True, instructions="", tools=WRITER_TOOLS)
+    shown = runner([command, "--help"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    help_text = (shown.stdout or "") + (shown.stderr or "")
+    missing = [flag for flag in WRITER_FLAGS_NEEDED if flag not in help_text]
+    if missing:
+        raise RuntimeError(f"Claude Code is too old for self-coding's limits (no {', '.join(missing)}): run claude update.")
+    restricted = "--restricted" in help_text
+
+    def write(text: str, folder: Path) -> str:
+        # A denied folder holding the work folder would block the job itself, so that one is left out.
+        denied = [path for path in private if not Path(folder).resolve().is_relative_to(Path(path).resolve())]
+        return claude_code.run(text, folder, command, runner=runner, instructions="", flags=writer_flags(denied, restricted))
+    return write
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Claude Code, git and Ollama
@@ -358,7 +402,13 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Clau
     if not command:
         print("Skipped: Claude Code isn't installed on this PC.")
         return 2
-    line = run(repo, vault, claude_writer(command), standard_judges(repo, vault, options.model))
+    from data_folder import data_dir
+    try:
+        writer = claude_writer(command, private_folders(vault, data_dir(), repo))
+    except RuntimeError as exc:
+        print(f"Skipped: {exc}")
+        return 2
+    line = run(repo, vault, writer, standard_judges(repo, vault, options.model))
     print(line)
     return 2 if line.startswith("Skipped") else 0
 

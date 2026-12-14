@@ -29,6 +29,18 @@ Nothing is pushed or released. The main PC keeps the installed build from GitHub
    hooks off, Nova restarts, your phone gets a line. Changes to the HUD's server or pages mark a Shannon check
    as due; you run it from Shannon.
 
+## What the writer can read
+
+Claude Code writes each change with file tools only (Read, Glob, Grep, Write, Edit: no commands, no web, no MCP) and
+nothing is asked: what isn't allowed is refused. Reads and writes are allowed only inside its throwaway work folder,
+and these are denied outright, since a deny beats every allow: the Vault (it holds backups of all of Nova's data),
+Nova's data folder, the second brain folder (also the folder the two PCs share) and the live Nova. A newer Claude Code
+also gets `--restricted`. An older one without these flags doesn't write at all ("run claude update").
+
+What self-coding itself reads to find work: your requests, the Reviewer's safe fixes, errors in `nova.log` from the
+newest backup (they wait for your yes), failure notes (when, why and 80 redacted characters of the request), the IWT
+queue and the other PC's `.nova\iwt` files, and OSV advisories. Never your notes, memory, mail, calendar or screen.
+
 ## The watch
 
 Every hour for 24 h after a change (`nosa_auto.py watch`, `nosa_health.py`). A change is rolled back (`git revert`)

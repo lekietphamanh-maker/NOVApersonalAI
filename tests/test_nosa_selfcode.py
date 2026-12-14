@@ -168,5 +168,61 @@ class RunTests(unittest.TestCase):
         self.assertIn("the HUD lost its socket", waiting)
 
 
+class WriterLimitTests(unittest.TestCase):
+    """Claude Code, writing Nova's code, is held to its work folder and kept out of the owner's folders."""
+
+    def fake_claude(self, help_text: str):  # noqa: ANN201
+        calls = []
+
+        def runner(command, **kwargs):  # noqa: ANN001, ANN003
+            calls.append(command)
+            answer = help_text if command[-1] == "--help" else "Done."
+            return subprocess.CompletedProcess(command, 0, answer, "")
+        return runner, calls
+
+    def test_windows_and_posix_folders_become_absolute_rule_paths(self) -> None:
+        self.assertEqual("//d/NOVAvault", nosa_selfcode.rule_path(Path("D:\\NOVAvault\\")))
+        self.assertEqual("//c/Users/me/Documents/Second Brain",
+                         nosa_selfcode.rule_path(Path("C:\\Users\\me\\Documents\\Second Brain")))
+        self.assertEqual("//home/me/vault", nosa_selfcode.rule_path(Path("/home/me/vault")))
+
+    def test_the_private_folders_are_the_vault_data_second_brain_and_live_nova(self) -> None:
+        vault, data, live = (Path(tempfile.mkdtemp()) for _ in range(3))
+        self.assertEqual([vault, data, Path.home() / "Documents" / "Second Brain", live],
+                         nosa_selfcode.private_folders(vault, data, live))
+        (data / "alfred_settings.json").write_text(json.dumps({"second_brain_vault": "E:\\Brain"}), encoding="utf-8")
+        self.assertEqual(Path("E:\\Brain"), nosa_selfcode.private_folders(vault, data, live)[2])
+
+    def test_the_writer_gets_file_tools_only_inside_its_folder_and_every_private_folder_denied(self) -> None:
+        vault, work = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        runner, calls = self.fake_claude("--tools --disallowedTools --strict-mcp-config dontAsk --restricted")
+        write = nosa_selfcode.claude_writer("claude", [vault, Path("/home/me/brain")], runner)
+        self.assertEqual("Done.", write("Fix it.", work))
+        command = calls[-1]
+        self.assertEqual("Read,Glob,Grep,Write,Edit", command[command.index("--tools") + 1])
+        allowed = command[command.index("--allowedTools") + 1:command.index("--disallowedTools")]
+        self.assertEqual(["Read(./**)", "Edit(./**)", "Write(./**)", "Glob", "Grep"], allowed)
+        self.assertNotIn("Read", allowed)  # a bare Read or Edit would pre-approve every folder on the PC
+        denied = command[command.index("--disallowedTools") + 1:command.index("--permission-mode")]
+        self.assertEqual([f"Read({nosa_selfcode.rule_path(vault)}/**)", "Read(//home/me/brain/**)"], denied)
+        self.assertEqual(["dontAsk", "--strict-mcp-config", "--restricted"], command[command.index("--permission-mode") + 1:])
+
+    def test_a_private_folder_holding_the_work_folder_is_left_out_so_the_job_can_run(self) -> None:
+        vault = Path(tempfile.mkdtemp())
+        (vault / "scratch").mkdir()
+        runner, calls = self.fake_claude("--tools --disallowedTools --strict-mcp-config dontAsk")
+        nosa_selfcode.claude_writer("claude", [vault, Path("/home/me/brain")], runner)("Fix it.", vault / "scratch")
+        self.assertEqual(["Read(//home/me/brain/**)"], calls[-1][calls[-1].index("--disallowedTools") + 1:
+                                                                calls[-1].index("--permission-mode")])
+        self.assertNotIn("--restricted", calls[-1])
+
+    def test_an_older_claude_code_without_the_limits_does_not_write(self) -> None:
+        runner, calls = self.fake_claude("--allowedTools --permission-mode")
+        with self.assertRaises(RuntimeError) as raised:
+            nosa_selfcode.claude_writer("claude", [], runner)
+        self.assertIn("claude update", str(raised.exception))
+        self.assertEqual(1, len(calls))
+
+
 if __name__ == "__main__":
     unittest.main()

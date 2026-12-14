@@ -284,7 +284,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Clau
     if not command:
         print("Skipped: Claude Code isn't installed on this PC.")
         return 2
-    line = run(live, vault, data, nosa_selfcode.claude_writer(command), auto_judges(nosa_repo, vault, options.model),
+    try:
+        writer = nosa_selfcode.claude_writer(command, nosa_selfcode.private_folders(vault, data, live))
+    except RuntimeError as exc:
+        print(f"Skipped: {exc}")
+        return 2
+    line = run(live, vault, data, writer, auto_judges(nosa_repo, vault, options.model),
                fetch=osv_fetch, alert=nosa_alerts.phone_alert(data), restart=lambda: request_restart(vault),
                only_iwt=options.command == "iwt", shared=shared)
     print(line)
