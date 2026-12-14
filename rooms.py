@@ -99,7 +99,7 @@ SATELLITES: dict[str, dict[str, tuple[str, ...]]] = {
                "screen": ("screen", "screen assist", "screen reading")},
     "forge": {"build": ("build bench", "bench", "build", "building"), "rea": ("rea", "reverse engineer"),
               "code": ("code", "vs code", "coding"), "trading": ("trading",), "discover": ("discover", "new repos"),
-              "network": ("network",)},
+              "network": ("network",), "iwt": ("iwt", "i want this")},
     "max": {"sentry": ("sentry", "shannon"), "board": ("max board", "board"),
             "footprint": ("footprint", "digital footprint", "my footprint"), "power": ("power", "max mode")},
 }

@@ -527,7 +527,7 @@ class SlowPanelTests(unittest.TestCase):
         self.assertEqual(answer, {"ok": True, "lines": ["scanned"]})
         self.assertTrue(app.events.empty())  # nothing was queued for the main thread to run
         self.assertLess(time.monotonic() - started, 1)
-        self.assertEqual(dashboard.AlfredApp.OFF_MAIN_THREAD, {"network", "trading"})
+        self.assertEqual(dashboard.AlfredApp.OFF_MAIN_THREAD, {"network", "trading", "iwt"})
 
 
 class EveryButtonReachesNovaTests(unittest.TestCase):

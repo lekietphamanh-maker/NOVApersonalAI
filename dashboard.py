@@ -111,6 +111,9 @@ from phone_bridge import PhoneBridge
 import telegram_remote
 import cloud_relay
 import discover as discovery
+import iwt
+import nova_changes
+import page_reader
 import reverse_engineering
 import auto_tune
 import api_brains
@@ -885,11 +888,12 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                "tune_now", "auto_tune", "cloud_fallback", "edge0", "api_brain_add", "api_brain_use", "api_brain_remove",
                "api_brain_models", "cloud_agent_use", "cloud_agent_install", "cloud_agent_connect", "skills_board", "shannon_view", "shannon_start", "shannon_stop", "shannon_open", "shannon_fix", "shannon_pick", "galaxy_data", "update_now", "google_pick_client",
                "rea_report_text", "shannon_report_text", "room", "iris_camera", "roommaster", "roommasters_delegate",
-               "link_end"}
+               "link_end", "iwt", "changes"}
 
-    # These measure the network or replay years of prices for many seconds (a device scan can take 40 s) and touch only
+    # These measure the network, replay years of prices or read a repo and ask the local brain for many seconds (a device
+    # scan can take 40 s) and touch only
     # their own panel: they run on the page's request thread, one at a time, so voice, approvals and the HUD never wait.
-    OFF_MAIN_THREAD = frozenset({"network", "trading"})
+    OFF_MAIN_THREAD = frozenset({"network", "trading", "iwt"})
 
     def _action_from_page(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Runs on an HTTP thread: hand the action to the main thread and wait for its result."""
@@ -2849,6 +2853,33 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
 
     def _act_network(self, args: dict[str, Any]) -> dict[str, Any]:
         return self.network_panel.act(str(args.get("action") or "status"), args)
+
+    def _act_iwt(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Faba's IWT: dry-run what was pasted, list past checks, or send one to self update."""
+        vault, action = self._backup_folder(), str(args.get("action") or "list")
+        try:
+            if action == "check":
+                report = iwt.check(str(args.get("text") or ""), vault, Path(__file__).resolve().parent,
+                                   page_reader.fetch, lambda html, url: page_reader.main_content(html, url).markdown,
+                                   self._iwt_summary)
+                return {"ok": True, "report": report}
+            if action == "send":
+                return {"ok": True, "message": iwt.enter_self_update(vault, str(args.get("id") or ""))}
+            return {"ok": True, "reports": iwt.reports(vault)}
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001 - GitHub or the page can fail in many ways; say so on the panel
+            LOG.warning("IWT %s failed: %s", action, exc)
+            return {"ok": False, "error": f"Couldn't check it: {exc}"}
+
+    def _iwt_summary(self, text: str) -> str:
+        return self.agent.ask_local([
+            {"role": "system", "content": "In 2 plain sentences, say what this would add to a personal desktop "
+                                          "assistant. No lists, no hype."},
+            {"role": "user", "content": text}])
+
+    def _act_changes(self, _args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, **nova_changes.timeline(self._backup_folder(), _data_dir())}
 
     def _act_tune_now(self, _args: dict[str, Any]) -> dict[str, Any] | None:
         if USB:

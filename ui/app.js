@@ -11,6 +11,7 @@ import { createRea } from "./rea.js";
 import { createBuild } from "./build.js";
 import { createTrading } from "./trading.js";
 import { createNetwork } from "./network.js";
+import { createIwt } from "./iwt.js";
 import { createFootprint } from "./footprint.js";
 import { createShannon } from "./shannon.js";
 import { createSkills } from "./skills.js";
@@ -116,7 +117,7 @@ function labOpened(name, open) {
   $(`[data-act=${name}]`)?.classList.toggle("on", open);  // Footprint has no top-bar button: it opens from Max
   if (!open && solo === name) window.close();
   if (!open) { refreshOrbits(); return; }
-  for (const other of [world, routeView, library, rea, shannon, galaxy, skills, workplace, build, trading, network, footprint]) if (other && other !== labs[name] && other.isOpen()) other.close();
+  for (const other of [world, routeView, library, rea, shannon, galaxy, skills, workplace, build, trading, network, iwt, footprint]) if (other && other !== labs[name] && other.isOpen()) other.close();
   refreshOrbits();
 }
 const labs = {};
@@ -131,6 +132,7 @@ const trading = labs.trading = createTrading($("#trading"), { act: (...args) => 
   onOpenChange: (open) => labOpened("trading", open) });
 const network = labs.network = createNetwork($("#network"), { act: (...args) => act(...args),
   onOpenChange: (open) => labOpened("network", open) });
+const iwt = labs.iwt = createIwt($("#iwt"), { act: (...args) => act(...args), onOpenChange: (open) => labOpened("iwt", open) });
 const footprint = labs.footprint = createFootprint($("#footprint"), { act: (...args) => act(...args),
   confirm: (...args) => yesNo(...args), onOpenChange: (open) => labOpened("footprint", open) });
 const galaxy = labs.galaxy = createGalaxy($("#galaxy"), { act: (...args) => act(...args), onOpenChange: (open) => labOpened("galaxy", open) });
@@ -206,7 +208,9 @@ const ROOMS = [
       { id: "code", label: "Code", ask: "Open VS Code.", tools: ["run_code", "vscode", "deep_work", "archmancer", "optimize_prompt"] },
       { id: "trading", label: "Trading", open: press("[data-act=trading]"), tools: [] },
       { id: "discover", label: "Discover", ask: "Discover new repos for me.", tools: ["discover"] },
-      { id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] }] },
+      { id: "network", label: "Network", open: press("[data-act=network]"), tools: ["network"] },
+      { id: "iwt", label: "IWT", open: press("[data-act=iwt]"), tools: [],
+        hint: "paste a repo, link or idea: what self update would do with it" }] },
   { id: "max", name: "Max", label: "Advance", rgb: "255, 59, 92", theme: "crimson",
     title: "M.A.X · Monitoring, Assessment & eXploitation", tagline: "Max mode, with Sentry security inside it.",
     // Max is always a room. Sentry (the orange orb) only exists while Max mode is on, with the crimson board.
@@ -2012,6 +2016,7 @@ $("[data-act=workplace]").onclick = () => (workplace.isOpen() ? workplace.close(
 $("[data-act=build]").onclick = () => (build.isOpen() ? build.close() : build.open());
 $("[data-act=trading]").onclick = () => (trading.isOpen() ? trading.close() : trading.open());
 $("[data-act=network]").onclick = () => (network.isOpen() ? network.close() : network.open());
+$("[data-act=iwt]").onclick = () => (iwt.isOpen() ? iwt.close() : iwt.open());
 $("[data-act=advance]").onclick = () => act("advance", { on: !(state.settings || {}).advance });
 $("[data-act=library]").onclick = () => (library.isOpen() ? library.close() : library.open());
 $("[data-act=satellite]").onclick = () => {
@@ -2469,6 +2474,7 @@ document.addEventListener("keydown", (event) => {
   if (shannon.isOpen() && openPane === null && !typing && shannon.handleKey(event)) { event.preventDefault(); return; }
   if (trading.isOpen() && openPane === null && !typing && trading.handleKey(event)) { event.preventDefault(); return; }
   if (network.isOpen() && openPane === null && !typing && network.handleKey(event)) { event.preventDefault(); return; }
+  if (iwt.isOpen() && openPane === null && iwt.handleKey(event)) { event.preventDefault(); return; }
   if (footprint.isOpen() && openPane === null && footprint.handleKey(event)) { event.preventDefault(); return; }
   if (mapOpen && !typing && mindmap.handleKey(event)) { event.preventDefault(); return; }
   if (event.key === "Escape") {
@@ -2484,6 +2490,7 @@ document.addEventListener("keydown", (event) => {
     else if (skills.isOpen()) skills.close();
     else if (trading.isOpen()) trading.close();
     else if (network.isOpen()) network.close();
+    else if (iwt.isOpen()) iwt.close();
     else if (galaxy.isOpen()) galaxy.close();
     else if (mapOpen) openMap(false);
     else act("stop");

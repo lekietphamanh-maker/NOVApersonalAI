@@ -42,12 +42,22 @@ and Nova restarted when, compared with the day before it, Nova:
 A revert that conflicts stops: the change is marked stuck, auto mode pauses, and you get a phone alert. Rollback
 restores code only; your data is backed up before each change but never restored on its own.
 
+## IWT (I Want This), in Faba
+
+Paste a repo, a link (an article, a post) or an idea. Nova reads it the way self update would and runs the checks
+that can run before any code exists (`iwt.py`): the never list, the license, hosts off the allow list, new packages,
+the locked zone, fit with what Nova does, and the repo's age, size and stars. You get pros, cons, a verdict (add it,
+add as an idea, your call, skip, refused) and the plan. **Enter self update** queues it in `<vault>\auto\iwt_queue.json`;
+the hourly "NOSA auto watch" task builds it through every gate above. A refused one can't be queued. On the main PC,
+set Settings → Vault to the same folder the laptop uses, or the queue waits where the laptop can't see it.
+
 ## Your controls
 
 - Pause: `python nosa_auto.py stop <Vault>` (or put a `STOP` file in `<Vault>\auto`). Resume: `... resume <Vault>`.
 - Status: `python nosa_auto.py status <Vault>`.
-- Everything that went in, was rolled back or failed: `<Vault>\auto\changelog.md`, `ledger.json`, `alerts.md`,
-  `proposals\`. The Memo Library's Changes tab shows the same.
+- Everything that went in, was rolled back or failed: Memo → Library → **Changes** (`nova_changes.py`), one timeline
+  of the ledger, both changelogs, phone alerts, Shannon checks due, IWT checks and failed requests. The files behind
+  it: `<Vault>\auto\changelog.md`, `ledger.json`, `alerts.md`, `proposals\`.
 - The allow list: `<Vault>\auto\allowed_hosts.txt`. Only you add hosts to it.
 - Optional, admin: `scripts\nosa_egress_firewall.ps1` blocks a dedicated Python from the internet except through
   the allow list, so code can't go around the proxy.

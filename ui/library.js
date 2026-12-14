@@ -4,8 +4,9 @@
 
 import { h } from "./lab.js";
 import { askPhrase, mountWhatCanIDo } from "./whatcanido.js";
+import { createChanges } from "./changes.js";
 
-const SHELVES = { topics: "Topics", projects: "Projects", ideas: "Ideas", needs: "Needs you" };
+const SHELVES = { topics: "Topics", projects: "Projects", ideas: "Ideas", needs: "Needs you", changes: "Changes" };
 const STATUSES = { idea: "Idea", building: "Building", shipped: "Shipped", paused: "Paused" };
 const STATUS_ORDER = { building: 0, idea: 1, paused: 2, shipped: 3 };
 const KIND_LABEL = { topic: "Topic", about: "About", project: "Project", idea: "Idea", new: "New", empty: "Empty" };
@@ -75,6 +76,7 @@ export function createLibrary(root, { act, toast, confirm, onOpenChange }) {
   const $ = (selector) => root.querySelector(selector);
   const track = $("#lib-track"), ruler = $("#lib-ruler"), detail = $("#lib-detail"), orbit = $("#lib-orbit");
   const form = $("#lib-form"), search = $("#lib-search"), flashBox = $("#lib-flash");
+  const changesBox = $("#lib-changes"), changes = createChanges(changesBox, { act, query: () => query });
   let data = { topics: [], projects: [], needs: [] };
   let opened = false, shelf = "topics", topic = null, index = 0, query = "", expanded = false;
   const remembered = {}; // where each shelf was, to come back to it
@@ -159,7 +161,25 @@ export function createLibrary(root, { act, toast, confirm, onOpenChange }) {
     return parts;
   }
 
+  function markShelf() {
+    root.querySelectorAll("[data-shelf]").forEach((button) => button.classList.toggle("on", button.dataset.shelf === shelf));
+    $("#lib-needs-count").textContent = (data.needs || []).length ? String(data.needs.length) : "";
+    $("#lib-search-clear").hidden = !query;
+    $("#lib-crumb").textContent = shelf === "topic" ? ` / ${topic.name}` : ` / ${SHELVES[shelf]}`;
+  }
+
   function build() {
+    const onChanges = shelf === "changes";  // a list, not cards: the shelf, ruler and card panel step aside
+    for (const part of [$("#lib-stage"), ruler, detail, $("#lib-add")]) part.hidden = onChanges;
+    changesBox.hidden = !onChanges;
+    if (onChanges) {
+      cards = []; elements = [];
+      track.replaceChildren(); ruler.replaceChildren();
+      markShelf();
+      $("#lib-counter").textContent = "CHANGES";
+      changes.render();
+      return;
+    }
     cards = shelfCards();
     index = Math.max(0, Math.min(index, cards.length - 1));
     elements = cards.map((card, number) => {
@@ -175,10 +195,7 @@ export function createLibrary(root, { act, toast, confirm, onOpenChange }) {
       class: "lib-tick", type: "button", title: card.title, "aria-label": `${number + 1}: ${card.title}`,
       onclick: () => go(number),
     }, cards.length <= 24 || number % 5 === 0 || number === cards.length - 1 ? h("span", {}, pad(number + 1)) : null)));
-    root.querySelectorAll("[data-shelf]").forEach((button) => button.classList.toggle("on", button.dataset.shelf === shelf));
-    $("#lib-needs-count").textContent = (data.needs || []).length ? String(data.needs.length) : "";
-    $("#lib-search-clear").hidden = !query;
-    $("#lib-crumb").textContent = shelf === "topic" ? ` / ${topic.name}` : ` / ${SHELVES[shelf]}`;
+    markShelf();
     const color = accent();
     elements.forEach((element) => requestAnimationFrame(() => drawCloud(element.querySelector(".lib-field"), element.points, 0.6, color, false)));
     place();
@@ -186,6 +203,7 @@ export function createLibrary(root, { act, toast, confirm, onOpenChange }) {
 
   // ---------- the 3D shelf ----------
   function place() {
+    if (shelf === "changes") return;
     const width = track.clientWidth || 1000;
     const cardWidth = elements[0]?.offsetWidth || 260;
     elements.forEach((element, number) => {
@@ -292,6 +310,7 @@ export function createLibrary(root, { act, toast, confirm, onOpenChange }) {
     expanded = false;
     clearSearch();
     build();
+    if (name === "changes") changes.load();
   }
 
   function back() {
@@ -500,6 +519,7 @@ export function createLibrary(root, { act, toast, confirm, onOpenChange }) {
       if (inside.ok !== false) topic = inside;
     }
     build();
+    if (shelf === "changes") changes.load();
   }
 
   async function open() {

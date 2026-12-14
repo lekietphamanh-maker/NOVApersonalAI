@@ -46,6 +46,7 @@
     <button class="box" data-act="build" title="Building mode: a 3D electronics bench. Describe what to build and Nova wires it, with the parts list and the steps">Build</button>
     <button class="box" data-act="trading" title="Trading: paper trading only — scan, news, entry, exit, odds, risk and budget. No order is ever placed">Trading</button>
     <button class="box" data-act="network" title="Network: your home network in one place — real speed test, Wi-Fi and router status, who's on the network, speed history and alerts. Measured on this PC, nothing leaves it">Network</button>
+    <button class="box" data-act="iwt" title="IWT (I want this): paste a repo, a link or an idea; Nova dry-runs self update on it, gives pros, cons and a verdict, and can send it to self update">IWT</button>
     <button class="box advance-toggle" data-act="advance" title="Advance mode: the red board with your Library, skills, widgets and apps">Advance</button>
     <button class="box" data-pane="settings">Settings</button>
   </nav>
@@ -182,6 +183,7 @@
 <section id="trading" class="world lab lab-trading" hidden aria-label="Trading"></section>
 
 <section id="network" class="world lab lab-network" hidden aria-label="Network"></section>
+<section id="iwt" class="world lab lab-iwt" hidden aria-label="IWT: I want this"></section>
 <section id="footprint" class="world lab lab-footprint" hidden aria-label="Footprint"></section>
 
 <section id="workplace" class="workplace" hidden aria-label="Workplace">
@@ -227,6 +229,7 @@
       <button class="box small" data-shelf="projects" type="button">Projects</button>
       <button class="box small" data-shelf="ideas" type="button">Ideas</button>
       <button class="box small" data-shelf="needs" type="button">Needs you<span id="lib-needs-count"></span></button>
+      <button class="box small" data-shelf="changes" type="button" title="Every change to Nova and every failure">Changes</button>
     </nav>
     <label class="lib-search"><span aria-hidden="true">⌕</span><input id="lib-search" placeholder="Search your library…" maxlength="80" autocomplete="off" spellcheck="false"><button class="lib-search-clear" id="lib-search-clear" type="button" title="Clear search" hidden>×</button></label>
     <span id="lib-counter" class="lib-counter"></span>
@@ -240,6 +243,7 @@
     <button class="lib-arrow next" id="lib-next" type="button" aria-label="Next">›</button>
     <div class="lib-flash" id="lib-flash" aria-live="polite"></div>
   </div>
+  <section class="lib-changes" id="lib-changes" hidden aria-label="Changes" aria-live="polite"></section>
   <nav class="lib-ruler" id="lib-ruler" aria-label="Cards"></nav>
   <section class="lib-detail" id="lib-detail" aria-live="polite"></section>
   <p class="lib-hint">Click any card to open it · Search above to find anything · ← Back to go back · + New to add a project or an idea · Say “open robotics” or “open 3”</p>
