@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import os
 import queue
 import re
 import sys
@@ -525,6 +526,12 @@ def _keys(hwnd: int | None, spec: str) -> None:
     keyboard.send_keys(spec, pause=0.02)
 
 
+def _belongs_to_this_process(hwnd: int) -> bool:
+    pid = ctypes.c_ulong()
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return bool(hwnd) and pid.value == os.getpid()
+
+
 class Overlays:
     """Topmost, click-through, never-activated windows that only draw."""
 
@@ -535,6 +542,7 @@ class Overlays:
     def _show(self, geometry: str, build):
         import tkinter as tk
         user32 = ctypes.windll.user32
+        owners_window = user32.GetForegroundWindow()
         window = tk.Toplevel(self.root, bg=TRANSPARENT)
         window.overrideredirect(True)
         window.attributes("-topmost", True, "-transparentcolor", TRANSPARENT, "-alpha", 0.96)
@@ -546,6 +554,9 @@ class Overlays:
                               | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
         # Keeps overlays out of Nova's own screenshots (Windows 10 2004+; ignored elsewhere).
         user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+        # Tk shows the window before it can be styled, and Windows may activate it (or Tk's root) in that moment.
+        if owners_window and _belongs_to_this_process(user32.GetForegroundWindow()):
+            user32.SetForegroundWindow(owners_window)
         self.windows.append(window)
         return window
 
