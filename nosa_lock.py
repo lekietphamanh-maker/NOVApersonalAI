@@ -15,8 +15,8 @@ Every NOSA entry point (auto run, watch, IWT, proposal run, nightly, Reviewer, h
 - A stop writes why to stderr and <vault>/nosa-stopped.log, then ends the process with exit code 3. If the stop
   itself fails, the watchdog still ends the process. On Windows every program the job started is in a Job Object
   that the OS closes with the process, so they end with it, even if NOSA's process was killed instead. Before a
-  job starts, NOSA starts a test Python and checks Windows put it in that Job Object; if not (a launcher with a
-  Job Object of its own in front of NOSA can cause that), the job doesn't start. On macOS and Linux only NOSA's
+  job starts, NOSA starts a test Python and checks Windows put it in that Job Object; if not, the job doesn't
+  start. On macOS and Linux only NOSA's
   own process ends.
 """
 from __future__ import annotations
@@ -222,16 +222,18 @@ def _end_children_with_this_process(starts_inside: Callable[[int], bool] | None 
         kernel32.CloseHandle(job)
         raise Busy(f"couldn't put NOSA in a Job Object for the job's programs (error {error})")
     if not starts_inside(job):
-        kernel32.CloseHandle(job)
+        # NOSA is inside this job now, so closing it with kill-on-close still set would end NOSA before it says why.
+        limits.BasicLimitInformation.LimitFlags = 0
+        if kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+            kernel32.CloseHandle(job)
         raise Busy("a program this job starts would run outside its Job Object, so stopping the job could leave it "
-                   f"running. Start NOSA with the Python interpreter itself ({sys._base_executable}), not a "
-                   "launcher such as py.exe or a venv's Scripts\\python.exe")
+                   f"running (Python: {sys.executable})")
     _kill_on_close_job = job
 
 
 def _a_started_python_is_inside(job: int) -> bool:
     """Starts Python the way a job's programs start, and asks Windows whether the process that runs the code (not
-    a launcher in front of it, which py.exe and venvs put there) is in job."""
+    a launcher in front of it, which py.exe and venvs put there) is in job. It is ended before this returns."""
     import ctypes
     from ctypes import wintypes
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
