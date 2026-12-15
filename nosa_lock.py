@@ -1,6 +1,6 @@
 """One NOSA job at a time, and never beside Keith's "NovaVault Local Integrity" task.
 
-Every NOSA entry point (auto run, watch, IWT, proposal run, nightly, Reviewer) runs inside held():
+Every NOSA entry point (auto run, watch, IWT, proposal run, nightly, Reviewer, handoff) runs inside held():
 - The lock is the operating system's lock on <vault>/nosa.lock (flock on macOS and Linux, a byte-range lock on
   Windows). The OS lets go of it when the process ends, however it ends, so a crash can't leave a stale lock behind
   and nothing ever clears one by age or PID.
@@ -14,8 +14,10 @@ Every NOSA entry point (auto run, watch, IWT, proposal run, nightly, Reviewer) r
   - the watchdog itself fails.
 - A stop writes why to stderr and <vault>/nosa-stopped.log, then ends the process with exit code 3. If the stop
   itself fails, the watchdog still ends the process. On Windows every program the job started is in a Job Object
-  that the OS closes with the process, so they end with it, even if NOSA's process was killed instead. On macOS and
-  Linux only NOSA's own process ends.
+  that the OS closes with the process, so they end with it, even if NOSA's process was killed instead. Before a
+  job starts, NOSA starts a test Python and checks Windows put it in that Job Object; if not (a launcher with a
+  Job Object of its own in front of NOSA can cause that), the job doesn't start. On macOS and Linux only NOSA's
+  own process ends.
 """
 from __future__ import annotations
 
@@ -50,6 +52,7 @@ TIME_LIMITS = {
     "proposal run": timedelta(hours=4),
     "nightly": timedelta(hours=3),
     "reviewer": timedelta(hours=1),
+    "handoff": timedelta(hours=1),  # export, recheck, apply: run by hand, not scheduled
 }
 _QUERY = ("$t = Get-ScheduledTask -TaskName '{name}' -ErrorAction SilentlyContinue; "
           "if ($t) {{ $n = ($t | Get-ScheduledTaskInfo).NextRunTime; "
@@ -166,16 +169,25 @@ def stop_now(vault: Path, job: str) -> Callable[[str], None]:
         except OSError as exc:
             _tell(f"couldn't add that line to {vault / STOPPED_LOG}: {exc}\n")
         finally:
+            _end_the_jobs_programs()
             _exit(STOPPED_EXIT_CODE)
     return stop
 
 
-def _end_children_with_this_process() -> None:
+def _end_the_jobs_programs() -> None:
+    # Closing the job's last handle at exit does this too; ending them first doesn't wait on that.
+    if _kill_on_close_job is not None:
+        import ctypes
+        ctypes.WinDLL("kernel32").TerminateJobObject(ctypes.c_void_p(_kill_on_close_job), STOPPED_EXIT_CODE)
+
+
+def _end_children_with_this_process(starts_inside: Callable[[int], bool] | None = None) -> None:
     """Puts this process in a Job Object that kills everything in it when its last handle closes. The handle is
     kept for the life of the process, so that happens exactly when the process ends, however it ends."""
     global _kill_on_close_job
     if _kill_on_close_job is not None:
         return
+    starts_inside = starts_inside or _a_started_python_is_inside
     import ctypes
     from ctypes import wintypes
 
@@ -209,7 +221,43 @@ def _end_children_with_this_process() -> None:
         error = ctypes.get_last_error()
         kernel32.CloseHandle(job)
         raise Busy(f"couldn't put NOSA in a Job Object for the job's programs (error {error})")
+    if not starts_inside(job):
+        kernel32.CloseHandle(job)
+        raise Busy("a program this job starts would run outside its Job Object, so stopping the job could leave it "
+                   f"running. Start NOSA with the Python interpreter itself ({sys._base_executable}), not a "
+                   "launcher such as py.exe or a venv's Scripts\\python.exe")
     _kill_on_close_job = job
+
+
+def _a_started_python_is_inside(job: int) -> bool:
+    """Starts Python the way a job's programs start, and asks Windows whether the process that runs the code (not
+    a launcher in front of it, which py.exe and venvs put there) is in job."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    probe = subprocess.Popen([sys.executable, "-I", "-c", "import os, sys; print(os.getpid(), flush=True); "
+                              "sys.stdin.read()"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        pid = int(probe.stdout.readline())
+        process = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not process:
+            return False
+        inside = wintypes.BOOL()
+        try:
+            return bool(kernel32.IsProcessInJob(process, job, ctypes.byref(inside))) and bool(inside)
+        finally:
+            kernel32.CloseHandle(process)
+    except ValueError:
+        return False
+    finally:
+        probe.kill()  # a launcher in front ends its interpreter with it
+        probe.wait()
+        probe.stdin.close()
+        probe.stdout.close()
 
 
 def _read_within(integrity: Callable[[Path], IntegrityTask], vault: Path,

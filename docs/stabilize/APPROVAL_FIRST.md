@@ -28,7 +28,7 @@ design, Part C stays where KEI2ND left it: no scheduler, auto runner, re-lock, I
 
 1. **Export (Keith's account).**
    - It runs `git archive <commit>` into `D:\NOSA-work\inbox\<task>\`. That is a plain copy of the code with no `.git` and no hooks.
-   - It writes `task.json` beside it: the task text, the base commit and the base tree's SHA-256.
+   - It writes `task.json` beside it: the task text, the base commit and git's id of the base tree. The Vault keeps its own copy, and only that copy is trusted later: the writer can change the inbox.
 2. **Write and judge (`nosa-writer`).** Claude Code edits the copy and the judges run there. The writer's account produces `outbox\<task>\change.diff` and `report.json` with:
    - the base commit
    - `diff_sha256`
@@ -37,7 +37,7 @@ design, Part C stays where KEI2ND left it: no scheduler, auto runner, re-lock, I
    - It checks `diff_sha256` against the diff file and the base against `task.json`.
    - It runs the locked-zone and license checks on the diff text itself.
    - It shows the diff, the hashes and the judge results in Memo → Library → Changes, and in `proposals\<task>.md`.
-4. **Approve (Keith only).** Keith types `python nosa_auto.py approve <task> <diff_sha256>`. The approval is stored in the Vault, which `nosa-writer` can't reach. A changed or stale diff no longer matches, so it can't be applied.
+4. **Approve (Keith only).** Keith types `python nosa_handoff.py approve <vault> <task> <diff_sha256>`. It works only for a diff whose recheck passed. The approval is stored in the Vault, which `nosa-writer` can't reach. A changed or stale diff no longer matches, so it can't be applied.
 5. **Apply (Keith's account, a separate command).** It applies only if all of these hold:
    - the live checkout is clean
    - its HEAD equals the approved base
@@ -85,7 +85,8 @@ It stays off until reviewed. When it is turned on, it runs as `nosa-writer` on a
 - **How a stop works:**
   - It writes the reason to stderr and `nosa-stopped.log`, then ends NOSA's process with exit code 3.
   - If the log can't be written, or there is no stderr, the process still ends. If the stop itself fails, the watchdog ends the process anyway.
-  - On Windows, before a job starts, NOSA's process puts itself in a Job Object that ends everything inside when the process ends. Every program the job starts is inside it, so they all end with the process: on a stop, a crash, a kill, or a normal finish that leaves one running. If Windows refuses the Job Object, the job doesn't start.
+  - On Windows, before a job starts, NOSA's process puts itself in a Job Object that ends everything inside when the process ends, then starts a test Python and asks Windows whether that Python landed inside. If Windows refuses the Job Object, or the test Python is outside it, the job doesn't start. A stop also ends everything in the Job Object before NOSA exits.
+  - This is meant to end every program the job started, with the process: on a stop, a crash, a kill, or a normal finish that leaves one running. **It is not proven yet.** On KEI2ND (2026-12-14, v4 test copy) a program the job started outlived both a stop and a kill. The likely cause, not yet confirmed, is the launcher that a venv's `Scripts\python.exe` (or `py.exe`) puts in front of Python: it runs Python in a Job Object of its own that lets child programs leave. The test Python check above turns that case into a refusal to start. The Windows tests now run the job both through the plain interpreter and through a venv launcher.
   - On macOS and Linux only NOSA's own process ends.
 - **Times:**
   - The 02:30 integrity task stays as it is.
@@ -132,10 +133,15 @@ Built, not pushed or merged:
   - The nightly check and `nosa_reviewer.py` skip the Reviewer.
   - `nosa_auto.py status` prints the policy.
 - Step 2: `nosa_lock.py` wraps auto run, watch and IWT, the proposal run, the nightly check and the Reviewer, as in section 5.
-  - The watchdog bounds in section 5 are tested in real time with smaller numbers. The Job Object test runs only on Windows: it stops a job, then kills one, and checks that a program the job started ends both times.
+  - The watchdog bounds in section 5 are tested in real time with smaller numbers. The Job Object tests run only on Windows: they stop a job, then kill one, and check that a program the job started ends both times, once with the plain interpreter and once through a venv launcher (where NOSA refusing to start also passes); and they check the refusal when a started program would be outside the Job Object.
   - The schedule scripts' defaults moved to 04:00 (nightly) and 05:00 (proposal run). No task was created or changed.
 - Steps 5 and 6: `scripts\nosa_writer_account.ps1` (fixtures only) and `scripts\nosa_isolation_probe.ps1`.
   - The setup script stops before any change if the account, the test folder or the profile fixture already exists. It creates every file and folder new, checks each `icacls` call, and reads the permissions back before it writes the canaries.
   - The probe gives its test files new unique names and writes each run's result to a new file.
 
-Not built yet: export, inbox and outbox (step 3), and `approve`/`apply` (step 4). Until those exist, an approved change has no apply path.
+- Steps 3 and 4: `nosa_handoff.py` (`export`, `write`, `recheck`, `approve`, `apply`).
+  - `export`, `recheck` and `apply` run inside the NOSA lock. `write` runs as `nosa-writer`, which can't reach the Vault or its lock; it works only in `<work>`.
+  - The writer's account runs the off-limits and tests judges. The brain and UI judges aren't in this path yet.
+  - Your account's recheck trusts nothing from the outbox. It checks the diff's SHA-256 and base against the Vault's record, applies the diff to a fresh copy of the base, and runs the off-limits and test-lock checks itself. A forged "passed" report, an off-limits file, a changed base or a changed test lock is rejected.
+  - `apply` refuses a diff whose SHA-256 differs from the approved one, a live checkout that is dirty or has moved off the approved base, and a task that was applied already. It backs up Nova's data, commits the change, and puts it in the auto-mode ledger, so the 24-hour watch and rollback take over.
+  - These commands are run by hand. No scheduled task runs them yet.

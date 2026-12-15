@@ -296,21 +296,40 @@ class JobObjectTests(unittest.TestCase):
         self.kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
         self.kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
+    HOLDING = ("import subprocess, sys, time; from datetime import timedelta; from pathlib import Path; "
+               "import nosa_lock\n"
+               "try:\n"
+               "    lock = nosa_lock.held(Path(sys.argv[1]), 'auto run', integrity=lambda v: nosa_lock.IntegrityTask(), "
+               "limit=timedelta(seconds=float(sys.argv[2]))); lock.__enter__()\n"
+               "except nosa_lock.Busy as exc:\n"
+               "    print('refused', exc, flush=True); sys.exit(4)\n"
+               "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])\n"
+               "print(grandchild.pid, flush=True); time.sleep(600)")
+
     def test_the_jobs_programs_end_when_it_is_stopped_or_killed(self) -> None:
-        holding = ("import subprocess, sys, time; from datetime import timedelta; from pathlib import Path; "
-                   "import nosa_lock; "
-                   "lock = nosa_lock.held(Path(sys.argv[1]), 'auto run', integrity=lambda v: nosa_lock.IntegrityTask(), "
-                   "limit=timedelta(seconds=float(sys.argv[2]))); lock.__enter__(); "
-                   "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)']); "
-                   "print(grandchild.pid, flush=True); time.sleep(600)")
+        self.assert_no_program_outlives_the_job(sys.executable)
+
+    def test_a_venv_launcher_in_front_ends_the_programs_too_or_the_job_never_starts(self) -> None:
+        # Scripts\python.exe in a venv starts the real interpreter in a Job Object of its own; KEI2ND runs this way.
+        import venv
+        folder = Path(tempfile.mkdtemp()) / "venv"
+        venv.create(folder, with_pip=False)
+        self.assert_no_program_outlives_the_job(str(folder / "Scripts" / "python.exe"))
+
+    def assert_no_program_outlives_the_job(self, python: str) -> None:
         for how, limit in (("stopped", "5"), ("killed", "600")):
             with self.subTest(how):
-                vault = self.vault / how
-                child = subprocess.Popen([sys.executable, "-c", holding, str(vault), limit], cwd=REPO,
+                vault = self.vault / Path(python).parent.name / how
+                child = subprocess.Popen([python, "-c", self.HOLDING, str(vault), limit], cwd=REPO,
                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 try:
+                    said = child.stdout.readline()
+                    if said.startswith("refused"):
+                        self.assertIn("would run outside its Job Object", said)
+                        self.assertEqual(4, child.wait(60))
+                        continue
                     grandchild = self.kernel32.OpenProcess(self.SYNCHRONIZE | self.PROCESS_TERMINATE, False,
-                                                           int(child.stdout.readline()))
+                                                           int(said))
                     self.assertTrue(grandchild, "couldn't open the grandchild")
                     if how == "killed":
                         child.kill()
@@ -328,6 +347,22 @@ class JobObjectTests(unittest.TestCase):
                     child.wait(30)
                     child.stdout.close()
                     child.stderr.close()
+
+    def test_the_job_doesnt_start_when_a_started_program_would_be_outside_its_job_object(self) -> None:
+        refusing = ("import nosa_lock\n"
+                    "try:\n"
+                    "    nosa_lock._end_children_with_this_process(lambda job: False)\n"
+                    "except nosa_lock.Busy as exc:\n"
+                    "    print(exc)")
+        said = subprocess.run([sys.executable, "-c", refusing], cwd=REPO, capture_output=True, text=True, timeout=60)
+        self.assertIn("a program this job starts would run outside its Job Object", said.stdout)
+
+    def test_a_python_started_from_inside_the_job_is_in_it(self) -> None:
+        checking = ("import nosa_lock\n"
+                    "nosa_lock._end_children_with_this_process()\n"
+                    "print(nosa_lock._a_started_python_is_inside(nosa_lock._kill_on_close_job))")
+        said = subprocess.run([sys.executable, "-c", checking], cwd=REPO, capture_output=True, text=True, timeout=60)
+        self.assertEqual("True", said.stdout.strip(), said.stderr)
 
 
 class ReadTaskTests(unittest.TestCase):
