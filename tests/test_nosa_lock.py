@@ -365,6 +365,19 @@ class JobObjectTests(unittest.TestCase):
         self.assertEqual("True", said.stdout.strip(), said.stderr)
 
 
+class OutsideJobObjectReasonTests(unittest.TestCase):
+    def test_the_microsoft_store_python_is_named_with_the_way_out(self) -> None:
+        store = (r"C:\Users\k\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0"
+                 r"\python.exe")
+        reason = nosa_lock.outside_job_object_reason(r"C:\NosaTest\venv\Scripts\python.exe", store)
+        self.assertIn("would run outside its Job Object", reason)
+        self.assertIn("Microsoft Store Python: install Python from python.org", reason)
+
+    def test_any_other_python_gets_the_plain_reason(self) -> None:
+        plain = r"C:\Users\k\AppData\Local\Programs\Python\Python313\python.exe"
+        self.assertNotIn("Store", nosa_lock.outside_job_object_reason(plain, plain))
+
+
 class ReadTaskTests(unittest.TestCase):
     def setUp(self) -> None:
         self.vault = Path(tempfile.mkdtemp())

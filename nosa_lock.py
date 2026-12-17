@@ -226,9 +226,18 @@ def _end_children_with_this_process(starts_inside: Callable[[int], bool] | None 
         limits.BasicLimitInformation.LimitFlags = 0
         if kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
             kernel32.CloseHandle(job)
-        raise Busy("a program this job starts would run outside its Job Object, so stopping the job could leave it "
-                   f"running (Python: {sys.executable})")
+        raise Busy(outside_job_object_reason(sys.executable, getattr(sys, "_base_executable", sys.executable)))
     _kill_on_close_job = job
+
+
+def outside_job_object_reason(python: str, base_python: str) -> str:
+    reason = ("a program this job starts would run outside its Job Object, so stopping the job could leave it "
+              f"running (Python: {python})")
+    if "\\windowsapps\\" in f"{python}\\{base_python}".lower():
+        # A Store app's python.exe is started by Windows' app activation, not as this process's child.
+        reason += (". This is the Microsoft Store Python: install Python from python.org, make a venv with it, and "
+                   "give that venv's python.exe to the NOSA scripts with -Python")
+    return reason
 
 
 def _a_started_python_is_inside(job: int) -> bool:
