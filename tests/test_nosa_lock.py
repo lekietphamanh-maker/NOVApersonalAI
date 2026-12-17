@@ -365,6 +365,31 @@ class JobObjectTests(unittest.TestCase):
         self.assertEqual("True", said.stdout.strip(), said.stderr)
 
 
+@unittest.skipUnless(sys.platform == "win32", "the schedule scripts are Windows PowerShell")
+class SchedulePythonTests(unittest.TestCase):
+    """scripts\\nosa_python.ps1 refuses, at scheduling time, a Python whose started programs NOSA can't contain."""
+
+    def resolve(self, python: str) -> subprocess.CompletedProcess:
+        script = f". '{REPO / 'scripts' / 'nosa_python.ps1'}'; Resolve-NosaPython '{REPO}' '{python}'"
+        return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                              capture_output=True, text=True, timeout=120)
+
+    def test_a_python_that_passes_the_job_object_check_is_used(self) -> None:
+        done = self.resolve(sys.executable)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(str(Path(sys.executable).resolve()).lower(), done.stdout.strip().lower())
+
+    def test_a_python_that_fails_it_is_refused_with_the_reason(self) -> None:
+        # Stands in for the Store Python: has pytest, but NOSA's check refuses it.
+        refusing = Path(tempfile.mkdtemp()) / "python.cmd"
+        refusing.write_bytes(b'@echo off\r\nif "%2"=="pytest" exit /b 0\r\n'
+                             b'echo nosa_lock.Busy: a stand-in refusal 1>&2\r\nexit /b 1\r\n')
+        done = self.resolve(str(refusing))
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("NOSA can't run with", done.stdout + done.stderr)
+        self.assertIn("a stand-in refusal", done.stdout + done.stderr)
+
+
 class OutsideJobObjectReasonTests(unittest.TestCase):
     def test_the_microsoft_store_python_is_named_with_the_way_out(self) -> None:
         store = (r"C:\Users\k\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0"
