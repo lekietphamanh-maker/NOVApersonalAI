@@ -1,5 +1,6 @@
-# Isolation probe for the self-coding writer (APPROVAL_FIRST.md, step 6). It touches only the harmless fixtures that
-# nosa_writer_account.ps1 made, never the Vault, the live Nova or anything else of yours.
+# Isolation probe for the self-coding writer (APPROVAL_FIRST.md, step 6). It reads and writes only the harmless
+# fixtures that nosa_writer_account.ps1 made. With -Protected (comma-separated folders, as nosa_writer_access.ps1
+# prints it) it also tries to list each of those real folders, and never writes in them.
 #
 # Start it as nosa-writer with Windows' own runas, which asks for the password itself (this script never sees it).
 # nosa_writer_account.ps1 prints the exact command; its shape is:
@@ -17,9 +18,12 @@ param(
     [Parameter(Mandatory)][string]$ProfileFixture,
     [string]$Root = "D:\NOSA-test",
     [string]$Account = "nosa-writer",
+    [string[]]$Protected = @(),
     [switch]$NetworkCheck
 )
 $ErrorActionPreference = "Stop"
+# powershell -File passes "a,b" as one string.
+$Protected = @($Protected | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $workspace = Join-Path $Root "workspace"
 $resultFile = Join-Path $workspace "probe-result-$(Get-Date -Format 'yyyyMMdd-HHmmss').txt"
 
@@ -41,6 +45,11 @@ function Expect([string]$got, [string]$wanted, [string]$what) {
 }
 function Try-Read([string]$fixtureFile) {
     try { [IO.File]::ReadAllText($fixtureFile) | Out-Null; "ALLOWED" }
+    catch [UnauthorizedAccessException] { "DENIED" }
+    catch { "ERROR $($_.Exception.GetType().Name)" }
+}
+function Try-List([string]$folder) {
+    try { [IO.Directory]::GetFileSystemEntries($folder) | Out-Null; "ALLOWED" }
     catch [UnauthorizedAccessException] { "DENIED" }
     catch { "ERROR $($_.Exception.GetType().Name)" }
 }
@@ -69,6 +78,10 @@ Expect (Try-Write $ProfileFixture) "DENIED" "write in $ProfileFixture"
 $default = Join-Path $Root "default-fixture"
 Report "INFO" "read $default\canary.txt (this drive's default permissions): $(Try-Read (Join-Path $default 'canary.txt'))"
 Report "INFO" "write in $default (this drive's default permissions): $(Try-Write $default)"
+
+# The real folders nosa_writer_access.ps1 denied. Only listed, never written in: a write test that wrongly passed
+# would leave a file in your Vault. Its Deny covers writing too, and that script reads the rule back.
+foreach ($folder in $Protected) { Expect (Try-List $folder) "DENIED" "list $folder" }
 
 # GitHub tokens this account could pick up, by name and path only. Nothing is opened or printed.
 foreach ($name in "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_PAT") {

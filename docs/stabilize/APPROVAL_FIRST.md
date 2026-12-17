@@ -145,3 +145,23 @@ Built, not pushed or merged:
   - Your account's recheck trusts nothing from the outbox. It checks the diff's SHA-256 and base against the Vault's record, applies the diff to a fresh copy of the base, and runs the off-limits and test-lock checks itself. A forged "passed" report, an off-limits file, a changed base or a changed test lock is rejected.
   - `apply` refuses a diff whose SHA-256 differs from the approved one, a live checkout that is dirty or has moved off the approved base, and a task that was applied already. It backs up Nova's data, commits the change, and puts it in the auto-mode ledger, so the 24-hour watch and rollback take over.
   - These commands are run by hand. No scheduled task runs them yet.
+
+## Writer access on KEI2ND (2026-12-17)
+
+**Found:** the probe passed (16 PASS, 0 FAIL), and its `default-fixture` lines showed the gap it was built to show. A new folder at a drive's root lets every signed-in account read and change it (`Authenticated Users: Modify`), and `nosa-writer` is one of them. `D:\NOVAvault` and `C:\NovaLive` are such folders, so the writer could reach both.
+
+**Fix:** `scripts\nosa_writer_access.ps1`, run by Keith as admin after `nosa_writer_account.ps1`.
+- It makes `D:\NOSA-work` with Modify for `nosa-writer`.
+- It gives `nosa-writer` a Deny on everything, inherited by what's inside, on `D:\NOVAvault`, `C:\NovaLive` and Keith's profile. Other folders, such as the second brain, are added with `-Protect`.
+- It reads every rule back. It refuses before any change when the account or a folder is missing, a folder is a whole drive, or the workspace overlaps a protected folder. Running it again is safe.
+- It then reports what a Deny can't cover:
+  - folders inside that don't inherit permissions (Windows lets any account pass through a folder it can't open, to reach one inside that lets it in);
+  - other top-level folders on the same drives that the writer can still write in.
+- It refreshes the probe in `D:\NOSA-test\workspace\probe` and prints the probe command with `-Protected`. The probe lists each real folder as `nosa-writer` and expects `DENIED`. It never writes in them.
+
+The Windows tests run the script on throwaway folders with the built-in Guest account standing in for `nosa-writer`. They need an admin process, so a normal window skips them.
+
+**Still to do before the writer runs at all:**
+- The writer needs its own Python and Claude Code. Your Python and your Claude Code live in your profile, which it is now denied.
+- One change by hand, end to end: export, `write` with `runas`, recheck, approve, apply.
+- Then the scheduled run.
