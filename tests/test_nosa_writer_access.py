@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "nosa_writer_access.ps1"
 STAND_IN = "Guest"
+# Started from PowerShell 7 (as GitHub's runner does), Windows PowerShell inherits 7's module path and can't load
+# Get-Acl. Without the variable it uses its own.
+WINDOWS_POWERSHELL_ENV = {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
 
 
 def _is_admin() -> bool:
@@ -22,7 +26,7 @@ def _is_admin() -> bool:
 
 def _powershell(command: str) -> subprocess.CompletedProcess:
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, timeout=300, env=WINDOWS_POWERSHELL_ENV)
 
 
 @unittest.skipUnless(_is_admin(), "needs an admin process on Windows")
@@ -45,7 +49,7 @@ class WriterAccessTests(unittest.TestCase):
         return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
                                "-Account", account, "-Work", str(work or self.work), "-Protect", folders,
                                "-TestRoot", str(self.root / "test")],
-                              capture_output=True, text=True, timeout=300)
+                              capture_output=True, text=True, timeout=300, env=WINDOWS_POWERSHELL_ENV)
 
     def stand_in_rules(self, path: Path) -> list[dict]:
         done = _powershell(
