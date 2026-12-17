@@ -1,4 +1,4 @@
-# Registers NOSA's nightly run on the spare laptop (the Vault PC): every day at 02:30, as you, only when you're
+# Registers NOSA's nightly run on the spare laptop (the Vault PC): every day at 04:00, as you, only when you're
 # signed in, on battery too, and it waits for the laptop to wake if it was asleep. The run includes the Reviewer
 # (every 3 days). Run it once in PowerShell from the Nova checkout:
 #   powershell -ExecutionPolicy Bypass -File scripts\nosa_schedule.ps1 -Vault D:\NOVAvault
@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Vault,
     [string]$Repo = (Resolve-Path "$PSScriptRoot\..").Path,
     [string]$Python = "",
-    [string]$At = "02:30"
+    [string]$At = "04:00"  # after the 02:30 NovaVault Local Integrity task; nosa_lock.py checks it too
 )
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\nosa_python.ps1"

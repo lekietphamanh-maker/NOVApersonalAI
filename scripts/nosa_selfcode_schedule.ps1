@@ -1,4 +1,4 @@
-# Registers NOSA self-coding (proposal mode) on the spare laptop: every day at 03:30, after the 02:30 checks, as you,
+# Registers NOSA self-coding (proposal mode) on the spare laptop: every day at 05:00, after the 04:00 checks, as you,
 # only when you're signed in, on battery too; it waits for the laptop to wake if it was asleep. Run it once in
 # PowerShell from the Nova checkout on the laptop:
 #   powershell -ExecutionPolicy Bypass -File scripts\nosa_selfcode_schedule.ps1 -Vault D:\NOVAvault -Model qwen3:8b
@@ -11,7 +11,7 @@ param(
     [string]$Repo = (Resolve-Path "$PSScriptRoot\..").Path,
     [string]$Python = "",
     [string]$Model = "qwen3:8b",
-    [string]$At = "03:30"
+    [string]$At = "05:00"
 )
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\nosa_python.ps1"

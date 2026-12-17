@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+import nosa_policy
 import nosa_vault
 
 Check = tuple[str, Callable[[], tuple[bool, str]]]
@@ -71,7 +72,8 @@ def reviewer_check(repo: Path, vault: Path) -> tuple[bool, str]:  # pragma: no c
 def standard_checks(repo: Path, vault: Path) -> list[Check]:
     return [("restore drill", lambda: drill_check(vault)), ("test lock", lambda: lock_check(repo, vault)),
             ("fake desktop", fake_desktop_check), ("golden conversations", golden_check),
-            ("drift", drift_check), ("reviewer", lambda: reviewer_check(repo, vault))]
+            ("drift", drift_check),
+            *([("reviewer", lambda: reviewer_check(repo, vault))] if nosa_policy.load(vault).reviewer else [])]
 
 
 def run(checks: list[Check], vault: Path, now: datetime | None = None) -> tuple[bool, Path]:
@@ -99,7 +101,13 @@ def main() -> int:  # pragma: no cover
         return 2
     repo, vault = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     sys.path.insert(0, str(repo))
-    ok, report = run(standard_checks(repo, vault), vault)
+    import nosa_lock
+    try:
+        with nosa_lock.held(vault, "nightly"):
+            ok, report = run(standard_checks(repo, vault), vault)
+    except nosa_lock.Busy as exc:
+        print(f"Skipped: {exc}.")
+        return 2
     print(report.read_text(encoding="utf-8"))
     return 0 if ok else 1
 

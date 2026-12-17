@@ -14,6 +14,7 @@ in today, or when auto mode is paused. A change that touches the HUD's server or
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -27,6 +28,7 @@ import nosa_auto
 import nosa_egress
 import nosa_finder
 import nosa_license
+import nosa_policy
 import nosa_sandbox
 import nosa_selfcode
 from nosa_budget import RunLedger
@@ -47,17 +49,19 @@ JudgeSet = Callable[[Work, Path | None], list[tuple[str, Judge]]]
 # ---------- work ----------
 
 def gather_work(vault: Path, data: Path, requirements: str, fetch: nosa_finder.Fetch | None,
-                shared: Path | None = None) -> list[Work]:
+                shared: Path | None = None, third_party: bool = False) -> list[Work]:
+    """third_party (policy.json): IWT requests and security advisories count as work only when Keith turned it on."""
     selfcode = nosa_selfcode.gather(vault)
     owner = [Work(task) for task in selfcode if task.source == "owner"]
     others = [Work(task) for task in selfcode if task.source != "owner"]
     advisories: list[Work] = []
-    if fetch is not None:
+    if fetch is not None and third_party:
         try:
             advisories = nosa_finder.advisory_tasks(requirements, fetch)
         except Exception as exc:  # OSV down: the rest of the run goes on
             print(f"security advisories skipped: {exc}")
-    return nosa_finder.iwt_work(vault, shared) + owner + nosa_finder.failure_tasks(data) + advisories + others
+    iwt = nosa_finder.iwt_work(vault, shared) if third_party else []
+    return iwt + owner + nosa_finder.failure_tasks(data) + advisories + others
 
 
 def fetch_source(source: nosa_license.Source, target: Path) -> Path:
@@ -119,9 +123,18 @@ def mark_shannon_due(vault: Path, entry: nosa_auto.Applied) -> None:
     path.write_text(json.dumps(due[-20:], indent=1), encoding="utf-8")
 
 
+def diff_sha256(live: Path, branch: str) -> str:
+    """Names one exact change: what Keith reviews and, later, approves."""
+    return hashlib.sha256(nosa_auto.git(live, "diff", "--binary", f"HEAD...{branch}").encode("utf-8")).hexdigest()
+
+
 def install(work: Work, proposal: nosa_selfcode.Proposal, live: Path, vault: Path, data: Path, now: datetime,
             fetched: Path | None) -> str:
     """Puts a passed change into the live Nova, or says why it stays a proposal."""
+    if nosa_policy.load(vault).approval_required:
+        base = nosa_auto.git(live, "rev-parse", "HEAD").strip()
+        return (f"waiting for your approval: diff sha256 {diff_sha256(live, proposal.branch)} on base {base} "
+                f"(branch {proposal.branch})")
     size = diff_size(live, proposal.branch)
     if size > MAX_AUTO_LINES:
         return f"left as a proposal: {size} changed lines is over auto mode's {MAX_AUTO_LINES}"
@@ -192,13 +205,17 @@ def run(live: Path, vault: Path, data: Path, write: Writer, judges: JudgeSet, no
         return f"Skipped: the Vault folder {vault} isn't there."
     if nosa_auto.git(live, "status", "--porcelain").strip():
         return "Skipped: the live checkout has uncommitted changes."
+    policy = nosa_policy.load(vault)
+    if only_iwt and not policy.third_party:
+        return "Skipped: IWT is off (third_party is false in policy.json)."
     ignore_source_folder(live)
     proposals = vault / nosa_auto.FOLDER / "proposals"
     proposals.mkdir(parents=True, exist_ok=True)
     state = _state(vault)
     done = state.setdefault("done", {})
     requirements = (live / "requirements.txt").read_text(encoding="utf-8") if (live / "requirements.txt").exists() else ""
-    work_list = [work for work in gather_work(vault, data, requirements, None if only_iwt else fetch, shared)
+    work_list = [work for work in gather_work(vault, data, requirements, None if only_iwt else fetch, shared,
+                                             policy.third_party)
                  if work.task.id not in done and (not only_iwt or work.task.source == "iwt")]
     budget = RunLedger(vault / LEDGER_FILE)
     lines: list[str] = []
@@ -260,16 +277,28 @@ def osv_fetch(url: str, body: dict | None) -> dict:  # pragma: no cover - networ
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs Claude Code, git, Docker and Ollama
     import argparse
 
-    import claude_code
-    import nosa_alerts
-    from data_folder import data_dir
-    from nosa_live import request_restart
+    import nosa_lock
 
     parser = argparse.ArgumentParser(description="NOSA auto mode.")
     parser.add_argument("command", choices=("run", "watch", "iwt"))
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--model", default="qwen3:8b")
     options = parser.parse_args(argv)
+    vault = options.paths[-1].resolve()
+    try:
+        with nosa_lock.held(vault, f"auto {options.command}"):
+            return _main(options)
+    except nosa_lock.Busy as exc:
+        print(f"Skipped: {exc}.")
+        return 2
+
+
+def _main(options) -> int:  # pragma: no cover - part of main  # noqa: ANN001
+    import claude_code
+    import nosa_alerts
+    from data_folder import data_dir
+    from nosa_live import request_restart
+
     data = data_dir()
     shared = nosa_finder.shared_folder(data)
     if options.command == "watch":

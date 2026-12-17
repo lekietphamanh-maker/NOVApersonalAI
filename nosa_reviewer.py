@@ -179,7 +179,18 @@ def main() -> int:  # pragma: no cover - `python nosa_reviewer.py <repo> <vault>
     if len(sys.argv) < 3:
         print(main.__doc__)
         return 2
-    print(review(Path(sys.argv[1]), Path(sys.argv[2]), claude_code.find(), force="--force" in sys.argv))
+    import nosa_lock
+    import nosa_policy
+    vault = Path(sys.argv[2])
+    if not nosa_policy.load(vault).reviewer:
+        print("Skipped: the Reviewer is off (reviewer is false in policy.json).")
+        return 2
+    try:
+        with nosa_lock.held(vault, "reviewer"):
+            print(review(Path(sys.argv[1]), vault, claude_code.find(), force="--force" in sys.argv))
+    except nosa_lock.Busy as exc:
+        print(f"Skipped: {exc}.")
+        return 2
     return 0
 
 

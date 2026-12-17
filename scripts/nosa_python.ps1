@@ -10,8 +10,19 @@ function Resolve-NosaPython([string]$Repo, [string]$Python) {
     & $Python -m pytest --version *> $null
     $ErrorActionPreference = "Stop"
     if ($LASTEXITCODE -ne 0) {
-        throw "$Python has no pytest. In the Nova folder run: py -m venv .venv; .venv\Scripts\python -m pip install -r requirements.txt"
+        throw "$Python has no pytest. With Python from python.org, in the Nova folder run: " +
+              "& `"`$env:LOCALAPPDATA\Programs\Python\Python313\python.exe`" -m venv .venv; " +
+              ".venv\Scripts\python -m pip install -r requirements.txt"
     }
+    # The same check every NOSA job makes before it starts (nosa_lock.py): programs this Python starts must stay in
+    # NOSA's Job Object. The Microsoft Store Python fails it, so every scheduled run would only refuse.
+    Push-Location $Repo
+    $ErrorActionPreference = "Continue"
+    $refused = & $Python -c "import nosa_lock, sys; sys.platform != 'win32' or nosa_lock._end_children_with_this_process()" 2>&1
+    $ErrorActionPreference = "Stop"
+    $checkExitCode = $LASTEXITCODE
+    Pop-Location
+    if ($checkExitCode -ne 0) { throw "NOSA can't run with $Python. $($refused | Select-Object -Last 1)" }
     return (Resolve-Path $Python).Path
 }
 

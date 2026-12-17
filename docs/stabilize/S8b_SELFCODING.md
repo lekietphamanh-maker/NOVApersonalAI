@@ -5,7 +5,7 @@ promoted or pushed: you decide. Auto mode (a 1-day canary on your PC, then kept 
 
 ## How a night goes
 
-1. At 03:30 the laptop runs `nosa_selfcode.py` (up to 2 tasks, inside the daily budget: 6 runs, 180 minutes).
+1. At 05:00 the laptop runs `nosa_selfcode.py` (up to 2 tasks, inside the daily budget: 6 runs, 180 minutes).
 2. Tasks, in order: your requests, the Reviewer's findings marked safe, then errors from Nova's log (inside the newest
    backup). Log errors are **tainted** (their text can carry words from web pages or mail): they wait in
    `selfcoding\waiting.md` until you approve them.
@@ -43,8 +43,8 @@ On the laptop, from the Nova checkout, once:
     powershell -ExecutionPolicy Bypass -File scripts\nosa_selfcode_schedule.ps1 -Vault D:\NOVAvault -Model qwen3:8b
 
 Both scripts use `.venv\Scripts\python.exe` and stop with a fix if pytest, Node or Claude Code is missing. The tasks
-may start on battery (the Windows default refuses, which Task Scheduler reports as 0x800710E0). The 02:30 task is the
-nightly checks plus the Reviewer every 3 days; the 03:30 task is self-coding. Logs: `nightly\runs.log` and
+may start on battery (the Windows default refuses, which Task Scheduler reports as 0x800710E0). The 04:00 task is the
+nightly checks plus the Reviewer every 3 days; the 05:00 task is self-coding. Both stay clear of the 02:30 NovaVault Local Integrity task. Logs: `nightly\runs.log` and
 `selfcoding\runs.log` in the Vault.
 
 ## The trial (before the nightly schedule)

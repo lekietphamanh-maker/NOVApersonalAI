@@ -41,9 +41,14 @@ class NightlyTests(unittest.TestCase):
             nosa_vault.lock_tests(repo, vault)
             self.assertEqual(nosa_nightly.lock_check(repo, vault), (True, "the tests match the lock"))
 
-    def test_the_standard_run_has_all_six_checks_in_order(self) -> None:
-        names = [name for name, _check in nosa_nightly.standard_checks(Path("."), Path("."))]
-        self.assertEqual(names, ["restore drill", "test lock", "fake desktop", "golden conversations", "drift", "reviewer"])
+    def test_the_standard_run_has_its_checks_in_order_and_the_reviewer_only_when_policy_allows(self) -> None:
+        vault = Path(tempfile.mkdtemp())
+        names = [name for name, _check in nosa_nightly.standard_checks(Path("."), vault)]
+        self.assertEqual(names, ["restore drill", "test lock", "fake desktop", "golden conversations", "drift"])
+        (vault / "auto").mkdir()
+        (vault / "auto" / "policy.json").write_text('{"reviewer": true}', encoding="utf-8")
+        names = [name for name, _check in nosa_nightly.standard_checks(Path("."), vault)]
+        self.assertEqual(names[-1], "reviewer")
 
 
 if __name__ == "__main__":
