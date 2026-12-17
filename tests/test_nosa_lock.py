@@ -380,9 +380,10 @@ class SchedulePythonTests(unittest.TestCase):
         self.assertEqual(str(Path(sys.executable).resolve()).lower(), done.stdout.strip().lower())
 
     def test_a_python_that_fails_it_is_refused_with_the_reason(self) -> None:
-        # Stands in for the Store Python: has pytest, but NOSA's check refuses it.
+        # Stands in for the Store Python: `-m pytest --version` works, NOSA's `-c` check refuses. (Only %1 is
+        # read: cmd can't compare the quoted check code in %2.)
         refusing = Path(tempfile.mkdtemp()) / "python.cmd"
-        refusing.write_bytes(b'@echo off\r\nif "%2"=="pytest" exit /b 0\r\n'
+        refusing.write_bytes(b'@echo off\r\nif "%1"=="-m" exit /b 0\r\n'
                              b'echo nosa_lock.Busy: a stand-in refusal 1>&2\r\nexit /b 1\r\n')
         done = self.resolve(str(refusing))
         self.assertNotEqual(0, done.returncode)
