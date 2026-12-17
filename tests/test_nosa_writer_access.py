@@ -34,7 +34,8 @@ class WriterAccessTests(unittest.TestCase):
     def setUp(self) -> None:
         if _powershell(f"Get-LocalUser -Name {STAND_IN}").returncode != 0:
             self.skipTest(f"this Windows has no {STAND_IN} account to stand in for nosa-writer")
-        self.root = Path(tempfile.mkdtemp())
+        # resolve() turns a short 8.3 temp name (RUNNER~1) into the full one the script prints.
+        self.root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
         self.vault, self.live = self.root / "vault", self.root / "live"
         (self.vault / "backups").mkdir(parents=True)
