@@ -8,6 +8,8 @@ Read-only. It gathers what NOSA already writes down:
 - <vault>/auto/shannon_due.json: changes that want a Shannon check
 - <vault>/auto/iwt/: what you checked in Faba's IWT, and whether you sent it to self update
 - failure_notes.jsonl in the data folder: requests Nova got wrong
+- <shared folder>/.nova/upgrades/: the self-upgrades the owner asked for (self_upgrade.py), and the ones built and
+  checked that wait for their Install or Discard
 
 With Settings → Share with my other PC on, the PC that runs auto mode also writes its timeline to
 <shared folder>/.nova/changes/<pc>.json, and the other PC's tab shows it next to its own.
@@ -23,6 +25,7 @@ from typing import Any
 import failure_notes
 import iwt
 import nosa_auto
+import self_upgrade
 from atomic_file import atomic_write
 
 ITEMS_SHOWN = 300
@@ -99,6 +102,24 @@ def failure_items(data_dir: Path) -> list[dict[str, Any]]:
              "detail": note.get("why", "")} for note in failure_notes.read(data_dir)]
 
 
+def upgrade_items(shared: Path) -> list[dict[str, Any]]:
+    items = []
+    for entry in self_upgrade.every(shared, "requests"):
+        state = self_upgrade.state(shared, entry["id"])
+        items.append({"at": str(entry.get("at", ""))[:16], "kind": "upgrade",
+                      "group": "failure" if state == "didn't pass" else "change",
+                      "title": f"Upgrade: {str(entry.get('words'))[:160]}", "detail": f"{state} · asked on {entry.get('pc')}"})
+    return items
+
+
+def waiting_upgrades(shared: Path, pc: str) -> list[dict[str, Any]]:
+    """What the Install and Discard buttons need: only the upgrades this PC asked for that passed every check."""
+    return [{"id": report["id"], "at": str(report.get("at", ""))[:16], "words": str(report.get("words"))[:300],
+             "changed": self_upgrade.changed_line(report), "summary": str(report.get("summary") or "")[:400],
+             "checks": [str(verdict.get("check")) for verdict in report.get("verdicts") or [] if verdict.get("passed")]}
+            for report in self_upgrade.waiting(shared, pc)]
+
+
 def own_timeline(vault: Path, data_dir: Path) -> dict[str, Any]:
     items = [*ledger_items(vault), *changelog_items(vault / nosa_auto.FOLDER / "changelog.md", "auto mode"),
              *changelog_items(vault / "selfcoding" / "changelog.md", "proposal mode"), *alert_items(vault),
@@ -129,7 +150,7 @@ def other_pcs(shared: Path, pc: str) -> list[dict[str, Any]]:
 
 def timeline(vault: Path, data_dir: Path, shared: Path | None = None, pc: str = "") -> dict[str, Any]:
     mine = own_timeline(vault, data_dir)
-    items, pcs = mine["items"], []
+    items, pcs = mine["items"] + (upgrade_items(shared) if shared is not None else []), []
     for other in other_pcs(shared, pc) if shared is not None else []:
         items += [{**item, "pc": other["pc"]} for item in other["items"] if isinstance(item, dict) and "at" in item]
         pcs.append({"pc": other["pc"], "paused": str(other.get("paused") or ""), "at": str(other.get("at") or ""),
@@ -139,4 +160,5 @@ def timeline(vault: Path, data_dir: Path, shared: Path | None = None, pc: str = 
     for item in items:
         counts[item["group"]] = counts.get(item["group"], 0) + 1
     return {"paused": mine["paused"], "runs_auto": mine["runs_auto"], "vault": str(vault), "counts": counts,
-            "watching": mine["watching"], "others": pcs, "items": items[:ITEMS_SHOWN]}
+            "watching": mine["watching"], "others": pcs, "items": items[:ITEMS_SHOWN],
+            "upgrades": waiting_upgrades(shared, pc) if shared is not None else []}

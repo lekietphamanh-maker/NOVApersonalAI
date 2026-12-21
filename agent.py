@@ -213,6 +213,7 @@ class Agent(ClaudeBrain, RoomTurns):
         self.reminders = None  # reminders.Reminders: at a time of day, kept across restarts
         self.build = None  # (name, task) -> str: Claude Code builds in the project's own folder, when installed
         self.send_file = None  # (name words) -> str: sends the owner a file, only during a turn from Telegram
+        self.self_upgrade = None  # (words) -> str: sends an upgrade request to the workshop PC (upgrade_actions)
         self.calendar = None  # calendar_tools.Calendar when Google is connected with Calendar
         self.drive = None     # drive_tools.Drive when Google is connected with Drive (read-only)
         self.turn_stats: dict[str, Any] = {}  # this turn's timings (Ollama's, the screen read) and how many tools went
@@ -456,7 +457,7 @@ class Agent(ClaudeBrain, RoomTurns):
                     "drive_search": self.drive, "drive_recent": self.drive, "drive_read": self.drive,
                     "reverse_engineer": self.reverse, "discover": self.discover, "world": self.world,
                     "route": self.route, "wikipedia": self.wikipedia, "search_my_notes": self.notes_search,
-                    "workplace": self.workplace, "building": self.building}
+                    "workplace": self.workplace, "building": self.building, "self_upgrade": self.self_upgrade}
         offered = [tool for tool in tools if optional.get(tool["function"]["name"], True)]
         if self.only_tools is not None:  # a skill that names its tools gets only those
             offered = [tool for tool in offered if tool["function"]["name"] in self.only_tools]
@@ -535,7 +536,7 @@ class Agent(ClaudeBrain, RoomTurns):
                             make_image=self.make_image, workplace=self.workplace, build_video=self.build_video, immersive=self.immersive,
                             building=self.building, galaxy=self.galaxy, trading=self.trading, network=self.network,
                             link=lambda who, request: self._bring_in(who, request, approve_tool),
-                            notebook=self._notebook())
+                            notebook=self._notebook(), self_upgrade=self.self_upgrade)
 
     def _may_use_cloud(self, prompt: str) -> bool:
         """A tool that can't run here may go to Claude, unless this turn or the privacy setting keeps things here."""

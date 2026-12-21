@@ -59,6 +59,7 @@ class ToolContext:
     shadowbroker: Callable[[str, dict[str, Any]], str] | None = None  # Shadowbroker's agent channel, when it runs
     link: Callable[[str, str], str] | None = None  # bring_in: another Roommaster does its part (agent._bring_in)
     notebook: Any = None  # roommasters.Notebook of the Roommaster answering; local turns only
+    self_upgrade: Callable[[str], str] | None = None  # sends the owner's upgrade request to the workshop PC (upgrade_actions)
 
 
 class NotHere(Exception):

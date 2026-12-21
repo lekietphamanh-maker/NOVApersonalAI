@@ -52,6 +52,8 @@ GROUPS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("show_on_tv",), r"\btv\b|television|big screen"),
     (("deep_work", "build"), r"research|report|explainer|write (me )?(a|an)|essay|build|make (me )?(a|an)|website|"
                              r"\bapp\b|script|program|code|deep work"),
+    (("self_upgrade",), r"upgrades?|upgrading|self[- ]?(update|improve|coding)|(update|improve|fix|change|teach) "
+                        r"(yourself|nova)|your(self| own)? (code|features?)|to (yourself|nova)|new feature|nâng cấp"),
     (("discover", "reverse_engineer"), r"discover|github|suggest|recommend|reverse[- ]engineer|how (does|do) .+ work"),
     (("web",), r"browse|website|web ?page|site|\.com|\.org|\.net|compare|look up|fill (in|out)|form|buy|price|"
                r"order|book(ing)?"),

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { verdictLabel } from "../ui/iwt.js";
-import { statusLines, visibleItems } from "../ui/changes.js";
+import { statusLines, upgradeLines, visibleItems } from "../ui/changes.js";
 
 test("each verdict gets a label and a tone, unknown ones a neutral tone", () => {
   assert.deepEqual(verdictLabel("add it"), ["Add it", "go"]);
@@ -25,4 +25,13 @@ test("the status shows whichever PC runs auto mode", () => {
     [{ text: "auto mode paused: stopped by you", paused: true }]);
   const lines = statusLines({ runs_auto: false, others: [{ pc: "LAPTOP", runs_auto: true, paused: "", watching: 2, at: "" }] });
   assert.deepEqual(lines, [{ text: "LAPTOP: auto mode on · 2 changes on 24 h watch", paused: false }]);
+});
+
+test("an upgrade waiting for an answer shows the owner's words, what changed and the checks it passed", () => {
+  const upgrade = { words: "make the timer say minutes", changed: "2 files changed", summary: "Timer speaks minutes.",
+    checks: ["tests", "brain"] };
+  assert.deepEqual(upgradeLines(upgrade),
+    ["make the timer say minutes", "2 files changed · Timer speaks minutes.", "Every check passed: tests, brain"]);
+  assert.deepEqual(upgradeLines({ words: "add a dark mode toggle", changed: "", summary: "", checks: [] }),
+    ["add a dark mode toggle"]);
 });

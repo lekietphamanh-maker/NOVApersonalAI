@@ -75,7 +75,7 @@ class ClaudeBrain:
                             obs_password=self.obs_password, make_image=self.make_image,
                             workplace=self.workplace, build_video=self.build_video, immersive=self.immersive, building=self.building, galaxy=self.galaxy,
                             trading=self.trading, network=self.network,
-                            link=lambda who, request: self._bring_in(who, request, approve))
+                            link=lambda who, request: self._bring_in(who, request, approve), self_upgrade=self.self_upgrade)
 
     def _claude_history(self) -> list[dict[str, Any]]:
         """The recent conversation as Claude may see it: what was said, never a personal turn, a tool result or a screen."""

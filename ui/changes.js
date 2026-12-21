@@ -5,7 +5,7 @@ import { h, when } from "./lab.js";
 export const FILTERS = { all: "Everything", change: "Changes", failure: "Failures", alert: "Alerts" };
 const KIND_LABEL = { watching: "Added · watching", kept: "Kept", "rolled back": "Rolled back", stuck: "Stuck",
   proposal: "Proposal", rejected: "Rejected", alert: "Alert", "shannon due": "Shannon due", iwt: "IWT",
-  "failed request": "Failed request" };
+  "failed request": "Failed request", upgrade: "Upgrade" };
 
 export function visibleItems(items, filter, query) {
   const words = String(query || "").toLowerCase();
@@ -28,13 +28,38 @@ export function statusLines(data) {
   return lines.length ? lines : [{ text: "Auto mode doesn't run on this PC", paused: true }];
 }
 
+// A self-upgrade the workshop PC built and checked: what it is, what changed, what passed.
+export function upgradeLines(upgrade) {
+  const checks = (upgrade.checks || []).join(", ");
+  return [upgrade.words, [upgrade.changed, upgrade.summary].filter(Boolean).join(" · "),
+    checks ? `Every check passed: ${checks}` : ""].filter(Boolean);
+}
+
 export function createChanges(box, { act, query }) {
-  let data = null, filter = "all";
+  let data = null, filter = "all", message = "";
 
   async function load() {
     box.replaceChildren(h("p", { class: "chg-note" }, "Reading NOSA's records…"));
     data = await act("changes");
     render();
+  }
+
+  async function answer(upgrade, install, buttons) {
+    for (const button of buttons) button.disabled = true;
+    const reply = await act("upgrade_answer", { id: upgrade.id, install });
+    message = reply?.message || reply?.error || "Nova didn't answer.";
+    await load();
+  }
+
+  function upgradeRow(upgrade) {
+    const [title, ...lines] = upgradeLines(upgrade);
+    const buttons = [true, false].map((install) => h("button", { type: "button", class: `lib-state${install ? " on" : ""}`,
+      onclick: () => answer(upgrade, install, buttons) }, install ? "Install" : "Discard"));
+    return h("li", { class: "chg-row change" },
+      h("time", { datetime: upgrade.at }, when(upgrade.at)),
+      h("span", { class: "chg-kind" }, "Waiting for you"),
+      h("div", { class: "chg-text" }, h("b", {}, title), lines.map((line) => h("p", {}, line)),
+        h("div", { class: "chg-answer" }, buttons)));
   }
 
   function render() {
@@ -56,7 +81,11 @@ export function createChanges(box, { act, query }) {
       : h("p", { class: "chg-note" }, total
         ? "Nothing matches."
         : `Nothing yet. Auto mode and self-coding write here once they run, and requests Nova gets wrong show up as they happen. Reading ${data.vault}. If auto mode runs on your other PC, turn on Settings → Share with my other PC on both.`);
-    box.replaceChildren(h("header", { class: "chg-head" }, status, filters), list);
+    const upgrades = data.upgrades || [];
+    const waiting = upgrades.length ? h("section", { class: "chg-waiting", "aria-label": "Upgrades waiting for your answer" },
+      h("h3", {}, `Waiting for your answer · ${upgrades.length}`), h("ol", { class: "chg-list" }, upgrades.map(upgradeRow))) : null;
+    const said = message ? h("p", { class: "chg-note", role: "status" }, message) : null;
+    box.replaceChildren(h("header", { class: "chg-head" }, status, filters), said, waiting, list);
   }
 
   return { load, render };

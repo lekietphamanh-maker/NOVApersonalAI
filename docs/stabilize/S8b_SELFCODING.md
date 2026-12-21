@@ -83,7 +83,9 @@ NOSA itself and its judges (`nosa_*.py`, `evaluate.py`, `scorecard.py`), `tests/
 `CLAUDE.md`, `guards/` (security guards and the approval queue), `secret_store.py`, `licenses/`, `trading.py`,
 `shannon_runner.py`, `ui/core.js`, the Workplace files, secrets, and the code that applies the autopilot's deny and
 confirm lists (`guards/desktop_rules.py`) inside shared files (`NEVER_ASK`, `_may_skip_asking`, `_why_ask`,
-`execute_screen_tool`, `SCREEN_STEP_TOOLS`).
+`execute_screen_tool`, `SCREEN_STEP_TOOLS`). Self-upgrades add how upgrades are asked for and approved:
+`self_upgrade.py`, `upgrade_actions.py`, `ui/changes.js`, and the code that takes your answers (`_answer_out_loud`,
+`_answer`, `_act_approve`, `pending_approval`, Telegram's `_button` and `offer_upgrade`); see SELF_UPGRADE.md.
 
 ## Not yet
 
