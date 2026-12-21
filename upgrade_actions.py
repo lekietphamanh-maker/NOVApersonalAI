@@ -102,15 +102,16 @@ class UpgradeActions:
             self.upgrades_asked.add(report["id"])
             self.turn_cancel.clear()
             question = self_upgrade.question(report)
+            self.voice.say(question)  # before the question opens, as in AlfredApp._ask_and_wait
+            self._set_voice_state(self._question_hint(), "warn")
             ticket = self.approvals.open("self_upgrade", question, "desktop")
             by_voice = bool(self.settings.get("ask_by_voice", True))
             if not by_voice:
                 self.events.put(("approval_open", {"id": ticket["id"], "title": "Install this upgrade?", "body": question}))
-            self.voice.say(question)
-            self._set_voice_state(self._question_hint(), "warn")
             self.upgrade_spoken = (report["id"], ticket)
-            try:
-                self._wait_for_answer(ticket["event"], by_voice)
+            try:  # a tap saved just before upgrade_spoken was set couldn't end this question, so look once
+                if not self_upgrade.file_for(shared, "answers", report["id"]).exists():
+                    self._wait_for_answer(ticket["event"], by_voice)
             finally:
                 self.upgrade_spoken = None
             self.approvals.close(ticket)
@@ -118,6 +119,7 @@ class UpgradeActions:
                 self.events.put(("approval_closed", ticket["id"]))
             if ticket["event"].is_set() and ticket["by"] in OWNER_HANDS:
                 self.voice.say(self._record_upgrade_answer(shared, report["id"], bool(ticket["approved"]), ticket["by"])[1])
+            self._set_idle_voice()
         finally:
             self.agent_lock.release()
 

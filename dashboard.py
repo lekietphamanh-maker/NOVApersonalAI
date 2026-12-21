@@ -2987,13 +2987,15 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
 
     def _ask_and_wait(self, name: str, arguments: dict[str, Any]) -> bool:
         question = _spoken_question(name, arguments)
+        # The question and the hint go out before the question can be answered, so a quick answer's YES or NO is
+        # never covered by the hint afterwards.
+        self.voice.say(question)  # answered by a spoken yes or no (hold the talk key, or the mic)
+        self._set_voice_state(self._question_hint(), "warn")
         pending = self.approvals.open(name, question, "desktop")
         by_voice = bool(self.settings.get("ask_by_voice", True))
         if not by_voice:
             title, body = _popup_text(name, arguments)
             self.events.put(("approval_open", {"id": pending["id"], "title": title, "body": body}))
-        self.voice.say(question)  # answered by a spoken yes or no (hold the talk key, or the mic)
-        self._set_voice_state(self._question_hint(), "warn")
         self._wait_for_answer(pending["event"], by_voice)
         approved = self.approvals.close(pending)
         if not by_voice:

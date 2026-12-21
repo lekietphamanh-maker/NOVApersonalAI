@@ -165,6 +165,7 @@ class FakeApp(upgrade_actions.UpgradeActions):
         self.spoken: bool | None = None  # what the owner says when Nova asks out loud; None: nobody answers
         self.tapped: bool | None = None  # what the owner taps in Telegram while Nova asks out loud
         self.spoken_question_ended: list[bool] = []
+        self.idle_after_asking = False
         self._start_upgrades(data)
 
     def _shared_folder(self) -> Path | None:
@@ -175,6 +176,9 @@ class FakeApp(upgrade_actions.UpgradeActions):
 
     def _question_hint(self) -> str:
         return "SAY YES OR NO"
+
+    def _set_idle_voice(self) -> None:
+        self.idle_after_asking = True
 
     def _wait_for_answer(self, answered: threading.Event, _by_voice: bool) -> None:
         if self.tapped is not None:
@@ -233,6 +237,7 @@ class AnswerTests(unittest.TestCase):
         self.assertTrue(self.app.said[0].startswith("Upgrade ready"))
         self.assertEqual((self.answer_file()["install"], self.answer_file()["by"]), (False, "voice"))
         self.assertIn("Discarded", self.app.said[-1])
+        self.assertTrue(self.app.idle_after_asking)  # the HUD doesn't keep showing the question
 
     def test_a_tap_while_nova_asks_out_loud_ends_the_spoken_question(self) -> None:
         ready(self.shared, self.entry)
@@ -241,6 +246,15 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(self.app.spoken_question_ended, [True])  # no waiting out the clock into "No answer"
         self.assertEqual((self.answer_file()["install"], self.answer_file()["by"]), (True, "telegram"))
         self.assertEqual(self.app.said[-1], "That upgrade was already answered in Telegram: install it.")
+
+    def test_a_tap_saved_just_before_nova_asks_out_loud_isnt_waited_out(self) -> None:
+        ready(self.shared, self.entry)
+        report = self_upgrade.waiting(self.shared, "MAIN")[0]
+        self.app.telegram.on_upgrade(self.entry["id"], True)
+        self.app.spoken = False  # had Nova waited for an answer, this no would come in too late anyway
+        self.app._ask_about_upgrade(self.shared, report)
+        self.assertEqual(self.app.said, [self_upgrade.question(report)])
+        self.assertTrue(self.answer_file()["install"])
 
     def test_no_answer_out_loud_leaves_the_buttons_waiting(self) -> None:
         ready(self.shared, self.entry)
