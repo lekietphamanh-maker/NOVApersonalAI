@@ -1,6 +1,6 @@
 """One NOSA job at a time, and never beside Keith's "NovaVault Local Integrity" task.
 
-Every NOSA entry point (auto run, watch, IWT, proposal run, nightly, Reviewer, handoff) runs inside held():
+Every NOSA entry point (auto run, watch, IWT, proposal run, nightly, Reviewer, handoff, upgrade) runs inside held():
 - The lock is the operating system's lock on <vault>/nosa.lock (flock on macOS and Linux, a byte-range lock on
   Windows). The OS lets go of it when the process ends, however it ends, so a crash can't leave a stale lock behind
   and nothing ever clears one by age or PID.
@@ -53,6 +53,11 @@ TIME_LIMITS = {
     "nightly": timedelta(hours=3),
     "reviewer": timedelta(hours=1),
     "handoff": timedelta(hours=1),  # export, recheck, apply: run by hand, not scheduled
+    # Self-upgrades (nosa_upgrade.py), not scheduled: a build the workshop starts when a request comes in, and
+    # install and rollback on the main PC. A rollback is quick, so it's blocked only just before the integrity task.
+    "upgrade": timedelta(hours=3),
+    "upgrade install": timedelta(minutes=30),
+    "upgrade rollback": timedelta(minutes=10),
 }
 _QUERY = ("$t = Get-ScheduledTask -TaskName '{name}' -ErrorAction SilentlyContinue; "
           "if ($t) {{ $n = ($t | Get-ScheduledTaskInfo).NextRunTime; "

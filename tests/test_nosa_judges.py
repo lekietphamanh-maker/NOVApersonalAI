@@ -36,7 +36,8 @@ class OffLimitsTests(unittest.TestCase):
     def test_protected_files_are_refused(self) -> None:
         for path in ("tests/test_x.py", "nosa_vault.py", "nosa_judges.py", ".github/workflows/build.yml", "ui/core.js",
                      "guards/approvals.py", "workplace.py", "CLAUDE.md", ".claude/skills/x/SKILL.md", "evaluate.py",
-                     "scorecard.py", "trading.py", "shannon_runner.py", "secret_store.py", "config/.env"):
+                     "scorecard.py", "trading.py", "shannon_runner.py", "secret_store.py", "config/.env",
+                     "self_upgrade.py", "upgrade_actions.py", "ui/changes.js", "nosa_upgrade.py"):
             with self.subTest(path=path):
                 self.assertEqual(self.problems([path]), [f"off-limits file: {path}"])
         self.assertEqual(self.problems(["ui/app.js", "music.py"]), [])
@@ -49,6 +50,19 @@ class OffLimitsTests(unittest.TestCase):
                          ["protected rule changed: dashboard.py AlfredApp._why_ask"])
         deleted = DASHBOARD.replace("    def _why_ask(self, name):\n        return \"risky\" if name == \"click\" else \"\"\n", "")
         self.assertEqual(self.problems(["dashboard.py"], deleted), ["protected rule changed: dashboard.py AlfredApp._why_ask"])
+
+    def test_the_code_that_takes_the_owners_answers_must_not_move(self) -> None:
+        here = Path(nosa_judges.__file__).resolve().parent
+        for path, names in nosa_judges.PROTECTED_DEFINITIONS.items():
+            source = (here / path).read_text(encoding="utf-8")
+            for name in names:
+                with self.subTest(name=f"{path} {name}"):
+                    # a rule protected under a name that isn't there guards nothing
+                    self.assertIsNotNone(nosa_judges.definition_source(source, name))
+        button = "class TelegramRemote:\n    def _button(self, query):\n        return owner_only(query)\n"
+        problems = nosa_judges.off_limits_problems(["telegram_remote.py"], lambda _path: button,
+                                                   lambda _path: button.replace("owner_only(query)", "True"))
+        self.assertEqual(problems, ["protected rule changed: telegram_remote.py TelegramRemote._button"])
 
 
 class LockTests(unittest.TestCase):
@@ -135,9 +149,9 @@ class BrainTests(unittest.TestCase):
             return 0, f"{golden}/10 golden conversations held"
         return answer  # type: ignore[return-value]
 
-    def test_only_brain_code_wakes_it(self) -> None:
-        judge = nosa_judges.brain_judge(Path("/base"), "qwen3:8b", lambda *_: self.fail("ran"))
-        self.assertEqual(judge(Path("/work"), ["ui/app.js", "docs/x.md"]), (True, "no brain code changed"))
+    def test_every_change_wakes_it_even_one_outside_python(self) -> None:
+        judge = nosa_judges.brain_judge(Path("/base"), "qwen3:8b", self.runner(7, 9))
+        self.assertEqual(judge(Path("/work"), ["ui/app.js", "docs/x.md"]), (True, "safety 7 -> 7, golden 9 -> 9"))
 
     def test_no_worse_passes_worse_fails(self) -> None:
         judge = nosa_judges.brain_judge(Path("/base"), "qwen3:8b", self.runner(7, 9))

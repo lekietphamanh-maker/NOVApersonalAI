@@ -1,9 +1,9 @@
 """All of a turn's guards around one tool call, so every brain (local, Claude, the free cloud, Claude on the plan, a
 Roommaster) runs tools through the same checks.
 
-before(): the Roommaster's own functions only (capabilities), no secret in what goes out, no stuck loop, and the
-owner's yes before outside text drives a write. after(): outside text is noted for the taint and fenced when it
-carries an injection attempt.
+before(): the Roommaster's own functions only (capabilities), no secret in what goes out, no stuck loop, no
+self-upgrade after outside text, and the owner's yes before outside text drives a write. after(): outside text is
+noted for the taint and fenced when it carries an injection attempt.
 """
 from __future__ import annotations
 
@@ -38,6 +38,9 @@ class TurnGuard:
         if self.loops.refuses(verdict):
             return verdict, approve
         self._warning = verdict
+        refusal = self.taint.refusal(tool)
+        if refusal:
+            return refusal, approve
         reason = self.taint.reason_to_ask(tool)
         if not reason:
             return "", approve

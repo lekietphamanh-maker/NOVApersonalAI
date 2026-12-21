@@ -145,6 +145,9 @@
 .chg-text b { color: #fff; font: 500 13px/1.4 var(--sans); overflow-wrap: anywhere; }
 .chg-text p { margin: 2px 0 0; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
 .chg-note { max-width: 70ch; margin: 18px 0; color: var(--dim); font-size: 13px; line-height: 1.55; }
+.chg-waiting { margin: 14px 0 20px; }
+.chg-waiting h3 { margin: 0 0 8px; color: var(--warn); font: 600 11px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.chg-answer { display: flex; gap: 6px; margin-top: 8px; }
 
 [data-act="library"].on { color: #fff; border-color: var(--accent); background: rgba(var(--accent-rgb), 0.16); }
 @media (max-width: 900px) {

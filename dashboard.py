@@ -138,6 +138,7 @@ from building_actions import BuildingActions
 from knowledge_actions import KnowledgeActions
 from maps_actions import MapsActions
 from sync_actions import SyncActions
+from upgrade_actions import UpgradeActions
 from labs_actions import LabsActions
 from roommaster_actions import RoommasterActions
 from gesture_actions import GestureActions
@@ -312,7 +313,8 @@ def _qr_data_url(url: str) -> str:
 
 
 class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, BuildingActions, SatelliteActions,
-               BugHunterActions, ObsidianActions, GeoActions, FootprintActions, KnowledgeActions, MapsActions, SyncActions, LabsActions, RoommasterActions, GestureActions):
+               BugHunterActions, ObsidianActions, GeoActions, FootprintActions, KnowledgeActions, MapsActions, SyncActions, LabsActions, RoommasterActions, GestureActions,
+               UpgradeActions):
     def __init__(self, root: tk.Tk, startup: dict[str, Any] | None = None) -> None:
         startup = startup or {}
         self.root = root
@@ -624,6 +626,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
         self._apply_telegram()
         self._google_mcp_apply()
         self.root.after(5000, self._sync_pcs)
+        self._start_upgrades(_data_dir())  # self-upgrades: the request tool, and the answers once the workshop built one
         self.root.after(60_000, self._update_tick)  # GitHub Releases: a minute after start, then every few hours
         self._update_state()
         self._update(discover=self._discover_state())
@@ -888,7 +891,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                "tune_now", "auto_tune", "cloud_fallback", "edge0", "api_brain_add", "api_brain_use", "api_brain_remove",
                "api_brain_models", "cloud_agent_use", "cloud_agent_install", "cloud_agent_connect", "skills_board", "shannon_view", "shannon_start", "shannon_stop", "shannon_open", "shannon_fix", "shannon_pick", "galaxy_data", "update_now", "google_pick_client",
                "rea_report_text", "shannon_report_text", "room", "iris_camera", "roommaster", "roommasters_delegate",
-               "link_end", "iwt", "changes"}
+               "link_end", "iwt", "changes", "upgrade_answer"}
 
     # These measure the network, replay years of prices or read a repo and ask the local brain for many seconds (a device
     # scan can take 40 s) and touch only
@@ -2803,6 +2806,7 @@ class AlfredApp(AdvanceMode, SetupActions, WorkplaceActions, BuildVideoActions, 
                        else (SETUP, "SHANNON screen; needs WSL2, Docker Desktop and an API key"),
             "telegram": on(self.settings.get("telegram_on"), "SETTINGS → Telegram"),
             "heart": on(self.settings.get("heart_on"), "SETTINGS → Fitness"),
+            "share_pcs": on(self.settings.get("share_pcs"), "SETTINGS → Share with my other PC"),
         }
 
     # ---------- the prompt optimizer, on the brain the owner uses ----------

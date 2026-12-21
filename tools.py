@@ -7,6 +7,7 @@ from typing import Any, Callable, NamedTuple
 
 import calendar_tools  # noqa: F401  (registers Google Calendar's tools)
 import drive_tools  # noqa: F401  (registers Google Drive's tools)
+import self_upgrade  # registers the self-upgrade tool
 from guards import desktop_rules
 from tool_registry import NotHere, ToolContext, register, run_for
 from tool_registry import definitions as registered_definitions
@@ -426,7 +427,7 @@ SKILL_TOOLS = [SKILLS_TOOL, DEEP_WORK_TOOL, BUILD_TOOL, REMINDER_TOOL, SEND_FILE
                SATELLITE_TOOL, SHADOWBROKER_TOOL,
                ROUTE_TOOL, WIKIPEDIA_TOOL, NOTES_TOOL, DOCUMENT_TOOL, OBS_TOOL, VSCODE_TOOL, RUN_CODE_TOOL,
                OPTIMIZE_PROMPT_TOOL, SEO_TOOL, IMAGE_TOOL, WORKPLACE_TOOL, ANALYZE_BUILD_VIDEO_TOOL, START_BUILD_PROJECT_TOOL, IMMERSIVE_TOOL,
-               BUILDING_TOOL, TRADING_TOOL, NETWORK_TOOL, ARCHMANCER_TOOL]
+               BUILDING_TOOL, TRADING_TOOL, NETWORK_TOOL, ARCHMANCER_TOOL, self_upgrade.SELF_UPGRADE_TOOL]
 
 
 

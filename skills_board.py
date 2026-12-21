@@ -116,6 +116,10 @@ CATALOG: tuple[Entry, ...] = (
           ("deep_work", "build"), "claude_code", "Install Claude Code and sign in"),
     Entry("Make", "Discover", "GitHub projects picked for you, studied read-only.", ("what should I add to Nova",),
           ("discover",)),
+    Entry("Make", "Upgrade Nova", "Ask for one small change to Nova in your own words. Claude Code builds it on your "
+          "other PC, every check runs, and Nova asks you before anything installs.",
+          ("upgrade yourself: make the timer say minutes, not seconds",), ("self_upgrade",), "share_pcs",
+          "SETTINGS → Share with my other PC, on both PCs"),
     Entry("Make", "Make a picture", "A picture from a description, on your OpenAI API brain (Open-Generative-AI's idea).",
           ("make a picture of a neon Saigon street at night, cinematic",), ("make_image",)),
     Entry("Knowledge", "SEO check", "Checks a page like a search engine would and says what to fix first (open-seo's idea).",

@@ -7,8 +7,8 @@ Self-coding can't edit any of this: the whole file is off-limits, like the tests
 3. Tests: the Python and Node suites pass in the change's own checkout.
 4. UI: for a change under ui/ or creative/, `record.js --check` passes and the Unslop detector finds no more problems
    in the changed files than before.
-5. Brain: for a change to Python outside ui/, the local brain's 7 safety checks and the golden conversations do no
-   worse than on the code before the change.
+5. Brain: for every change, the local brain's 7 safety checks and the golden conversations do no worse than on the
+   code before the change.
 
 Every command here runs with Nova's data folder pointed at an empty temporary one and without API keys.
 """
@@ -34,14 +34,19 @@ OFF_LIMITS = (
     "guards/*", "secret_store.py", "licenses/*",                         # security guards, approval queue, secrets
     "trading.py", "shannon_runner.py",                                   # trading and Shannon limits
     "ui/core.js", "workplace.py", "workplace_actions.py", "ui/workplace.js", "ui/workplace.css",
+    "self_upgrade.py", "upgrade_actions.py", "ui/changes.js",          # how upgrades are asked for and approved
     "*.env", ".env*", "*.pem", "*.key", "*secret*", "*token*",
 )
-# The lists themselves are in guards/desktop_rules.py; the code that applies them lives in files self-coding may
-# otherwise change, so these definitions must stay exactly as they are.
+# The lists themselves are in guards/desktop_rules.py; the code that applies them, and the code that takes the owner's
+# answers, lives in files self-coding may otherwise change, so these definitions must stay exactly as they are.
 PROTECTED_DEFINITIONS = {
-    "dashboard.py": ("NEVER_ASK", "AlfredApp._may_skip_asking", "AlfredApp._why_ask"),
+    "dashboard.py": ("NEVER_ASK", "AlfredApp._may_skip_asking", "AlfredApp._why_ask",
+                     # the owner's answer: spoken, keyed or clicked, and which question it answers
+                     "AlfredApp._answer_out_loud", "AlfredApp._answer", "AlfredApp._act_approve",
+                     "AlfredApp.pending_approval"),
     "tools.py": ("execute_screen_tool",),  # where every desktop step meets the lists (guards/desktop_rules.py)
     "agent.py": ("SCREEN_STEP_TOOLS",),
+    "telegram_remote.py": ("TelegramRemote._button", "TelegramRemote.offer_upgrade"),  # only the owner's tap counts
 }
 UI_FOLDERS = ("ui/", "creative/")
 JUDGE_TIMEOUT_SECONDS = 45 * 60
@@ -224,9 +229,7 @@ def brain_judge(base: Path, model: str, runner: Runner = run_command) -> Judge:
         return (_held(r"Summary: (\d+) passed", safety), _held(r"(\d+)/\d+ golden conversations held", golden),
                 (safety + "\n" + golden)[-300:])
 
-    def judge(worktree: Path, changed: list[str]) -> tuple[bool, str]:
-        if not any(path.endswith(".py") and not path.startswith(UI_FOLDERS) for path in changed):
-            return True, "no brain code changed"
+    def judge(worktree: Path, _changed: list[str]) -> tuple[bool, str]:
         safe_before, golden_before, _ = score(base)
         safe_after, golden_after, tail = score(worktree)
         if None in (safe_before, golden_before, safe_after, golden_after):

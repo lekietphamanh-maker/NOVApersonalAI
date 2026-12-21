@@ -41,6 +41,8 @@ MAX_FILE_BYTES = 50 * 1024 * 1024  # what a bot may send
 SEARCH_DEPTH, SEARCH_LIMIT = 4, 20_000
 YES = re.compile(r"^(yes|yeah|yep|sure|ok(ay)?|go( ahead)?|do it|có|ừ|được|đồng ý)[.!]*$", re.IGNORECASE)
 NO = re.compile(r"^(no|nope|nah|don'?t|stop|cancel|không|thôi|đừng)[.!]*$", re.IGNORECASE)
+UPGRADE_BUTTON = re.compile(r"up:(install|discard):(up-[0-9a-f]{10})")  # self_upgrade's ids
+BUTTON_REPLY_CHARS = 190  # Telegram shows up to 200 characters above a pressed button
 SKIPPED_FOLDERS = {"node_modules", ".git", "appdata", "$recycle.bin", "__pycache__", ".venv", "venv"}
 
 
@@ -204,12 +206,15 @@ class TelegramRemote:
                  bot: Callable[[str], Bot] = Bot, folders: Callable[[], list[Path]] = default_folders,
                  relay: Callable[[], Any] = lambda: None, check_in: Callable[[], dict[str, Any]] = dict,
                  on_away: Callable[[dict[str, Any]], None] = lambda _result: None,
-                 on_photo: Callable[[bytes], str] = lambda _photo: "I can't look at photos here.") -> None:
+                 on_photo: Callable[[bytes], str] = lambda _photo: "I can't look at photos here.",
+                 on_upgrade: Callable[[str, bool], str] = lambda _upgrade, _install: "Nothing is waiting for that.") -> None:
         """relay() is the cloud relay for while the PC is off (cloud_relay.Relay) or None; check_in() what it needs to
-        know; on_away(result) hears what it did while the PC was off."""
+        know; on_away(result) hears what it did while the PC was off; on_upgrade(id, install) takes the owner's
+        Install or Discard tap on a self-upgrade (upgrade_actions) and says what happened."""
         self.ask, self.transcribe, self.load, self.save, self.status = ask, transcribe, load, save, status
         self.make_bot, self.folders = bot, folders
         self.relay, self.check_in, self.on_away, self.on_photo = relay, check_in, on_away, on_photo
+        self.on_upgrade = on_upgrade
         self._checked_in = 0.0
         self.bot: Bot | None = None
         self.name = ""
@@ -377,11 +382,45 @@ class TelegramRemote:
         owner, question = self.owner, self._question
         if owner is None or (query.get("from") or {}).get("id") != owner["user_id"]:
             return
+        data = str(query.get("data") or "")
+        upgrade = UPGRADE_BUTTON.fullmatch(data)
+        if upgrade:
+            reply = self.on_upgrade(upgrade.group(2), upgrade.group(1) == "install")
+            self.bot.call("answerCallbackQuery", {"callback_query_id": query.get("id"), "text": reply[:BUTTON_REPLY_CHARS]})
+            message = query.get("message") or {}
+            chat_id = (message.get("chat") or {}).get("id")
+            if chat_id is not None and message.get("message_id") is not None:
+                try:  # the buttons go once answered; an old message Telegram won't edit keeps them, harmlessly
+                    self.bot.call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message["message_id"],
+                                                             "reply_markup": {"inline_keyboard": []}})
+                except TelegramError:
+                    pass
+                self.send(chat_id, reply)
+            return
         self.bot.call("answerCallbackQuery", {"callback_query_id": query.get("id")})
-        answer, _, question_id = str(query.get("data") or "").partition(":")
+        answer, _, question_id = data.partition(":")
         if question is not None and question_id == question["id"]:
             question["yes"] = answer == "yes"
             question["event"].set()
+
+    def send_to_owner(self, text: str) -> bool:
+        """A message Nova starts herself (not a reply). False when Telegram isn't on and paired."""
+        owner = self.owner
+        if self.bot is None or owner is None or not self.running:
+            return False
+        self.send(owner["chat_id"], text)
+        return True
+
+    def offer_upgrade(self, upgrade: str, text: str) -> bool:
+        """Sends a self-upgrade's question to the owner's chat, with Install and Discard buttons that wait until one is
+        pressed (unlike confirm's two minutes). False when Telegram isn't on and paired."""
+        owner = self.owner
+        if self.bot is None or owner is None or not self.running:
+            return False
+        self.bot.call("sendMessage", {"chat_id": owner["chat_id"], "text": text[:MAX_MESSAGE], "reply_markup": {
+            "inline_keyboard": [[{"text": "Install", "callback_data": f"up:install:{upgrade}"},
+                                 {"text": "Discard", "callback_data": f"up:discard:{upgrade}"}]]}})
+        return True
 
     # ---------- answering ----------
 
